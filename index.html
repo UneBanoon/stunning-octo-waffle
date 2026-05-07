@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CER POC Env. Map</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        body { margin: 0; padding: 0; display: flex; font-family: 'Segoe UI', sans-serif; background: #fff; color: #1a1a1a; height: 100vh;}
+        #sidebar { width: 360px; padding: 20px; background: #f8fafc; border-right: 1px solid #e2e8f0; overflow-y: auto; box-sizing: border-box; }
+        #map { flex-grow: 1; height: 100%; }
+        h1, h3 { margin-top: 0; color: #0f172a; }
+        hr { border: 0; border-top: 1px solid #cbd5e1; margin: 15px 0; }
+        label { font-size: 0.8rem; font-weight: bold; text-transform: uppercase; color: #4b5563; display: block; margin-top: 10px; margin-bottom: 5px;}
+        input[type="text"], input[type="number"], input[type="date"], select, button { width: 100%; padding: 8px; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 4px; margin-bottom: 10px; }
+        input[type="range"] { width: 100%; margin-bottom: 10px; }
+        button { background: #0284c7; color: white; border: none; cursor: pointer; font-weight: bold; border-radius: 6px; padding: 10px;}
+        button:hover { background: #0369a1; }
+        button.secondary { background: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1;}
+        button.secondary:hover { background: #e2e8f0; }
+        .result-card { background: #fffbeb; border: 1px solid #fde68a; padding: 10px; border-radius: 6px; font-size: 0.85rem; margin-top: 10px; }
+
+        .info.legend { background: rgba(255, 255, 255, 0.95); padding: 12px; border: 1px solid #cbd5e1; border-radius: 6px; box-shadow: 0 2px 5px rgba(0,0,0,0.15); font-size: 0.85rem; line-height: 1.6; }
+        .legend-title { font-weight: bold; margin-bottom: 4px; border-bottom: 1px solid #e2e8f0; text-transform: uppercase; font-size: 0.75rem; color: #4b5563; }
+        .legend-swatch { display: inline-block; width: 14px; height: 14px; margin-right: 6px; border: 1px solid #94a3b8; border-radius: 3px; vertical-align: middle; }
+        .custom-marker { display: flex; justify-content: center; align-items: center; width: 32px !important; height: 32px !important; border-radius: 50%; color: white; box-shadow: 0 2px 5px rgba(0,0,0,0.4); border: 2px solid white; font-size: 14px; margin-left: -16px !important; margin-top: -16px !important; }
+        .marker-target { background: #ef4444; } .marker-water { background: #0ea5e9; } .marker-build { background: #f59e0b; }
+
+        /* Checkbox styling */
+        .toggle-box { background: #fff; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; margin-bottom: 10px;}
+        .toggle-row { display: flex; align-items: center; margin-bottom: 5px; }
+        .toggle-row:last-child { margin-bottom: 0; }
+        .toggle-row input { width: auto; margin-right: 8px; margin-bottom: 0; }
+        .toggle-row span { font-size: 0.85rem; font-weight: bold; color: #334155; }
+
+        /* Load + clear button pair */
+        .btn-row { display: flex; gap: 8px; margin-bottom: 10px; }
+        .btn-row > button:first-child { flex: 1; margin-bottom: 0; }
+        .btn-clear { width: 44px; margin-bottom: 0; background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; font-size: 1.1rem; font-weight: bold; line-height: 1; padding: 8px 0; }
+        .btn-clear:hover:not(:disabled) { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+        .btn-clear:disabled { background: #f8fafc; color: #cbd5e1; border-color: #e2e8f0; cursor: not-allowed; }
+        .btn-clear-all { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; margin-top: 6px; }
+        .btn-clear-all:hover { background: #fecaca; }
+
+        /* RAP panel styling */
+        .rap-summary { display: flex; gap: 6px; margin: 8px 0; }
+        .rap-chip { flex: 1; text-align: center; padding: 6px 4px; border-radius: 6px; font-size: 0.75rem; font-weight: bold; border: 1px solid; }
+        .rap-chip.active { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+        .rap-chip.upcoming { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+        .rap-chip.ended { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+        .rap-card { border-left: 4px solid; padding: 8px 10px; margin-top: 8px; background: #fff; border-radius: 4px; border-top: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; font-size: 0.82rem; }
+        .rap-card.active { border-left-color: #dc2626; }
+        .rap-card.upcoming { border-left-color: #f59e0b; }
+        .rap-card.ended { border-left-color: #16a34a; }
+        .rap-card .rap-name { font-weight: bold; color: #0f172a; margin-bottom: 2px; }
+        .rap-card .rap-window { color: #475569; font-size: 0.78rem; margin-bottom: 4px; }
+        .rap-card .rap-status { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 0.7rem; font-weight: bold; text-transform: uppercase; margin-right: 6px; }
+        .rap-card.active .rap-status { background: #fecaca; color: #991b1b; }
+        .rap-card.upcoming .rap-status { background: #fde68a; color: #92400e; }
+        .rap-card.ended .rap-status { background: #bbf7d0; color: #166534; }
+        .rap-card details { margin-top: 4px; }
+        .rap-card details summary { cursor: pointer; color: #0284c7; font-size: 0.75rem; }
+        .rap-card .rap-notes { margin-top: 4px; color: #475569; font-size: 0.78rem; line-height: 1.4; }
+        .rap-card .rap-authority { color: #64748b; font-size: 0.72rem; margin-top: 3px; font-style: italic; }
+        .rap-card a { color: #0284c7; font-size: 0.75rem; }
+        .rap-region { font-size: 0.75rem; color: #64748b; margin-bottom: 4px; }
+        .rap-disclaimer { font-size: 0.72rem; color: #78716c; background: #fafaf9; padding: 6px 8px; border-radius: 4px; margin-top: 10px; line-height: 1.4; border: 1px solid #e7e5e4; }
+
+        /* SARA CH popup */
+        .sara-popup { font-size: 0.85rem; line-height: 1.4; }
+        .sara-popup h4 { margin: 0 0 4px 0; color: #0f172a; }
+        .sara-popup .sara-sci { font-style: italic; color: #475569; font-size: 0.78rem; }
+        .sara-popup .sara-status-badge { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 0.7rem; font-weight: bold; margin-top: 4px; }
+        .sara-popup .final { background: #fce7f3; color: #9d174d; }
+        .sara-popup .proposed { background: #ede9fe; color: #5b21b6; }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <h1>🍁 POC Env Map</h1>
+        <label>Lat/Lon Coordinates</label>
+        <input type="text" id="coordInput" value="49.126, -122.379">
+        <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+            <button id="btnGo" style="margin-bottom: 0;">Set Target</button>
+            <button id="btnRecenter" class="secondary" title="Recenter map on target" style="margin-bottom: 0; width: 50px;">
+                <i class="fa-solid fa-location-crosshairs"></i>
+            </button>
+        </div>
+
+        <hr>
+        <h3>🛰️ Sentinel Imagery</h3>
+        <label>Imagery Year</label>
+        <input type="number" id="sentYearInput" value="2026" min="2017" max="2026">
+        <label>Max Cloud Cover %</label>
+        <input type="range" id="sentCloudInput" value="20" min="5" max="60">
+        <div class="btn-row">
+            <button id="btnSent" class="secondary">Load Sentinel Image</button>
+            <button id="btnSentClear" class="btn-clear" title="Remove Sentinel layer" disabled>×</button>
+        </div>
+
+        <hr>
+        <h3>🌍 Environmental Layers</h3>
+        <label>Select Analysis Layer</label>
+        <select id="envLayerSelect">
+            <option value="none">-- Select a Layer --</option>
+            <option value="ndwi">Surface Water (NDWI)</option>
+            <option value="ndsi">Snow & Ice (NDSI)</option>
+            <option value="dem">Steep Terrain / Slope Risk</option>
+            <option value="sara">SARA Critical Habitat (ECCC)</option>
+        </select>
+
+        <label>Imagery Year (For Water/Snow)</label>
+        <input type="number" id="envYearInput" value="2026" min="2017" max="2026">
+        <label>Max Cloud Cover %</label>
+        <input type="range" id="envCloudInput" value="20" min="5" max="60">
+        <label id="saraRadiusLabel" style="display:none;">SARA Search Radius</label>
+        <select id="saraRadius" style="display:none;">
+            <option value="5000">5 km</option>
+            <option value="10000" selected>10 km</option>
+            <option value="25000">25 km</option>
+            <option value="50000">50 km</option>
+        </select>
+        <div class="btn-row">
+            <button id="btnEnv" class="secondary">Load Environmental Layer</button>
+            <button id="btnEnvClear" class="btn-clear" title="Remove environmental layer" disabled>×</button>
+        </div>
+
+        <hr>
+        <h3>🌿 NDVI Change Tracker</h3>
+        <label>Current Year</label>
+        <input type="number" id="ndviYearInput" value="2026" min="2019" max="2026">
+        <label>Compare Baseline Year</label>
+        <input type="number" id="compareYearInput" value="2019" min="2017" max="2025">
+
+        <div class="toggle-box">
+            <div class="toggle-row"><input type="checkbox" id="chkLowNdvi" checked><span>Show Low Veg (Barren)</span></div>
+            <div class="toggle-row"><input type="checkbox" id="chkChangeNdvi" checked><span>Show YoY Change</span></div>
+        </div>
+        <div class="btn-row">
+            <button id="btnNdvi" class="secondary">Load NDVI Data</button>
+            <button id="btnNdviClear" class="btn-clear" title="Remove NDVI layers" disabled>×</button>
+        </div>
+
+        <hr>
+        <h3>🚧 Restricted Activity Periods</h3>
+        <label>Query Date</label>
+        <input type="date" id="rapDateInput">
+        <div style="display: flex; gap: 8px;">
+            <div style="flex:1;">
+                <label style="font-size:0.7rem;">Horizon (days)</label>
+                <input type="number" id="rapHorizon" value="60" min="0" max="365">
+            </div>
+            <div style="flex:1;">
+                <label style="font-size:0.7rem;">Lookback (days)</label>
+                <input type="number" id="rapLookback" value="30" min="0" max="365">
+            </div>
+        </div>
+        <div class="btn-row">
+            <button id="btnRap" class="secondary">Check RAPs for Site</button>
+            <button id="btnRapClear" class="btn-clear" title="Clear RAP results" disabled>×</button>
+        </div>
+        <div id="rapResults"></div>
+
+        <hr>
+        <h3>💧 Water Proximity</h3>
+        <label>Search Radius</label>
+        <select id="waterRadius"><option value="1000">1 km</option><option value="5000" selected>5 km</option><option value="10000">10 km</option></select>
+        <div class="btn-row">
+            <button id="btnWater" class="secondary">Find Nearest Water</button>
+            <button id="btnWaterClear" class="btn-clear" title="Clear water results" disabled>×</button>
+        </div>
+
+        <hr>
+        <h3>🏡 Building Proximity</h3>
+        <label>Search Radius</label>
+        <select id="buildRadius"><option value="1000">1 km</option><option value="5000" selected>5 km</option><option value="10000">10 km</option></select>
+        <div class="btn-row">
+            <button id="btnBuild" class="secondary">Find Nearest Building</button>
+            <button id="btnBuildClear" class="btn-clear" title="Clear building results" disabled>×</button>
+        </div>
+
+        <div id="results"></div>
+
+        <hr>
+        <button id="btnClearAll" class="btn-clear-all">🗑 Clear All Layers</button>
+    </div>
+
+    <div id="map"></div>
+
+    <script>
+        const targetIcon = L.divIcon({ className: 'custom-marker marker-target', html: '<i class="fa-solid fa-crosshairs"></i>', iconSize: [32, 32] });
+        const waterIcon = L.divIcon({ className: 'custom-marker marker-water', html: '<i class="fa-solid fa-droplet"></i>', iconSize: [32, 32] });
+        const buildIcon = L.divIcon({ className: 'custom-marker marker-build', html: '<i class="fa-solid fa-building"></i>', iconSize: [32, 32] });
+
+        let currentLat = 49.126, currentLon = -122.379;
+
+        const esriSatellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {attribution: 'Esri'});
+        const openTopoMap = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {attribution: 'OpenTopoMap'});
+        const osmStreets = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution: 'OSM'});
+
+        const map = L.map('map', { center: [currentLat, currentLon], zoom: 12, layers: [esriSatellite] });
+        L.control.layers({"Satellite (Esri)": esriSatellite, "Terrain / Topo": openTopoMap, "Street Map": osmStreets}, null, { position: 'topleft' }).addTo(map);
+
+        // --- INTERACTIVE MEASUREMENT TOOLS (Leaflet Draw) ---
+        const drawnItems = new L.FeatureGroup();
+        map.addLayer(drawnItems);
+        const drawControl = new L.Control.Draw({
+            edit: { featureGroup: drawnItems },
+            draw: { circle: false, circlemarker: false, marker: false,
+                    polygon: { shapeOptions: { color: '#f59e0b' } },
+                    polyline: { shapeOptions: { color: '#0ea5e9', weight: 4 } }
+            }
+        });
+        map.addControl(drawControl);
+
+        map.on(L.Draw.Event.CREATED, function (event) {
+            drawnItems.addLayer(event.layer);
+        });
+
+        let targetMarker = L.marker([currentLat, currentLon], {icon: targetIcon}).addTo(map);
+        let currentFeatureMarkers = L.layerGroup().addTo(map);
+
+        // Layer storage updated for the new structure
+        let layers = { sent: null, envLayer: null, lowNdvi: null, changeNdvi: null };
+        let activeEnvLayerKey = null; // Tracks which dropdown layer is currently shown in the legend
+
+        // Helper: enable/disable a clear button by id
+        function setClearBtn(id, enabled) {
+            const btn = document.getElementById(id);
+            if (btn) btn.disabled = !enabled;
+        }
+
+        // Default the RAP date picker to today
+        document.getElementById('rapDateInput').valueAsDate = new Date();
+
+        // Show/hide the SARA radius selector based on dropdown choice
+        document.getElementById('envLayerSelect').addEventListener('change', (e) => {
+            const isSara = e.target.value === 'sara';
+            document.getElementById('saraRadius').style.display = isSara ? 'block' : 'none';
+            document.getElementById('saraRadiusLabel').style.display = isSara ? 'block' : 'none';
+        });
+
+        // --- LEGEND ---
+        const legendControl = L.control({position: 'topright'});
+        const legendDiv = L.DomUtil.create('div', 'info legend');
+        legendControl.onAdd = () => legendDiv;
+
+        function updateLegend() {
+            let html = '';
+            if (layers.sent && map.hasLayer(layers.sent)) html += `<div class="legend-section"><div class="legend-title">Satellite</div><div>Sentinel-2 True Color</div></div>`;
+
+            // Handle the single active environmental dropdown layer
+            if (layers.envLayer && map.hasLayer(layers.envLayer)) {
+                if (activeEnvLayerKey === 'ndwi') html += `<div class="legend-section"><div class="legend-title">Surface Water</div><div><span class="legend-swatch" style="background:#0284c7"></span>Water Detected</div></div>`;
+                if (activeEnvLayerKey === 'ndsi') html += `<div class="legend-section"><div class="legend-title">Snow & Ice</div><div><span class="legend-swatch" style="background:#cffafe"></span>Ice/Snow Detected</div></div>`;
+                if (activeEnvLayerKey === 'dem') html += `<div class="legend-section"><div class="legend-title">Slope Risk</div><div><span class="legend-swatch" style="background:#ffffcc"></span>5° Grade</div><div><span class="legend-swatch" style="background:#e31a1c"></span>45°+ Grade</div></div>`;
+                if (activeEnvLayerKey === 'sara') html += `<div class="legend-section"><div class="legend-title">SARA Critical Habitat</div><div><span class="legend-swatch" style="background:#ec4899; border-color:#9d174d"></span>Final (Schedule 1)</div><div><span class="legend-swatch" style="background:#c4b5fd; border:2px dashed #5b21b6"></span>Proposed</div><div style="font-size:0.7rem; color:#64748b; margin-top:4px;">Source: ECCC CWS</div></div>`;
+            }
+
+            if (layers.lowNdvi && map.hasLayer(layers.lowNdvi)) html += `<div class="legend-section"><div class="legend-title">Low Veg</div><div><span class="legend-swatch" style="background:#dc2626"></span>Barren</div></div>`;
+            if (layers.changeNdvi && map.hasLayer(layers.changeNdvi)) html += `<div class="legend-section"><div class="legend-title">YoY Veg Change</div><div><span class="legend-swatch" style="background:#3b82f6"></span>Loss</div><div><span class="legend-swatch" style="background:#16a34a"></span>Gain</div></div>`;
+
+            if (html !== '') { legendDiv.innerHTML = html; legendControl.addTo(map); }
+            else { legendControl.remove(); }
+        }
+
+        // --- LOCATION SETTING & MAP INTERACTION ---
+        map.on('click', function(e) {
+            currentLat = e.latlng.lat; currentLon = e.latlng.lng;
+            targetMarker.setLatLng([currentLat, currentLon]);
+            document.getElementById('coordInput').value = `${currentLat.toFixed(5)}, ${currentLon.toFixed(5)}`;
+            currentFeatureMarkers.clearLayers();
+            document.getElementById('results').innerHTML = '';
+        });
+
+        document.getElementById('btnGo').addEventListener('click', () => {
+            const coords = document.getElementById('coordInput').value.split(',');
+            currentLat = parseFloat(coords[0].trim()); currentLon = parseFloat(coords[1].trim());
+            targetMarker.setLatLng([currentLat, currentLon]);
+            map.setView([currentLat, currentLon], map.getZoom());
+            currentFeatureMarkers.clearLayers();
+            document.getElementById('results').innerHTML = '';
+        });
+
+        document.getElementById('btnRecenter').addEventListener('click', () => {
+            map.setView([currentLat, currentLon], map.getZoom(), { animate: true });
+        });
+
+        // --- 1. Fetch Sentinel Imagery ---
+        document.getElementById('btnSent').addEventListener('click', async () => {
+            const btn = document.getElementById('btnSent'); btn.innerText = "Loading...";
+            const year = document.getElementById('sentYearInput').value;
+            const cloud = document.getElementById('sentCloudInput').value;
+
+            try {
+                if (layers.sent) map.removeLayer(layers.sent);
+                const res = await fetch(`/api/gee/sentinel?lat=${currentLat}&lon=${currentLon}&year=${year}&cloud=${cloud}`);
+                layers.sent = L.tileLayer((await res.json()).url, { opacity: 0.9 }).addTo(map);
+                setClearBtn('btnSentClear', true);
+                updateLegend();
+            } catch (err) { alert("Failed to load Sentinel imagery. Try increasing the cloud limit."); }
+            btn.innerText = "Load Sentinel Image";
+        });
+
+        // --- 2. Fetch Environmental Dropdown Layers ---
+        document.getElementById('btnEnv').addEventListener('click', async () => {
+            const selection = document.getElementById('envLayerSelect').value;
+            if (selection === "none") return;
+
+            const btn = document.getElementById('btnEnv'); btn.innerText = "Loading...";
+            const year = document.getElementById('envYearInput').value;
+            const cloud = document.getElementById('envCloudInput').value;
+
+            try {
+                // Clear the previously loaded environmental layer
+                if (layers.envLayer) map.removeLayer(layers.envLayer);
+                activeEnvLayerKey = selection;
+
+                if (selection === 'ndwi') {
+                    const res = await fetch(`/api/gee/water_snow?lat=${currentLat}&lon=${currentLon}&year=${year}&cloud=${cloud}&index_type=ndwi`);
+                    layers.envLayer = L.tileLayer((await res.json()).url, { opacity: 0.8 }).addTo(map);
+                } else if (selection === 'ndsi') {
+                    const res = await fetch(`/api/gee/water_snow?lat=${currentLat}&lon=${currentLon}&year=${year}&cloud=${cloud}&index_type=ndsi`);
+                    layers.envLayer = L.tileLayer((await res.json()).url, { opacity: 0.7 }).addTo(map);
+                } else if (selection === 'dem') {
+                    const res = await fetch(`/api/gee/terrain?lat=${currentLat}&lon=${currentLon}`);
+                    layers.envLayer = L.tileLayer((await res.json()).url, { opacity: 0.6 }).addTo(map);
+                } else if (selection === 'sara') {
+                    const radius = document.getElementById('saraRadius').value;
+                    const res = await fetch(`/api/sara_ch?lat=${currentLat}&lon=${currentLon}&radius=${radius}`);
+                    const geojson = await res.json();
+
+                    if (!geojson.features || geojson.features.length === 0) {
+                        document.getElementById('results').innerHTML =
+                            `<div class="result-card" style="background:#f0fdf4; border-color:#bbf7d0;">
+                                <b>No SARA Critical Habitat found</b><br>
+                                <span style="font-size:0.78rem;">No ECCC-led terrestrial Schedule 1 critical habitat within ${(radius/1000)}&nbsp;km of this point. Aquatic species (DFO-led) are not included in this query.</span>
+                            </div>`;
+                        layers.envLayer = null;
+                    } else {
+                        layers.envLayer = L.geoJSON(geojson, {
+                            style: (feature) => {
+                                const isFinal = feature.properties.ch_status === 'Final';
+                                return isFinal
+                                    ? { color: '#9d174d', weight: 2, fillColor: '#ec4899', fillOpacity: 0.25 }
+                                    : { color: '#5b21b6', weight: 2, dashArray: '5, 6', fillColor: '#c4b5fd', fillOpacity: 0.20 };
+                            },
+                            onEachFeature: (f, l) => {
+                                const p = f.properties || {};
+                                const statusClass = (p.ch_status === 'Final') ? 'final' : 'proposed';
+                                const docLink = p.recovery_document ? `<a href="${p.recovery_document}" target="_blank" rel="noopener">Recovery document</a>` : '';
+                                l.bindPopup(`
+                                    <div class="sara-popup">
+                                        <h4>${p.common_name || 'Unknown species'}</h4>
+                                        <div class="sara-sci">${p.scientific_name || ''}</div>
+                                        <div>
+                                            <span class="sara-status-badge ${statusClass}">${p.ch_status} CH</span>
+                                            ${p.sara_status ? `<span style="font-size:0.75rem; margin-left:6px;">SARA: <b>${p.sara_status}</b></span>` : ''}
+                                        </div>
+                                        ${docLink ? `<div style="margin-top:6px;">${docLink}</div>` : ''}
+                                        <div style="margin-top:6px; font-size:0.72rem; color:#64748b;">
+                                            Source: ECCC Canadian Wildlife Service. Consult recovery documents for biophysical attributes &mdash; not all area within a CH polygon is necessarily critical habitat.
+                                        </div>
+                                    </div>
+                                `);
+                            }
+                        }).addTo(map);
+
+                        // Show a summary card with species count
+                        const uniqueSpecies = [...new Set(geojson.features.map(f => f.properties.common_name))];
+                        const finalCount = geojson.features.filter(f => f.properties.ch_status === 'Final').length;
+                        const propCount = geojson.features.filter(f => f.properties.ch_status === 'Proposed').length;
+                        document.getElementById('results').innerHTML = `
+                            <div class="result-card" style="background:#fdf2f8; border-color:#fbcfe8;">
+                                <b>${geojson.features.length} SARA CH polygon${geojson.features.length === 1 ? '' : 's'} within ${(radius/1000)}&nbsp;km</b><br>
+                                <span style="font-size:0.78rem;">
+                                    ${finalCount} final, ${propCount} proposed<br>
+                                    Species: ${uniqueSpecies.slice(0, 5).join(', ')}${uniqueSpecies.length > 5 ? ', …' : ''}
+                                </span>
+                            </div>`;
+                    }
+                }
+                // Enable clear if a layer was actually added
+                if (layers.envLayer) setClearBtn('btnEnvClear', true);
+                updateLegend();
+            } catch (err) {
+                console.error(err);
+                alert("Failed to load Environmental layer.");
+            }
+            btn.innerText = "Load Environmental Layer";
+        });
+
+        // --- 3. Fetch NDVI Layers ---
+        document.getElementById('btnNdvi').addEventListener('click', async () => {
+            const btn = document.getElementById('btnNdvi'); btn.innerText = "Loading...";
+            const y = document.getElementById('ndviYearInput').value;
+            const cy = document.getElementById('compareYearInput').value;
+            const c = document.getElementById('envCloudInput').value; // Borrowing global cloud limit
+
+            try {
+                const res = await fetch(`/api/gee/ndvi?lat=${currentLat}&lon=${currentLon}&current_year=${y}&compare_year=${cy}&cloud=${c}`);
+                const data = await res.json();
+
+                if (layers.lowNdvi) map.removeLayer(layers.lowNdvi);
+                if (layers.changeNdvi) map.removeLayer(layers.changeNdvi);
+
+                layers.lowNdvi = L.tileLayer(data.low_ndvi_url, { opacity: 0.75 });
+                layers.changeNdvi = L.tileLayer(data.change_url, { opacity: 0.75 });
+
+                if (document.getElementById('chkLowNdvi').checked) layers.lowNdvi.addTo(map);
+                if (document.getElementById('chkChangeNdvi').checked) layers.changeNdvi.addTo(map);
+
+                setClearBtn('btnNdviClear', true);
+                updateLegend();
+            } catch (err) { alert("NDVI Failed."); }
+            btn.innerText = "Load NDVI Data";
+        });
+
+        // Toggle NDVI checkboxes without refetching
+        document.getElementById('chkLowNdvi').addEventListener('change', (e) => {
+            if (!layers.lowNdvi) return;
+            e.target.checked ? map.addLayer(layers.lowNdvi) : map.removeLayer(layers.lowNdvi);
+            updateLegend();
+        });
+        document.getElementById('chkChangeNdvi').addEventListener('change', (e) => {
+            if (!layers.changeNdvi) return;
+            e.target.checked ? map.addLayer(layers.changeNdvi) : map.removeLayer(layers.changeNdvi);
+            updateLegend();
+        });
+
+        // --- 4. Restricted Activity Periods (RAP) ---
+        document.getElementById('btnRap').addEventListener('click', async () => {
+            const btn = document.getElementById('btnRap'); btn.innerText = "Checking...";
+            const d = document.getElementById('rapDateInput').value;
+            const horizon = document.getElementById('rapHorizon').value;
+            const lookback = document.getElementById('rapLookback').value;
+            const out = document.getElementById('rapResults');
+            out.innerHTML = "<div style='font-size:0.8rem; color:#64748b; margin-top:8px;'><i>Querying RAPs…</i></div>";
+
+            try {
+                const res = await fetch(`/api/rap?lat=${currentLat}&lon=${currentLon}&query_date=${d}&horizon_days=${horizon}&lookback_days=${lookback}`);
+                if (!res.ok) throw new Error("RAP query failed");
+                const data = await res.json();
+
+                let html = `<div class="rap-region">Region: <b>${data.region.name}</b></div>`;
+                html += `<div class="rap-summary">
+                            <div class="rap-chip active">${data.summary.active} ACTIVE</div>
+                            <div class="rap-chip upcoming">${data.summary.upcoming} UPCOMING</div>
+                            <div class="rap-chip ended">${data.summary.ended} ENDED</div>
+                         </div>`;
+
+                if (data.restrictions.length === 0) {
+                    html += `<div class="result-card">No RAPs found within the current horizon / lookback window for this region.</div>`;
+                } else {
+                    data.restrictions.forEach(r => {
+                        let statusDetail = '';
+                        if (r.status === 'active' && r.days_remaining !== null) {
+                            statusDetail = `Ends in <b>${r.days_remaining}</b> day${r.days_remaining === 1 ? '' : 's'}`;
+                        } else if (r.status === 'upcoming' && r.days_to_start !== null) {
+                            statusDetail = `Starts in <b>${r.days_to_start}</b> day${r.days_to_start === 1 ? '' : 's'}`;
+                        } else if (r.status === 'ended' && r.days_since_end !== null) {
+                            statusDetail = `Ended <b>${r.days_since_end}</b> day${r.days_since_end === 1 ? '' : 's'} ago`;
+                        }
+
+                        html += `
+                            <div class="rap-card ${r.status}">
+                                <div>
+                                    <span class="rap-status">${r.status}</span>
+                                    <span style="font-size:0.72rem; color:#475569;">${r.category}</span>
+                                </div>
+                                <div class="rap-name">${r.name}</div>
+                                <div class="rap-window">${r.window_start} → ${r.window_end} &nbsp;·&nbsp; ${statusDetail}</div>
+                                <details>
+                                    <summary>Details</summary>
+                                    <div class="rap-notes">${r.notes}</div>
+                                    <div class="rap-authority">${r.authority}</div>
+                                    <div style="margin-top:3px;"><a href="${r.reference_url}" target="_blank" rel="noopener">Reference ↗</a></div>
+                                </details>
+                            </div>
+                        `;
+                    });
+                }
+
+                html += `<div class="rap-disclaimer"><b>⚠ Decision support only.</b> ${data.disclaimer}</div>`;
+                out.innerHTML = html;
+                setClearBtn('btnRapClear', true);
+            } catch (err) {
+                console.error(err);
+                out.innerHTML = `<div class="result-card" style="background:#fef2f2; border-color:#fecaca;">RAP query failed. See console for details.</div>`;
+            }
+            btn.innerText = "Check RAPs for Site";
+        });
+
+        // --- 5 & 6. Fetch Infrastructure (Shapes & Markers) ---
+        async function fetchInfra(type) {
+            document.getElementById('results').innerHTML = "<i>Searching API...</i>";
+
+            // Look at the correct dropdown for the search radius
+            const radiusDropdownId = type === 'water' ? 'waterRadius' : 'buildRadius';
+            const radius = document.getElementById(radiusDropdownId).value;
+
+            const res = await fetch(`/api/${type}?lat=${currentLat}&lon=${currentLon}&radius=${radius}`);
+            const data = await res.json();
+
+            currentFeatureMarkers.clearLayers();
+
+            if (!data.features || data.features.length === 0) {
+                return document.getElementById('results').innerHTML = `<div class="result-card">No ${type} found in radius.</div>`;
+            }
+
+            const nearest = data.features[0].properties;
+            const lineColor = type === 'water' ? '#0ea5e9' : '#f59e0b';
+            const activeIcon = type === 'water' ? waterIcon : buildIcon;
+
+            L.polyline([[currentLat, currentLon], [nearest.center_lat, nearest.center_lon]], { color: lineColor, dashArray: '5,5' }).addTo(currentFeatureMarkers);
+
+            L.geoJSON(data, {
+                style: function () {
+                    return { color: lineColor, weight: 2, fillColor: type === 'water' ? '#38bdf8' : '#fbbf24', fillOpacity: 0.4 };
+                },
+                onEachFeature: function (feature, layer) {
+                    layer.bindPopup(`<b>${feature.properties.name}</b><br>${feature.properties.type}`);
+                    L.marker([feature.properties.center_lat, feature.properties.center_lon], {icon: activeIcon})
+                     .bindPopup(`<b>${feature.properties.name}</b><br>${feature.properties.type}`)
+                     .addTo(currentFeatureMarkers);
+                }
+            }).addTo(currentFeatureMarkers);
+
+            document.getElementById('results').innerHTML = `
+                <div class="result-card" style="border-color: ${type === 'water' ? '#bae6fd' : '#fde68a'}; background: ${type === 'water' ? '#f0f9ff' : '#fffbeb'}">
+                    <p style="margin: 0 0 5px 0; font-size: 0.75rem; text-transform: uppercase; color: #4b5563;">Nearest Result</p>
+                    <b>${nearest.name}</b><br>
+                    Type: ${nearest.type}<br>
+                    Distance: ${Math.round(nearest.distance_m)} meters
+                </div>
+            `;
+            // Enable both clear buttons since water/buildings share the same layer group
+            setClearBtn('btnWaterClear', true);
+            setClearBtn('btnBuildClear', true);
+        }
+
+        document.getElementById('btnWater').addEventListener('click', () => fetchInfra('water'));
+        document.getElementById('btnBuild').addEventListener('click', () => fetchInfra('buildings'));
+
+        // ── CLEAR / REMOVE LAYER HANDLERS ─────────────────────────────────────
+        document.getElementById('btnSentClear').addEventListener('click', () => {
+            if (layers.sent) { map.removeLayer(layers.sent); layers.sent = null; }
+            setClearBtn('btnSentClear', false);
+            updateLegend();
+        });
+
+        document.getElementById('btnEnvClear').addEventListener('click', () => {
+            if (layers.envLayer) { map.removeLayer(layers.envLayer); layers.envLayer = null; }
+            // SARA writes a summary card into #results — clear it so the user isn't left looking at a stale card
+            if (activeEnvLayerKey === 'sara') {
+                document.getElementById('results').innerHTML = '';
+            }
+            activeEnvLayerKey = null;
+            setClearBtn('btnEnvClear', false);
+            updateLegend();
+        });
+
+        document.getElementById('btnNdviClear').addEventListener('click', () => {
+            if (layers.lowNdvi) { map.removeLayer(layers.lowNdvi); layers.lowNdvi = null; }
+            if (layers.changeNdvi) { map.removeLayer(layers.changeNdvi); layers.changeNdvi = null; }
+            setClearBtn('btnNdviClear', false);
+            updateLegend();
+        });
+
+        document.getElementById('btnRapClear').addEventListener('click', () => {
+            document.getElementById('rapResults').innerHTML = '';
+            setClearBtn('btnRapClear', false);
+        });
+
+        // Water and Building share currentFeatureMarkers and the #results div,
+        // so either clear button wipes both — and we disable both buttons together.
+        function clearInfraResults() {
+            currentFeatureMarkers.clearLayers();
+            document.getElementById('results').innerHTML = '';
+            setClearBtn('btnWaterClear', false);
+            setClearBtn('btnBuildClear', false);
+        }
+        document.getElementById('btnWaterClear').addEventListener('click', clearInfraResults);
+        document.getElementById('btnBuildClear').addEventListener('click', clearInfraResults);
+
+        // Global "Clear All Layers" — wipes every map layer, every results panel,
+        // and any user-drawn measurement shapes. Coordinates and the target marker
+        // are preserved so the user keeps their site of interest.
+        document.getElementById('btnClearAll').addEventListener('click', () => {
+            ['sent', 'envLayer', 'lowNdvi', 'changeNdvi'].forEach(k => {
+                if (layers[k]) { map.removeLayer(layers[k]); layers[k] = null; }
+            });
+            activeEnvLayerKey = null;
+            currentFeatureMarkers.clearLayers();
+            drawnItems.clearLayers();
+            document.getElementById('results').innerHTML = '';
+            document.getElementById('rapResults').innerHTML = '';
+            ['btnSentClear', 'btnEnvClear', 'btnNdviClear', 'btnRapClear', 'btnWaterClear', 'btnBuildClear']
+                .forEach(id => setClearBtn(id, false));
+            updateLegend();
+        });
+    </script>
+</body>
+</html>
