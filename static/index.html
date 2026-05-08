@@ -72,12 +72,24 @@
         .rap-disclaimer { font-size: 0.72rem; color: #78716c; background: #fafaf9; padding: 6px 8px; border-radius: 4px; margin-top: 10px; line-height: 1.4; border: 1px solid #e7e5e4; }
 
         /* SARA CH popup */
-        .sara-popup { font-size: 0.85rem; line-height: 1.4; }
-        .sara-popup h4 { margin: 0 0 4px 0; color: #0f172a; }
-        .sara-popup .sara-sci { font-style: italic; color: #475569; font-size: 0.78rem; }
-        .sara-popup .sara-status-badge { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 0.7rem; font-weight: bold; margin-top: 4px; }
+        .sara-popup { font-size: 0.85rem; line-height: 1.4; min-width: 260px; max-width: 320px; }
+        .sara-popup h4 { margin: 0 0 2px 0; color: #0f172a; font-size: 0.95rem; }
+        .sara-popup .sara-sci { font-style: italic; color: #475569; font-size: 0.78rem; margin-bottom: 6px; }
+        .sara-popup .sara-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+        .sara-popup .sara-status-badge { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 0.7rem; font-weight: bold; }
         .sara-popup .final { background: #fce7f3; color: #9d174d; }
         .sara-popup .proposed { background: #ede9fe; color: #5b21b6; }
+        .sara-popup .badge-status { background: #fef3c7; color: #92400e; }
+        .sara-popup .badge-group { background: #e0f2fe; color: #075985; }
+        .sara-popup .sara-table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 0.78rem; }
+        .sara-popup .sara-table td { padding: 2px 4px; vertical-align: top; }
+        .sara-popup .sara-table td:first-child { font-weight: bold; color: #374151; white-space: nowrap; padding-right: 8px; }
+        .sara-popup .sara-table td:last-child { color: #1e293b; }
+        .sara-popup .sara-section { border-top: 1px solid #e2e8f0; margin-top: 6px; padding-top: 6px; }
+        .sara-popup .sara-section-title { font-size: 0.7rem; font-weight: bold; text-transform: uppercase; color: #64748b; margin-bottom: 3px; }
+        .sara-popup .sara-text { font-size: 0.78rem; color: #334155; line-height: 1.4; }
+        .sara-popup details summary { cursor: pointer; color: #0284c7; font-size: 0.75rem; margin-top: 4px; }
+        .sara-popup .sara-disclaimer { font-size: 0.7rem; color: #78716c; margin-top: 6px; border-top: 1px solid #e2e8f0; padding-top: 5px; }
     </style>
 </head>
 <body>
@@ -353,22 +365,69 @@
                             },
                             onEachFeature: (f, l) => {
                                 const p = f.properties || {};
+                                const raw = p._raw || {};
                                 const statusClass = (p.ch_status === 'Final') ? 'final' : 'proposed';
-                                const docLink = p.recovery_document ? `<a href="${p.recovery_document}" target="_blank" rel="noopener">Recovery document</a>` : '';
+
+                                // Build identity rows — only show rows with data
+                                const infoRows = [
+                                    p.taxon_group  ? `<tr><td>Group</td><td>${p.taxon_group}</td></tr>` : '',
+                                    p.population   ? `<tr><td>Population</td><td>${p.population}</td></tr>` : '',
+                                    p.province     ? `<tr><td>Province/Terr.</td><td>${p.province}</td></tr>` : '',
+                                    p.region       ? `<tr><td>ECCC Region</td><td>${p.region}</td></tr>` : '',
+                                    p.area_ha      ? `<tr><td>Area</td><td>${parseFloat(p.area_ha).toLocaleString(undefined,{maximumFractionDigits:1})} ha</td></tr>` : '',
+                                    p.posted_date  ? `<tr><td>CH Posted</td><td>${p.posted_date}</td></tr>` : '',
+                                ].join('');
+
+                                // Activities that may destroy CH — most critical for field teams
+                                const activitiesHtml = p.activities ? `
+                                    <div class="sara-section">
+                                        <div class="sara-section-title">⚠ Activities That May Destroy CH</div>
+                                        <div class="sara-text">${p.activities}</div>
+                                    </div>` : '';
+
+                                // Biophysical attributes — what defines the CH
+                                const biophysicalHtml = p.biophysical ? `
+                                    <div class="sara-section">
+                                        <details>
+                                            <summary>Biophysical Attributes</summary>
+                                            <div class="sara-text" style="margin-top:4px;">${p.biophysical}</div>
+                                        </details>
+                                    </div>` : '';
+
+                                // Raw fields — fallback for any field not captured by normalization
+                                const rawEntries = Object.entries(raw)
+                                    .filter(([k, v]) => v !== null && v !== '' && !k.startsWith('SHAPE') && k !== 'OBJECTID')
+                                    .map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`)
+                                    .join('');
+                                const rawHtml = rawEntries ? `
+                                    <div class="sara-section">
+                                        <details>
+                                            <summary>All raw fields (${Object.keys(raw).length})</summary>
+                                            <table class="sara-table" style="margin-top:4px;">${rawEntries}</table>
+                                        </details>
+                                    </div>` : '';
+
+                                const docLink = p.recovery_document
+                                    ? `<div class="sara-section"><a href="${p.recovery_document}" target="_blank" rel="noopener" style="font-size:0.8rem;">📄 Recovery Document ↗</a></div>`
+                                    : '';
+
                                 l.bindPopup(`
                                     <div class="sara-popup">
-                                        <h4>${p.common_name || 'Unknown species'}</h4>
-                                        <div class="sara-sci">${p.scientific_name || ''}</div>
-                                        <div>
-                                            <span class="sara-status-badge ${statusClass}">${p.ch_status} CH</span>
-                                            ${p.sara_status ? `<span style="font-size:0.75rem; margin-left:6px;">SARA: <b>${p.sara_status}</b></span>` : ''}
+                                        <h4>${p.common_name}</h4>
+                                        ${p.scientific_name ? `<div class="sara-sci">${p.scientific_name}</div>` : ''}
+                                        <div class="sara-badges">
+                                            <span class="sara-status-badge ${statusClass}">${p.ch_status} Critical Habitat</span>
+                                            ${p.sara_status ? `<span class="sara-status-badge badge-status">${p.sara_status}</span>` : ''}
+                                            ${p.taxon_group ? `<span class="sara-status-badge badge-group">${p.taxon_group}</span>` : ''}
                                         </div>
-                                        ${docLink ? `<div style="margin-top:6px;">${docLink}</div>` : ''}
-                                        <div style="margin-top:6px; font-size:0.72rem; color:#64748b;">
-                                            Source: ECCC Canadian Wildlife Service. Consult recovery documents for biophysical attributes &mdash; not all area within a CH polygon is necessarily critical habitat.
-                                        </div>
+                                        ${infoRows ? `<table class="sara-table">${infoRows}</table>` : ''}
+                                        ${activitiesHtml}
+                                        ${biophysicalHtml}
+                                        ${docLink}
+                                        ${rawHtml}
+                                        <div class="sara-disclaimer">Source: ECCC CWS. Not all area within a CH polygon is necessarily critical habitat — consult the recovery document for biophysical attributes.</div>
                                     </div>
-                                `);
+                                `, { maxWidth: 340 });
                             }
                         }).addTo(map);
 
