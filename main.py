@@ -676,6 +676,129 @@ def get_mock_boundary(lat: float, lon: float):
         }]
     }
 
+# ── WATER SURVEY OF CANADA — HYDROMETRIC STATIONS ────────────────────────────
+@app.get("/api/wsc_stations")
+def get_wsc_stations(
+    lat: float,
+    lon: float,
+    radius: int = Query(25000, ge=1000, le=100000, description="Search radius in metres"),
+):
+    """Return Water Survey of Canada hydrometric monitoring stations within radius.
+    Source: ECCC MSC GeoMet OGC API — Open Government Licence Canada."""
+    lat_delta = radius / 111000
+    lon_delta = radius / (111000 * math.cos(math.radians(lat)))
+    bbox = f"{lon - lon_delta},{lat - lat_delta},{lon + lon_delta},{lat + lat_delta}"
+    try:
+        headers = {"User-Agent": "CER-Env-Map-App/1.0"}
+        resp = requests.get(
+            "https://api.weather.gc.ca/collections/hydrometric-stations/items",
+            params={"bbox": bbox, "f": "json", "limit": 100},
+            headers=headers,
+            timeout=20,
+        )
+        if resp.status_code == 403:
+            raise HTTPException(status_code=503, detail="WSC API unavailable from this host. The ECCC MSC GeoMet service may be restricting access.")
+        resp.raise_for_status()
+        data = resp.json()
+        features = []
+        for feat in data.get("features", []):
+            props = feat.get("properties", {}) or {}
+            coords = (feat.get("geometry") or {}).get("coordinates", [None, None])
+            s_lon, s_lat = coords[0], coords[1]
+            if s_lat is None or s_lon is None:
+                continue
+            dist = haversine(lat, lon, s_lat, s_lon)
+            feat["properties"] = {
+                "name": props.get("STATION_NAME", "Unknown Station"),
+                "station_number": props.get("STATION_NUMBER", ""),
+                "province": props.get("PROV_TERR_STATE_LOC", ""),
+                "status": props.get("STATUS_EN", ""),
+                "real_time": bool(props.get("REAL_TIME", False)),
+                "drainage_area_km2": props.get("DRAINAGE_AREA_GROSS", ""),
+                "contributor": props.get("CONTRIBUTOR_EN", ""),
+                "distance_m": round(dist),
+                "center_lat": s_lat,
+                "center_lon": s_lon,
+            }
+            features.append(feat)
+        features.sort(key=lambda x: x["properties"]["distance_m"])
+        return {"type": "FeatureCollection", "features": features[:50],
+                "source": "Water Survey of Canada — ECCC MSC GeoMet"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── BC GWELLS — GROUNDWATER WELLS ─────────────────────────────────────────────
+@app.get("/api/wells")
+def get_wells(
+    lat: float,
+    lon: float,
+    radius: int = Query(5000, ge=500, le=25000, description="Search radius in metres (BC only)"),
+):
+    """Return BC groundwater wells within radius from BC GWELLS.
+    Source: Province of British Columbia — Open Government Licence BC.
+    Coverage: British Columbia only."""
+    lat_delta = radius / 111000
+    lon_delta = radius / (111000 * math.cos(math.radians(lat)))
+    try:
+        headers = {"User-Agent": "CER-Env-Map-App/1.0"}
+        resp = requests.get(
+            "https://apps.nrs.gov.bc.ca/gwells/api/v1/wells",
+            params={
+                "sw_lat": lat - lat_delta,
+                "sw_long": lon - lon_delta,
+                "ne_lat": lat + lat_delta,
+                "ne_long": lon + lon_delta,
+                "format": "json",
+            },
+            headers=headers,
+            timeout=30,
+        )
+        if resp.status_code == 403:
+            raise HTTPException(status_code=503, detail="BC GWELLS API unavailable from this host.")
+        resp.raise_for_status()
+        data = resp.json()
+        features = []
+        for w in data.get("results", []):
+            try:
+                w_lat = float(w.get("latitude") or 0)
+                w_lon = float(w.get("longitude") or 0)
+            except (ValueError, TypeError):
+                continue
+            if not w_lat or not w_lon:
+                continue
+            dist = haversine(lat, lon, w_lat, w_lon)
+            well_class = (w.get("well_class") or "").replace("_", " ").title()
+            intended_use = (w.get("intended_water_use") or "").replace("_", " ").title()
+            features.append({
+                "type": "Feature",
+                "properties": {
+                    "name": f"Well {w.get('well_tag_number', '')}",
+                    "well_tag_number": w.get("well_tag_number", ""),
+                    "well_class": well_class,
+                    "well_subclass": (w.get("well_subclass") or "").replace("_", " ").title(),
+                    "intended_use": intended_use,
+                    "status": (w.get("well_status") or "").replace("_", " ").title(),
+                    "licenced_status": (w.get("licenced_status") or "").replace("_", " ").title(),
+                    "depth_m": w.get("finished_well_depth", ""),
+                    "diameter_cm": w.get("diameter", ""),
+                    "well_yield": w.get("well_yield", ""),
+                    "well_yield_unit": w.get("well_yield_unit", ""),
+                    "artesian_flow": w.get("artesian_flow", ""),
+                    "street_address": w.get("street_address", ""),
+                    "distance_m": round(dist),
+                    "center_lat": w_lat,
+                    "center_lon": w_lon,
+                },
+                "geometry": {"type": "Point", "coordinates": [w_lon, w_lat]},
+            })
+        features.sort(key=lambda x: x["properties"]["distance_m"])
+        return {"type": "FeatureCollection", "features": features[:100],
+                "source": "BC GWELLS — Province of British Columbia"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 # ── STATIC FILES & ROUTING ────────────────────────────────────────────────────
 app.mount("/static", StaticFiles(directory="static"), name="static")
 

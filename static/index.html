@@ -90,6 +90,20 @@
         .sara-popup .sara-text { font-size: 0.78rem; color: #334155; line-height: 1.4; }
         .sara-popup details summary { cursor: pointer; color: #0284c7; font-size: 0.75rem; margin-top: 4px; }
         .sara-popup .sara-disclaimer { font-size: 0.7rem; color: #78716c; margin-top: 6px; border-top: 1px solid #e2e8f0; padding-top: 5px; }
+
+        /* WSC station & well markers */
+        .marker-wsc { background: #0891b2; }
+        .marker-well { background: #92400e; }
+
+        /* WSC / Well shared popup table style */
+        .info-popup { font-size: 0.85rem; line-height: 1.4; min-width: 220px; max-width: 300px; }
+        .info-popup h4 { margin: 0 0 4px 0; color: #0f172a; font-size: 0.9rem; }
+        .info-popup .sub { font-size: 0.75rem; color: #475569; margin-bottom: 5px; }
+        .info-popup table { width: 100%; border-collapse: collapse; font-size: 0.78rem; margin-top: 4px; }
+        .info-popup td { padding: 2px 4px; vertical-align: top; }
+        .info-popup td:first-child { font-weight: bold; color: #374151; white-space: nowrap; padding-right: 8px; }
+        .info-popup .popup-footer { font-size: 0.7rem; color: #78716c; margin-top: 5px; border-top: 1px solid #e2e8f0; padding-top: 4px; }
+        .info-popup a { font-size: 0.78rem; color: #0284c7; }
     </style>
 </head>
 <body>
@@ -200,6 +214,36 @@
         <div id="results"></div>
 
         <hr>
+        <h3>📡 Water Intake Stations</h3>
+        <p style="font-size:0.75rem; color:#64748b; margin:0 0 8px 0;">Water Survey of Canada hydrometric monitoring stations — national coverage.</p>
+        <label>Search Radius</label>
+        <select id="wscRadius">
+            <option value="10000">10 km</option>
+            <option value="25000" selected>25 km</option>
+            <option value="50000">50 km</option>
+        </select>
+        <div class="btn-row">
+            <button id="btnWsc" class="secondary">Find WSC Stations</button>
+            <button id="btnWscClear" class="btn-clear" title="Clear WSC stations" disabled>×</button>
+        </div>
+        <div id="wscResults"></div>
+
+        <hr>
+        <h3>🔩 Groundwater Wells</h3>
+        <p style="font-size:0.75rem; color:#64748b; margin:0 0 8px 0;">BC GWELLS groundwater wells and aquifers — British Columbia only.</p>
+        <label>Search Radius</label>
+        <select id="wellRadius">
+            <option value="2000">2 km</option>
+            <option value="5000" selected>5 km</option>
+            <option value="10000">10 km</option>
+        </select>
+        <div class="btn-row">
+            <button id="btnWells" class="secondary">Find Wells (BC)</button>
+            <button id="btnWellsClear" class="btn-clear" title="Clear well results" disabled>×</button>
+        </div>
+        <div id="wellResults"></div>
+
+        <hr>
         <button id="btnClearAll" class="btn-clear-all">🗑 Clear All Layers</button>
     </div>
 
@@ -207,8 +251,10 @@
 
     <script>
         const targetIcon = L.divIcon({ className: 'custom-marker marker-target', html: '<i class="fa-solid fa-crosshairs"></i>', iconSize: [32, 32] });
-        const waterIcon = L.divIcon({ className: 'custom-marker marker-water', html: '<i class="fa-solid fa-droplet"></i>', iconSize: [32, 32] });
-        const buildIcon = L.divIcon({ className: 'custom-marker marker-build', html: '<i class="fa-solid fa-building"></i>', iconSize: [32, 32] });
+        const waterIcon  = L.divIcon({ className: 'custom-marker marker-water', html: '<i class="fa-solid fa-droplet"></i>', iconSize: [32, 32] });
+        const buildIcon  = L.divIcon({ className: 'custom-marker marker-build', html: '<i class="fa-solid fa-building"></i>', iconSize: [32, 32] });
+        const wscIcon    = L.divIcon({ className: 'custom-marker marker-wsc', html: '<i class="fa-solid fa-gauge-high"></i>', iconSize: [32, 32] });
+        const wellIcon   = L.divIcon({ className: 'custom-marker marker-well', html: '<i class="fa-solid fa-circle-dot"></i>', iconSize: [32, 32] });
 
         let currentLat = 49.126, currentLon = -122.379;
 
@@ -237,6 +283,8 @@
 
         let targetMarker = L.marker([currentLat, currentLon], {icon: targetIcon}).addTo(map);
         let currentFeatureMarkers = L.layerGroup().addTo(map);
+        let wscMarkers  = L.layerGroup().addTo(map);
+        let wellMarkers = L.layerGroup().addTo(map);
 
         // Layer storage updated for the new structure
         let layers = { sent: null, envLayer: null, lowNdvi: null, changeNdvi: null };
@@ -607,6 +655,112 @@
         document.getElementById('btnWater').addEventListener('click', () => fetchInfra('water'));
         document.getElementById('btnBuild').addEventListener('click', () => fetchInfra('buildings'));
 
+        // --- 7. Water Survey of Canada Hydrometric Stations ---
+        document.getElementById('btnWsc').addEventListener('click', async () => {
+            const btn = document.getElementById('btnWsc'); btn.innerText = "Searching...";
+            const radius = document.getElementById('wscRadius').value;
+            const out = document.getElementById('wscResults');
+            out.innerHTML = "<i style='font-size:0.8rem;color:#64748b;'>Querying Water Survey of Canada…</i>";
+            try {
+                const res = await fetch(`/api/wsc_stations?lat=${currentLat}&lon=${currentLon}&radius=${radius}`);
+                const data = await res.json();
+                wscMarkers.clearLayers();
+                if (!data.features || data.features.length === 0) {
+                    out.innerHTML = `<div class="result-card">No WSC stations found within ${radius/1000} km.</div>`;
+                } else {
+                    data.features.forEach(f => {
+                        const p = f.properties;
+                        const rtLink = p.station_number
+                            ? `<a href="https://wateroffice.ec.gc.ca/report/real_time_e.html?stn=${p.station_number}" target="_blank" rel="noopener">Real-time data ↗</a>`
+                            : '';
+                        L.marker([p.center_lat, p.center_lon], {icon: wscIcon}).bindPopup(`
+                            <div class="info-popup">
+                                <h4>${p.name}</h4>
+                                <table>
+                                    ${p.station_number ? `<tr><td>Station #</td><td>${p.station_number}</td></tr>` : ''}
+                                    ${p.province ? `<tr><td>Province</td><td>${p.province}</td></tr>` : ''}
+                                    ${p.status ? `<tr><td>Status</td><td>${p.status}</td></tr>` : ''}
+                                    ${p.drainage_area_km2 ? `<tr><td>Drainage Area</td><td>${parseFloat(p.drainage_area_km2).toLocaleString()} km²</td></tr>` : ''}
+                                    ${p.contributor ? `<tr><td>Contributor</td><td>${p.contributor}</td></tr>` : ''}
+                                    ${p.real_time ? `<tr><td>Real-time</td><td>✓ Available</td></tr>` : ''}
+                                    <tr><td>Distance</td><td>${p.distance_m.toLocaleString()} m</td></tr>
+                                </table>
+                                ${rtLink ? `<div style="margin-top:6px;">${rtLink}</div>` : ''}
+                                <div class="popup-footer">Source: Water Survey of Canada / ECCC</div>
+                            </div>`).addTo(wscMarkers);
+                    });
+                    const nearest = data.features[0].properties;
+                    L.polyline([[currentLat, currentLon], [nearest.center_lat, nearest.center_lon]],
+                        { color: '#0891b2', dashArray: '5,5', weight: 1.5 }).addTo(wscMarkers);
+                    out.innerHTML = `
+                        <div class="result-card" style="background:#ecfeff; border-color:#a5f3fc;">
+                            <b>${data.features.length} WSC station${data.features.length === 1 ? '' : 's'} within ${radius/1000} km</b><br>
+                            <span style="font-size:0.78rem;">Nearest: <b>${nearest.name}</b> — ${nearest.distance_m.toLocaleString()} m</span>
+                        </div>`;
+                    setClearBtn('btnWscClear', true);
+                }
+            } catch (err) {
+                console.error(err);
+                out.innerHTML = `<div class="result-card" style="background:#fef2f2;border-color:#fecaca;">WSC query failed.</div>`;
+            }
+            btn.innerText = "Find WSC Stations";
+        });
+
+        // --- 8. BC GWELLS Groundwater Wells ---
+        document.getElementById('btnWells').addEventListener('click', async () => {
+            const btn = document.getElementById('btnWells'); btn.innerText = "Searching...";
+            const radius = document.getElementById('wellRadius').value;
+            const out = document.getElementById('wellResults');
+            out.innerHTML = "<i style='font-size:0.8rem;color:#64748b;'>Querying BC GWELLS…</i>";
+            try {
+                const res = await fetch(`/api/wells?lat=${currentLat}&lon=${currentLon}&radius=${radius}`);
+                const data = await res.json();
+                wellMarkers.clearLayers();
+                if (!data.features || data.features.length === 0) {
+                    out.innerHTML = `<div class="result-card">No wells found within ${radius/1000} km.<br><span style="font-size:0.75rem;color:#64748b;">Note: BC GWELLS covers British Columbia only.</span></div>`;
+                } else {
+                    data.features.forEach(f => {
+                        const p = f.properties;
+                        const gwLink = p.well_tag_number
+                            ? `<a href="https://apps.nrs.gov.bc.ca/gwells/well/${p.well_tag_number}" target="_blank" rel="noopener">GWELLS record ↗</a>`
+                            : '';
+                        L.marker([p.center_lat, p.center_lon], {icon: wellIcon}).bindPopup(`
+                            <div class="info-popup">
+                                <h4>${p.name}</h4>
+                                ${p.street_address ? `<div class="sub">${p.street_address}</div>` : ''}
+                                <table>
+                                    ${p.well_class ? `<tr><td>Class</td><td>${p.well_class}</td></tr>` : ''}
+                                    ${p.well_subclass ? `<tr><td>Subclass</td><td>${p.well_subclass}</td></tr>` : ''}
+                                    ${p.intended_use ? `<tr><td>Intended Use</td><td>${p.intended_use}</td></tr>` : ''}
+                                    ${p.status ? `<tr><td>Status</td><td>${p.status}</td></tr>` : ''}
+                                    ${p.licenced_status ? `<tr><td>Licence</td><td>${p.licenced_status}</td></tr>` : ''}
+                                    ${p.depth_m ? `<tr><td>Depth</td><td>${p.depth_m} m</td></tr>` : ''}
+                                    ${p.diameter_cm ? `<tr><td>Diameter</td><td>${p.diameter_cm} cm</td></tr>` : ''}
+                                    ${p.well_yield ? `<tr><td>Yield</td><td>${p.well_yield} ${p.well_yield_unit || ''}</td></tr>` : ''}
+                                    ${p.artesian_flow ? `<tr><td>Artesian Flow</td><td>${p.artesian_flow}</td></tr>` : ''}
+                                    <tr><td>Distance</td><td>${p.distance_m.toLocaleString()} m</td></tr>
+                                </table>
+                                ${gwLink ? `<div style="margin-top:6px;">${gwLink}</div>` : ''}
+                                <div class="popup-footer">Source: BC GWELLS — Province of British Columbia</div>
+                            </div>`).addTo(wellMarkers);
+                    });
+                    const nearest = data.features[0].properties;
+                    L.polyline([[currentLat, currentLon], [nearest.center_lat, nearest.center_lon]],
+                        { color: '#92400e', dashArray: '5,5', weight: 1.5 }).addTo(wellMarkers);
+                    out.innerHTML = `
+                        <div class="result-card" style="background:#fef3c7; border-color:#fde68a;">
+                            <b>${data.features.length} well${data.features.length === 1 ? '' : 's'} within ${radius/1000} km</b><br>
+                            <span style="font-size:0.78rem;">Nearest: <b>${nearest.name}</b> — ${nearest.distance_m.toLocaleString()} m</span>
+                        </div>`;
+                    setClearBtn('btnWellsClear', true);
+                }
+            } catch (err) {
+                console.error(err);
+                out.innerHTML = `<div class="result-card" style="background:#fef2f2;border-color:#fecaca;">GWELLS query failed. BC coverage only.</div>`;
+            }
+            btn.innerText = "Find Wells (BC)";
+        });
+
         // ── CLEAR / REMOVE LAYER HANDLERS ─────────────────────────────────────
         document.getElementById('btnSentClear').addEventListener('click', () => {
             if (layers.sent) { map.removeLayer(layers.sent); layers.sent = null; }
@@ -648,6 +802,18 @@
         document.getElementById('btnWaterClear').addEventListener('click', clearInfraResults);
         document.getElementById('btnBuildClear').addEventListener('click', clearInfraResults);
 
+        document.getElementById('btnWscClear').addEventListener('click', () => {
+            wscMarkers.clearLayers();
+            document.getElementById('wscResults').innerHTML = '';
+            setClearBtn('btnWscClear', false);
+        });
+
+        document.getElementById('btnWellsClear').addEventListener('click', () => {
+            wellMarkers.clearLayers();
+            document.getElementById('wellResults').innerHTML = '';
+            setClearBtn('btnWellsClear', false);
+        });
+
         // Global "Clear All Layers" — wipes every map layer, every results panel,
         // and any user-drawn measurement shapes. Coordinates and the target marker
         // are preserved so the user keeps their site of interest.
@@ -657,10 +823,15 @@
             });
             activeEnvLayerKey = null;
             currentFeatureMarkers.clearLayers();
+            wscMarkers.clearLayers();
+            wellMarkers.clearLayers();
             drawnItems.clearLayers();
             document.getElementById('results').innerHTML = '';
             document.getElementById('rapResults').innerHTML = '';
-            ['btnSentClear', 'btnEnvClear', 'btnNdviClear', 'btnRapClear', 'btnWaterClear', 'btnBuildClear']
+            document.getElementById('wscResults').innerHTML = '';
+            document.getElementById('wellResults').innerHTML = '';
+            ['btnSentClear', 'btnEnvClear', 'btnNdviClear', 'btnRapClear',
+             'btnWaterClear', 'btnBuildClear', 'btnWscClear', 'btnWellsClear']
                 .forEach(id => setClearBtn(id, false));
             updateLegend();
         });
