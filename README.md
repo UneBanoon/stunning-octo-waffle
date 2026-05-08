@@ -190,8 +190,10 @@ Credentials are reused on subsequent server starts; you do not need to re-authen
 ### 5. Start the server
 
 ```bash
-uvicorn main:app --host 0.0.0.0 --port 8000
+python -m uvicorn main:app --host 0.0.0.0 --port 8000
 ```
+
+> **Windows note:** Running `uvicorn` directly may fail with "not recognized as a cmdlet" in PowerShell. Using `python -m uvicorn` (above) bypasses PATH issues and works on all platforms.
 
 Then open your browser at:
 
@@ -199,7 +201,7 @@ Then open your browser at:
 http://localhost:8000
 ```
 
-The map loads automatically. A GEE authentication failure on startup (printed to the console) means only the GEE-backed layers will be unavailable — the RAP checker, SARA CH, water, and building queries will continue to work.
+The map loads automatically. A GEE authentication failure on startup (printed to the console) means only the GEE-backed layers will be unavailable — the RAP checker, SARA CH, water, building, WSC station, and well queries will continue to work.
 
 ---
 
