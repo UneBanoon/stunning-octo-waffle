@@ -83,6 +83,35 @@ Queries OpenStreetMap (Overpass API) for the nearest rivers, lakes, wetlands, an
 ### 🏡 Building Proximity
 Queries OpenStreetMap for the nearest structures (buildings, houses, industrial buildings, shelters) within 1, 5, or 10 km. Same display format as Water Proximity.
 
+### 📡 Water Intake Stations (Water Survey of Canada)
+Queries the ECCC MSC GeoMet OGC API for Water Survey of Canada (WSC) hydrometric monitoring stations within a configurable radius (10 / 25 / 50 km). These stations monitor flow and water levels on rivers and lakes and are closely correlated with active surface water intake locations — national coverage across ~7,700 active and historical stations.
+
+Each station marker (teal gauge icon) popup shows:
+- Station name and number
+- Province / territory
+- Active or discontinued status
+- Gross drainage area (km²)
+- Whether real-time data is available
+- Direct link to the ECCC Water Office real-time data page for that station
+
+> **Coverage:** National.
+
+### 🔩 Groundwater Wells (BC GWELLS)
+Queries the BC Groundwater Wells and Aquifers (GWELLS) REST API for well records within a configurable radius (2 / 5 / 10 km). BC GWELLS is the most complete publicly queryable well database in Canada, covering over 130,000 registered wells.
+
+Each well marker (brown circle icon) popup shows:
+- Well tag number
+- Well class and subclass (e.g. Water Supply — Domestic)
+- Intended water use
+- Well and licence status
+- Finished depth (m) and diameter (cm)
+- Well yield and unit
+- Artesian flow (if applicable)
+- Civic address
+- Direct link to the full GWELLS well record
+
+> **Coverage:** British Columbia only. For other provinces, well data is available as bulk downloads from provincial regulators but there is no equivalent national live query API.
+
 ---
 
 ## Architecture
@@ -101,6 +130,8 @@ stunning-octo-waffle/
 **External services:**
 - Google Earth Engine — satellite imagery and computed raster layers
 - ECCC CWS ArcGIS MapServer — SARA Critical Habitat polygons
+- ECCC MSC GeoMet OGC API — Water Survey of Canada hydrometric stations
+- BC GWELLS REST API — groundwater wells and aquifers
 - OpenStreetMap Overpass API — water and building proximity queries
 
 ---
@@ -159,8 +190,10 @@ Credentials are reused on subsequent server starts; you do not need to re-authen
 ### 5. Start the server
 
 ```bash
-uvicorn main:app --host 0.0.0.0 --port 8000
+python -m uvicorn main:app --host 0.0.0.0 --port 8000
 ```
+
+> **Windows note:** Running `uvicorn` directly may fail with "not recognized as a cmdlet" in PowerShell. Using `python -m uvicorn` (above) bypasses PATH issues and works on all platforms.
 
 Then open your browser at:
 
@@ -168,7 +201,7 @@ Then open your browser at:
 http://localhost:8000
 ```
 
-The map loads automatically. A GEE authentication failure on startup (printed to the console) means only the GEE-backed layers will be unavailable — the RAP checker, SARA CH, water, and building queries will continue to work.
+The map loads automatically. A GEE authentication failure on startup (printed to the console) means only the GEE-backed layers will be unavailable — the RAP checker, SARA CH, water, building, WSC station, and well queries will continue to work.
 
 ---
 
@@ -186,6 +219,8 @@ The FastAPI backend exposes the following REST endpoints. Interactive documentat
 | `GET` | `/api/rap` | `lat`, `lon`, `query_date`, `horizon_days`, `lookback_days` | Restricted Activity Periods for a site and date |
 | `GET` | `/api/water` | `lat`, `lon`, `radius` | Nearest water bodies GeoJSON (OSM) |
 | `GET` | `/api/buildings` | `lat`, `lon`, `radius` | Nearest buildings GeoJSON (OSM) |
+| `GET` | `/api/wsc_stations` | `lat`, `lon`, `radius` | Water Survey of Canada hydrometric stations GeoJSON |
+| `GET` | `/api/wells` | `lat`, `lon`, `radius` | BC groundwater wells GeoJSON (BC GWELLS) |
 
 ---
 
@@ -196,6 +231,8 @@ The FastAPI backend exposes the following REST endpoints. Interactive documentat
 | Sentinel-2 SR Harmonized imagery | Copernicus / ESA via Google Earth Engine | Copernicus Data Space — free for non-commercial use |
 | SRTM 30 m Digital Elevation Model | USGS via Google Earth Engine | Public domain |
 | SARA Critical Habitat (terrestrial) | Environment and Climate Change Canada — Canadian Wildlife Service | Open Government Licence — Canada |
+| WSC Hydrometric Stations | Environment and Climate Change Canada — MSC GeoMet OGC API | Open Government Licence — Canada |
+| BC Groundwater Wells | Province of British Columbia — BC GWELLS | Open Government Licence — BC |
 | OpenStreetMap (water, buildings) | OpenStreetMap contributors | ODbL |
 | Esri World Imagery (base map) | Esri | Esri base map terms of use |
 | OpenTopoMap (base map) | OpenTopoMap contributors | CC-BY-SA |
@@ -209,6 +246,8 @@ The FastAPI backend exposes the following REST endpoints. Interactive documentat
 - **Sentinel-2 imagery:** Cloud filtering reduces available scenes. In persistently cloudy regions or during years with limited satellite revisit, imagery may not load — increase the cloud threshold slider if needed.
 - **OSM data quality:** Water and building results depend on the completeness of OpenStreetMap in the area. Remote and rural areas may have incomplete coverage.
 - **GEE quota:** Google Earth Engine enforces per-user compute quotas. High-frequency use may result in temporary throttling.
+- **WSC stations:** These are flow and level monitoring stations, not water licence points. They indicate where water is actively measured but do not represent all intake or withdrawal locations.
+- **BC GWELLS coverage:** Groundwater well data is British Columbia only. Alberta, Saskatchewan, Ontario, and other provinces publish well data as bulk downloads but do not expose a live queryable REST API.
 
 ---
 
