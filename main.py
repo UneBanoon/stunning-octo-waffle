@@ -217,30 +217,95 @@ def _query_sara_layer(layer_id: int, lat: float, lon: float, radius_m: int):
 
 def _normalize_sara_feature(feat, status_tag):
     """Normalize ArcGIS feature properties into a friendlier schema.
-    Attribute names vary; we defensively check several aliases."""
+    Attribute names vary across ECCC service versions; we check all known aliases."""
     props = feat.get("properties", {}) or {}
-    # Common field-name aliases used by ECCC / PCA
-    common = (props.get("COSEWIC_COMNAME_E") or props.get("COMNAME_E") or
-              props.get("COMMON_NAME_E") or props.get("COSEWICCOMNAME") or
-              props.get("Common_Name_EN") or "Unknown species")
-    scientific = (props.get("SCIENTIFIC_NAME") or props.get("SCINAME") or
-                  props.get("SPECIESNAME") or props.get("Scientific_Name") or "")
-    sara_status = (props.get("SARA_STATUS_E") or props.get("SARASTATUS") or
-                   props.get("SARA_STATUS") or props.get("STATUS") or "")
-    doc = (props.get("RECOVERY_DOC_E") or props.get("REC_DOC_E") or
-           props.get("RECOVERYDOC") or props.get("Recovery_Document") or "")
-    posted = (props.get("POSTED_DATE") or props.get("DATE_POSTED") or
-              props.get("POSTEDDATE") or "")
+
+    # Log raw field names once per feature to help identify service schema changes
+    print(f"SARA raw fields: {list(props.keys())}")
+
+    def first(*keys):
+        for k in keys:
+            v = props.get(k)
+            if v is not None and str(v).strip():
+                return str(v).strip()
+        return ""
+
+    common = first(
+        "COSEWIC_COMNAME_E", "COMNAME_E", "COMMON_NAME_E", "COSEWICCOMNAME",
+        "Common_Name_EN", "COSEWIC_COM_NAME_E", "COM_NAME_E", "COMMONNAME_E",
+        "SPECIES_COMMON_NAME", "CommonNameE", "NAME_E", "SPECIES_E",
+    ) or "Unknown species"
+
+    scientific = first(
+        "SCIENTIFIC_NAME", "SCINAME", "SPECIESNAME", "Scientific_Name",
+        "SCI_NAME", "ScientificName", "SPECIES_LATIN", "LATIN_NAME",
+    )
+
+    sara_status = first(
+        "SARA_STATUS_E", "SARASTATUS", "SARA_STATUS", "STATUS_E",
+        "STATUS", "SaraStatus", "SCHEDULE_STATUS_E", "LISTING_STATUS_E",
+    )
+
+    taxon_group = first(
+        "TAXGROUP_E", "TAXON_GROUP_E", "TAXON_GROUP", "TAX_GROUP_E",
+        "TAX_GROUP", "GROUP_E", "TaxonGroup", "TAXONOMIC_GROUP_E",
+    )
+
+    population = first(
+        "POPULATION_E", "POPULATION", "POPN_E", "POP_E",
+        "POPULATION_NAME_E", "Population", "DESIGNATABLE_UNIT_E",
+    )
+
+    province = first(
+        "PROVINCE_E", "PROVINCE", "PROV_TERR_E", "PROV_TERR",
+        "PROVINCE_TERRITORY_E", "PROVINCE_TERRITORY", "JURISDICTIONS_E",
+    )
+
+    region = first(
+        "ECCC_REGION_E", "REGION_E", "REGION", "CWS_REGION_E",
+        "CWS_REGION", "FEDERAL_REGION_E",
+    )
+
+    area_ha = first(
+        "AREA_HA", "AREA_HECTARES", "HECTARES", "AREA_KM2",
+        "SHAPE_Area",
+    )
+
+    activities = first(
+        "ACTIVITIES_E", "ACTIVITIES", "DESTROYING_ACTIVITIES_E",
+        "ACTIVITIES_DESTROYING_CH_E", "THREAT_ACTIVITIES_E",
+    )
+
+    biophysical = first(
+        "BIOPHYSICAL_E", "CH_BIOPHYSICAL_E", "BIOPHYSICAL_ATTRIBUTES_E",
+        "BIOPHYSICAL_ATTRIBUTES", "BIO_ATTRIBUTES_E",
+    )
+
+    doc = first(
+        "RECOVERY_DOC_E", "REC_DOC_E", "RECOVERYDOC", "Recovery_Document",
+        "RECOVERY_DOCUMENT", "RecDoc_E", "DOCUMENT_URL_E",
+    )
+
+    posted = first(
+        "POSTED_DATE", "DATE_POSTED", "POSTEDDATE", "DATE_MODIFIED",
+        "DATE_PUBLISHED", "PUBLISH_DATE",
+    )
+
     feat["properties"] = {
         "common_name": common,
         "scientific_name": scientific,
         "sara_status": sara_status,
+        "taxon_group": taxon_group,
+        "population": population,
+        "province": province,
+        "region": region,
+        "area_ha": area_ha,
+        "activities": activities,
+        "biophysical": biophysical,
         "recovery_document": doc,
         "posted_date": posted,
-        "ch_status": status_tag,  # "Final" or "Proposed"
-        "_raw": {k: v for k, v in props.items() if k in (
-            "OBJECTID", "AREA_HA", "AREA_KM2", "SHAPE_Area", "SHAPE_Length"
-        )},
+        "ch_status": status_tag,
+        "_raw": props,  # full passthrough so the frontend can surface any field
     }
     return feat
 
