@@ -244,6 +244,48 @@
         <div id="results"></div>
 
         <hr>
+        <h3>📄 Generate Site Report</h3>
+        <p style="font-size:0.75rem; color:#64748b; margin:0 0 8px 0;">
+            Enter one or more locations and generate a Word (.docx) report with satellite imagery, NDVI analysis, terrain, weather, SARA, and RAPs — no Google account required.
+        </p>
+
+        <label>Report Date</label>
+        <input type="date" id="reportDate">
+
+        <label>NDVI Baseline Year (for comparison)</label>
+        <input type="number" id="reportCompareYear" value="2020" min="2000" max="2024">
+
+        <label>Template (.docx — optional)</label>
+        <input type="file" id="reportTemplate" accept=".docx" style="padding:4px; font-size:0.82rem;">
+
+        <div style="margin-top:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <span style="font-size:0.8rem; font-weight:bold; text-transform:uppercase; color:#4b5563;">Locations</span>
+                <button id="btnAddLocation" style="width:auto; padding:4px 12px; font-size:0.8rem; margin:0;" onclick="addReportRow()">+ Add Location</button>
+            </div>
+            <div id="reportLocations" style="border:1px solid #cbd5e1; border-radius:6px; overflow:hidden; margin-bottom:10px;">
+                <table style="width:100%; border-collapse:collapse; font-size:0.78rem;" id="reportLocTable">
+                    <thead>
+                        <tr style="background:#1e3a5f; color:#fff;">
+                            <th style="padding:5px 4px; text-align:left;">Name</th>
+                            <th style="padding:5px 4px; text-align:left;">Lat</th>
+                            <th style="padding:5px 4px; text-align:left;">Lon</th>
+                            <th style="padding:5px 4px; text-align:left;">Notes</th>
+                            <th style="padding:5px 2px;"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="reportLocBody"></tbody>
+                </table>
+            </div>
+            <button id="btnAddCurrentLoc" class="secondary" style="font-size:0.8rem; padding:6px; margin-bottom:8px;" onclick="addCurrentToReport()">
+                📍 Add Current Map Location
+            </button>
+        </div>
+
+        <button id="btnGenerateReport" style="background:#059669; margin-bottom:6px;">📄 Generate Word Report</button>
+        <div id="reportStatus" style="font-size:0.82rem; color:#475569; margin-top:4px;"></div>
+
+        <hr>
         <button id="btnClearAll" class="btn-clear-all">🗑 Clear All Layers</button>
     </div>
 
@@ -813,6 +855,94 @@
             document.getElementById('wellResults').innerHTML = '';
             setClearBtn('btnWellsClear', false);
         });
+
+        // ── REPORT GENERATOR ──────────────────────────────────────────────────
+        // Default the report date to today
+        document.getElementById('reportDate').valueAsDate = new Date();
+
+        let reportLocations = [];
+
+        function renderReportTable() {
+            const tbody = document.getElementById('reportLocBody');
+            tbody.innerHTML = '';
+            reportLocations.forEach((loc, i) => {
+                const row = document.createElement('tr');
+                row.style.background = i % 2 === 0 ? '#f8fafc' : '#fff';
+                row.innerHTML = `
+                    <td style="padding:4px;"><input type="text" value="${loc.name}" style="width:100%;padding:2px 4px;font-size:0.78rem;margin:0;border:1px solid #e2e8f0;" onchange="reportLocations[${i}].name=this.value"></td>
+                    <td style="padding:4px;"><input type="number" step="0.00001" value="${loc.lat}" style="width:80px;padding:2px 4px;font-size:0.78rem;margin:0;border:1px solid #e2e8f0;" onchange="reportLocations[${i}].lat=parseFloat(this.value)"></td>
+                    <td style="padding:4px;"><input type="number" step="0.00001" value="${loc.lon}" style="width:80px;padding:2px 4px;font-size:0.78rem;margin:0;border:1px solid #e2e8f0;" onchange="reportLocations[${i}].lon=parseFloat(this.value)"></td>
+                    <td style="padding:4px;"><input type="text" value="${loc.notes || ''}" placeholder="Optional" style="width:100%;padding:2px 4px;font-size:0.78rem;margin:0;border:1px solid #e2e8f0;" onchange="reportLocations[${i}].notes=this.value"></td>
+                    <td style="padding:4px;"><button onclick="removeReportRow(${i})" style="width:auto;padding:2px 8px;margin:0;background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;font-size:0.75rem;border-radius:4px;">✕</button></td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        function addReportRow() {
+            reportLocations.push({ name: `Location ${reportLocations.length + 1}`, lat: 49.1260, lon: -122.3790, notes: '' });
+            renderReportTable();
+        }
+
+        function removeReportRow(i) {
+            reportLocations.splice(i, 1);
+            renderReportTable();
+        }
+
+        function addCurrentToReport() {
+            reportLocations.push({
+                name: `Site ${reportLocations.length + 1}`,
+                lat: parseFloat(currentLat.toFixed(5)),
+                lon: parseFloat(currentLon.toFixed(5)),
+                notes: ''
+            });
+            renderReportTable();
+        }
+
+        document.getElementById('btnGenerateReport').addEventListener('click', async () => {
+            if (reportLocations.length === 0) {
+                document.getElementById('reportStatus').innerHTML = '<span style="color:#dc2626;">Add at least one location first.</span>';
+                return;
+            }
+
+            const btn = document.getElementById('btnGenerateReport');
+            const status = document.getElementById('reportStatus');
+            btn.disabled = true;
+            btn.innerText = '⏳ Generating report…';
+            status.innerHTML = '<i>Fetching data for each location and building Word document. This may take 30–60 seconds per location…</i>';
+
+            const formData = new FormData();
+            formData.append('locations', JSON.stringify(reportLocations));
+            formData.append('report_date', document.getElementById('reportDate').value);
+            formData.append('compare_year', document.getElementById('reportCompareYear').value);
+            const tplFile = document.getElementById('reportTemplate').files[0];
+            if (tplFile) formData.append('template', tplFile);
+
+            try {
+                const res = await fetch('/api/report/generate', { method: 'POST', body: formData });
+                if (!res.ok) {
+                    const err = await res.json();
+                    throw new Error(err.detail || 'Server error');
+                }
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                const dateStr = document.getElementById('reportDate').value;
+                a.href = url;
+                a.download = `env_report_${dateStr}.docx`;
+                a.click();
+                URL.revokeObjectURL(url);
+                status.innerHTML = '<span style="color:#059669;">✓ Report downloaded successfully.</span>';
+            } catch (err) {
+                console.error(err);
+                status.innerHTML = `<span style="color:#dc2626;">Report generation failed: ${err.message}</span>`;
+            }
+
+            btn.disabled = false;
+            btn.innerText = '📄 Generate Word Report';
+        });
+
+        // ── END REPORT GENERATOR ───────────────────────────────────────────────
 
         // Global "Clear All Layers" — wipes every map layer, every results panel,
         // and any user-drawn measurement shapes. Coordinates and the target marker

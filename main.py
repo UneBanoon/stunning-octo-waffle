@@ -1,10 +1,33 @@
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, UploadFile, File, Form
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 from datetime import date, datetime, timedelta
+from typing import Optional, List
 import requests
 import math
+import io
+import json
 import ee
+
+# Report generation imports
+try:
+    from docx import Document
+    from docx.shared import Inches, Pt, RGBColor, Cm
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.enum.table import WD_TABLE_ALIGNMENT
+    from docx.oxml.ns import qn
+    from docx.oxml import OxmlElement
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    import matplotlib.patches as mpatches
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+    from staticmap import StaticMap, CircleMarker, Line
+    REPORT_DEPS_AVAILABLE = True
+except ImportError as _e:
+    print(f"Report dependencies not available: {_e}")
+    REPORT_DEPS_AVAILABLE = False
 
 # ── CONFIGURATION ─────────────────────────────────────────────────────────────
 GEE_PROJECT = "earth-observation-486417"
@@ -797,6 +820,636 @@ def get_wells(
                 "source": "BC GWELLS — Province of British Columbia"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── WEATHER (Open-Meteo — no API key required) ────────────────────────────────
+@app.get("/api/weather")
+def get_weather(lat: float, lon: float):
+    """Current conditions + 7-day forecast using Open-Meteo (free, no auth)."""
+    try:
+        resp = requests.get(
+            "https://api.open-meteo.com/v1/forecast",
+            params={
+                "latitude": lat, "longitude": lon,
+                "current": "temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m,weather_code",
+                "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code",
+                "timezone": "auto",
+                "forecast_days": 7,
+            },
+            timeout=15,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+
+        WMO_DESCRIPTIONS = {
+            0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
+            45: "Fog", 48: "Icy fog", 51: "Light drizzle", 53: "Moderate drizzle",
+            55: "Dense drizzle", 61: "Slight rain", 63: "Moderate rain", 65: "Heavy rain",
+            71: "Slight snow", 73: "Moderate snow", 75: "Heavy snow", 77: "Snow grains",
+            80: "Slight showers", 81: "Moderate showers", 82: "Violent showers",
+            85: "Slight snow showers", 86: "Heavy snow showers",
+            95: "Thunderstorm", 96: "Thunderstorm + hail", 99: "Thunderstorm + heavy hail",
+        }
+
+        curr = data.get("current", {})
+        daily = data.get("daily", {})
+        forecast = []
+        times = daily.get("time", [])
+        for i, t in enumerate(times):
+            forecast.append({
+                "date": t,
+                "temp_max": daily.get("temperature_2m_max", [None]*len(times))[i],
+                "temp_min": daily.get("temperature_2m_min", [None]*len(times))[i],
+                "precip_mm": daily.get("precipitation_sum", [None]*len(times))[i],
+                "wind_max_kmh": daily.get("wind_speed_10m_max", [None]*len(times))[i],
+                "description": WMO_DESCRIPTIONS.get(daily.get("weather_code", [0]*len(times))[i], "Unknown"),
+            })
+
+        return {
+            "current": {
+                "temperature_c": curr.get("temperature_2m"),
+                "humidity_pct": curr.get("relative_humidity_2m"),
+                "precipitation_mm": curr.get("precipitation"),
+                "wind_speed_kmh": curr.get("wind_speed_10m"),
+                "wind_direction_deg": curr.get("wind_direction_10m"),
+                "description": WMO_DESCRIPTIONS.get(curr.get("weather_code", 0), "Unknown"),
+                "time": curr.get("time"),
+            },
+            "forecast": forecast,
+            "timezone": data.get("timezone"),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── ELEVATION / SLOPE (Open-Topo-Data — SRTM 30m, no auth) ───────────────────
+@app.get("/api/elevation")
+def get_elevation(lat: float, lon: float):
+    """Point elevation + approximate slope from SRTM 30 m (Open-Topo-Data)."""
+    try:
+        # Sample 5 points: centre + 4 cardinal neighbours ~250 m apart
+        offset = 0.0025  # ~250 m
+        locs = f"{lat},{lon}|{lat+offset},{lon}|{lat-offset},{lon}|{lat},{lon+offset}|{lat},{lon-offset}"
+        resp = requests.get(
+            "https://api.opentopodata.org/v1/srtm30m",
+            params={"locations": locs},
+            headers={"User-Agent": "CER-Env-Map-App/1.0"},
+            timeout=15,
+        )
+        resp.raise_for_status()
+        results = resp.json().get("results", [])
+        if len(results) < 5:
+            raise ValueError("Incomplete elevation response")
+
+        elevs = [r.get("elevation") or 0 for r in results]
+        centre_elev = elevs[0]
+
+        # Slope estimate from N-S and E-W gradient
+        delta_m = offset * 111000
+        dz_ns = (elevs[1] - elevs[2]) / (2 * delta_m)
+        dz_ew = (elevs[3] - elevs[4]) / (2 * delta_m * math.cos(math.radians(lat)))
+        slope_deg = math.degrees(math.atan(math.sqrt(dz_ns**2 + dz_ew**2)))
+
+        risk = "Low" if slope_deg < 5 else "Moderate" if slope_deg < 15 else "High" if slope_deg < 25 else "Very High"
+        return {"elevation_m": round(centre_elev, 1), "slope_deg": round(slope_deg, 1), "slope_risk": risk}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── REPORT HELPER FUNCTIONS ───────────────────────────────────────────────────
+
+def _map_image_bytes(lat: float, lon: float, zoom: int = 13, width: int = 600, height: int = 380,
+                      tile_url: str = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}") -> bytes:
+    """Render a static map tile image with a red dot marker at lat/lon."""
+    if not REPORT_DEPS_AVAILABLE:
+        return b""
+    m = StaticMap(width, height, url_template=tile_url)
+    # White border circle then red fill
+    m.add_marker(CircleMarker((lon, lat), "white", 14))
+    m.add_marker(CircleMarker((lon, lat), "#dc2626", 10))
+    img = m.render(zoom=zoom, center=[lon, lat])
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _topo_image_bytes(lat: float, lon: float, zoom: int = 12, width: int = 600, height: int = 380) -> bytes:
+    return _map_image_bytes(lat, lon, zoom, width, height,
+                             "https://a.tile.opentopomap.org/{z}/{x}/{y}.png")
+
+
+def _ndvi_image_bytes(lat: float, lon: float, year: int, month: int = 7, delta: float = 0.3) -> bytes:
+    """Fetch a MODIS NDVI image from NASA GIBS WMS (public, no auth)."""
+    try:
+        south, north = lat - delta, lat + delta
+        west, east = lon - delta, lon + delta
+        # Find the nearest 8-day composite date for the given month/year
+        date_str = f"{year}-{month:02d}-01"
+        resp = requests.get(
+            "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi",
+            params={
+                "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap",
+                "BBOX": f"{south},{west},{north},{east}",
+                "CRS": "EPSG:4326", "WIDTH": "512", "HEIGHT": "512",
+                "LAYERS": "MODIS_Terra_Vegetation_Indices_16Day_NDVI_v6",
+                "STYLES": "", "FORMAT": "image/png", "TIME": date_str,
+            },
+            timeout=20,
+        )
+        if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("image"):
+            # Annotate image: add a cross-hair at centre
+            img = Image.open(io.BytesIO(resp.content)).convert("RGBA")
+            draw = ImageDraw.Draw(img)
+            cx, cy = img.width // 2, img.height // 2
+            draw.ellipse([cx-8, cy-8, cx+8, cy+8], outline="white", width=3)
+            draw.ellipse([cx-6, cy-6, cx+6, cy+6], outline="red", width=2)
+            buf = io.BytesIO()
+            img.convert("RGB").save(buf, format="PNG")
+            return buf.getvalue()
+    except Exception as e:
+        print(f"NDVI image fetch failed: {e}")
+    return b""
+
+
+def _ndvi_colorbar_bytes(width: int = 520, height: int = 60) -> bytes:
+    """Generate a MODIS NDVI colour bar legend as PNG."""
+    fig, ax = plt.subplots(figsize=(width/100, height/100), dpi=100)
+    gradient = np.linspace(0, 1, 256).reshape(1, -1)
+    cmap = plt.get_cmap("RdYlGn")
+    ax.imshow(gradient, aspect="auto", cmap=cmap, extent=[0, 1, 0, 1])
+    ax.set_yticks([])
+    ax.set_xticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
+    ax.set_xticklabels(["-0.2", "0.0", "0.2", "0.4", "0.6", "0.8"], fontsize=8)
+    ax.set_title("NDVI Value (MODIS Terra)", fontsize=9, pad=4)
+    fig.tight_layout()
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=100, bbox_inches="tight")
+    plt.close(fig)
+    buf.seek(0)
+    return buf.getvalue()
+
+
+def _add_heading(doc, text: str, level: int = 1):
+    p = doc.add_heading(text, level=level)
+    p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    return p
+
+
+def _add_info_box(doc, text: str, bg_hex: str = "FFF9C4"):
+    """Add a shaded paragraph as an info/description box."""
+    p = doc.add_paragraph()
+    p.paragraph_format.space_before = Pt(4)
+    p.paragraph_format.space_after = Pt(8)
+    p.paragraph_format.left_indent = Cm(0.5)
+    p.paragraph_format.right_indent = Cm(0.5)
+    run = p.add_run(text)
+    run.font.size = Pt(9)
+    run.font.italic = True
+    run.font.color.rgb = RGBColor(0x44, 0x44, 0x44)
+    # Add light yellow shading via XML
+    pPr = p._p.get_or_add_pPr()
+    shd = OxmlElement("w:shd")
+    shd.set(qn("w:val"), "clear")
+    shd.set(qn("w:color"), "auto")
+    shd.set(qn("w:fill"), bg_hex)
+    pPr.append(shd)
+    return p
+
+
+def _add_image_to_doc(doc, img_bytes: bytes, width_inches: float = 5.5, caption: str = ""):
+    if not img_bytes:
+        doc.add_paragraph("[Image unavailable]").italic = True
+        return
+    buf = io.BytesIO(img_bytes)
+    doc.add_picture(buf, width=Inches(width_inches))
+    doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+    if caption:
+        cap = doc.add_paragraph(caption)
+        cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        cap.runs[0].font.size = Pt(8)
+        cap.runs[0].font.italic = True
+        cap.runs[0].font.color.rgb = RGBColor(0x64, 0x64, 0x64)
+
+
+def _simple_table(doc, headers: list, rows: list, col_widths: list = None):
+    table = doc.add_table(rows=1 + len(rows), cols=len(headers))
+    table.style = "Table Grid"
+    # Header row
+    hdr = table.rows[0]
+    for i, h in enumerate(headers):
+        cell = hdr.cells[i]
+        cell.text = h
+        cell.paragraphs[0].runs[0].bold = True
+        cell.paragraphs[0].runs[0].font.size = Pt(9)
+        # Dark header shading
+        tc = cell._tc
+        tcPr = tc.get_or_add_tcPr()
+        shd = OxmlElement("w:shd")
+        shd.set(qn("w:val"), "clear")
+        shd.set(qn("w:color"), "auto")
+        shd.set(qn("w:fill"), "1E3A5F")
+        tcPr.append(shd)
+        cell.paragraphs[0].runs[0].font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
+    # Data rows
+    for r_idx, row_data in enumerate(rows):
+        row = table.rows[r_idx + 1]
+        fill = "F8FAFC" if r_idx % 2 == 0 else "FFFFFF"
+        for c_idx, val in enumerate(row_data):
+            cell = row.cells[c_idx]
+            cell.text = str(val) if val is not None else "—"
+            cell.paragraphs[0].runs[0].font.size = Pt(9)
+            tc = cell._tc
+            tcPr = tc.get_or_add_tcPr()
+            shd = OxmlElement("w:shd")
+            shd.set(qn("w:val"), "clear")
+            shd.set(qn("w:color"), "auto")
+            shd.set(qn("w:fill"), fill)
+            tcPr.append(shd)
+    if col_widths:
+        for row in table.rows:
+            for i, w in enumerate(col_widths):
+                if i < len(row.cells):
+                    row.cells[i].width = Cm(w)
+    return table
+
+
+def _build_location_section(doc, loc: dict, report_date: str, compare_year: int):
+    """Append all sections for one location into doc."""
+    lat = loc["lat"]
+    lon = loc["lon"]
+    name = loc.get("name", f"{lat:.4f}, {lon:.4f}")
+    notes = loc.get("notes", "")
+
+    # ── Location Header ────────────────────────────────────────────────────────
+    title = doc.add_heading(name, level=1)
+    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    for run in title.runs:
+        run.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
+
+    meta = doc.add_paragraph()
+    meta.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    meta.add_run(f"Coordinates: {lat:.5f}°N, {lon:.5f}°W   |   Assessment Date: {report_date}").font.size = Pt(10)
+    if notes:
+        np_ = doc.add_paragraph(f"Notes: {notes}")
+        np_.runs[0].font.italic = True
+        np_.runs[0].font.size = Pt(9)
+
+    doc.add_paragraph()  # spacer
+
+    # ── 1. Site Overview Map ───────────────────────────────────────────────────
+    _add_heading(doc, "1. Site Overview", level=2)
+    _add_info_box(doc,
+        "The satellite image below shows the site location (marked with a red dot) using Esri World Imagery. "
+        "This provides context for the surrounding land cover, access routes, and proximity to surface features. "
+        "Use this image to orient field teams and confirm the target coordinates align with the expected land feature.",
+        "E8F4FD")
+    try:
+        sat_img = _map_image_bytes(lat, lon, zoom=13)
+        _add_image_to_doc(doc, sat_img, caption="Figure 1 — Satellite overview (Esri World Imagery)")
+    except Exception as e:
+        doc.add_paragraph(f"[Satellite image unavailable: {e}]")
+
+    # ── 2. Terrain & Slope ─────────────────────────────────────────────────────
+    _add_heading(doc, "2. Terrain & Slope", level=2)
+    _add_info_box(doc,
+        "Slope is measured in degrees from horizontal. Steep terrain (>15°) increases erosion risk, "
+        "complicates equipment access, and may indicate active geohazard zones. Slopes above 25° are "
+        "typically classified as high-risk for pipeline integrity and field safety. The topographic map "
+        "shows elevation contours to help identify ridgelines, drainage channels, and valley crossings.",
+        "F0FDF4")
+    try:
+        elev_data = get_elevation(lat, lon)
+        elev_m = elev_data.get("elevation_m", "—")
+        slope = elev_data.get("slope_deg", "—")
+        risk = elev_data.get("slope_risk", "—")
+    except Exception:
+        elev_m, slope, risk = "—", "—", "—"
+
+    _simple_table(doc, ["Metric", "Value"],
+                  [["Elevation (m)", elev_m], ["Estimated Slope (°)", slope], ["Slope Risk", risk]],
+                  col_widths=[7, 7])
+    doc.add_paragraph()
+    try:
+        topo_img = _topo_image_bytes(lat, lon, zoom=12)
+        _add_image_to_doc(doc, topo_img, caption="Figure 2 — Topographic map (OpenTopoMap / SRTM)")
+    except Exception as e:
+        doc.add_paragraph(f"[Topo image unavailable: {e}]")
+
+    # ── 3. Vegetation Analysis (NDVI) ─────────────────────────────────────────
+    _add_heading(doc, "3. Vegetation Analysis (NDVI)", level=2)
+    _add_info_box(doc,
+        "NDVI (Normalized Difference Vegetation Index) measures vegetation density from satellite imagery. "
+        "Values range from -0.2 (bare soil / water) to +0.8 (dense healthy vegetation). "
+        "Comparing the same seasonal window across years reveals disturbance, recovery, or vegetation loss "
+        "that may indicate erosion, contamination, or land-use change. "
+        "Source: MODIS Terra 16-day composite (NASA GIBS — public, no authentication required).",
+        "FFF9C4")
+    try:
+        curr_year = int(report_date[:4])
+        curr_month = int(report_date[5:7])
+        ndvi_curr = _ndvi_image_bytes(lat, lon, curr_year, curr_month)
+        ndvi_comp = _ndvi_image_bytes(lat, lon, compare_year, curr_month)
+        _add_image_to_doc(doc, ndvi_curr, caption=f"Figure 3a — NDVI {curr_year} (MODIS Terra, Month {curr_month:02d})")
+        _add_image_to_doc(doc, ndvi_comp, caption=f"Figure 3b — NDVI {compare_year} (comparison baseline)")
+        colorbar = _ndvi_colorbar_bytes()
+        _add_image_to_doc(doc, colorbar, width_inches=4.5, caption="NDVI colour scale: red = bare/low veg → green = dense veg")
+    except Exception as e:
+        doc.add_paragraph(f"[NDVI images unavailable: {e}]")
+
+    # ── 4. Current Weather Conditions ─────────────────────────────────────────
+    _add_heading(doc, "4. Weather Conditions", level=2)
+    _add_info_box(doc,
+        "Weather data is sourced from Open-Meteo (open-source, no authentication required) using the site "
+        "coordinates. Current conditions inform field readiness (precipitation, wind, temperature) while the "
+        "7-day forecast helps with scheduling. Severe weather — heavy rainfall, freezing temperatures, high "
+        "winds — may elevate environmental risk and should be factored into inspection timing decisions.",
+        "FEF3C7")
+    try:
+        wx = get_weather(lat, lon)
+        curr_wx = wx["current"]
+        _simple_table(doc, ["Parameter", "Value"], [
+            ["Temperature", f"{curr_wx['temperature_c']} °C"],
+            ["Humidity", f"{curr_wx['humidity_pct']} %"],
+            ["Precipitation (current)", f"{curr_wx['precipitation_mm']} mm"],
+            ["Wind Speed", f"{curr_wx['wind_speed_kmh']} km/h"],
+            ["Wind Direction", f"{curr_wx['wind_direction_deg']}°"],
+            ["Conditions", curr_wx["description"]],
+        ], col_widths=[7, 7])
+        doc.add_paragraph()
+        forecast_rows = [
+            [f["date"], f["description"],
+             f"{f['temp_min']}–{f['temp_max']} °C",
+             f"{f['precip_mm']} mm",
+             f"{f['wind_max_kmh']} km/h"]
+            for f in wx["forecast"]
+        ]
+        _simple_table(doc, ["Date", "Conditions", "Temp Range", "Precip", "Max Wind"],
+                      forecast_rows, col_widths=[3, 5, 3.5, 2.5, 3])
+    except Exception as e:
+        doc.add_paragraph(f"[Weather data unavailable: {e}]")
+
+    # ── 5. Species at Risk (SARA) ──────────────────────────────────────────────
+    _add_heading(doc, "5. Species at Risk — SARA Critical Habitat", level=2)
+    _add_info_box(doc,
+        "SARA (Species at Risk Act) critical habitat designates areas essential to the survival or recovery "
+        "of listed species. Conducting activities that destroy critical habitat is prohibited under SARA s.58. "
+        "Final critical habitat has been legally designated; Proposed is under review. Any overlap requires "
+        "consultation with Environment and Climate Change Canada (ECCC) before field work proceeds. "
+        "Source: ECCC CWS ArcGIS MapServer — Open Government Licence Canada.",
+        "FDF2F8")
+    try:
+        sara = get_sara_critical_habitat(lat, lon, radius=10000)
+        features = sara.get("features", [])
+        if not features:
+            doc.add_paragraph("✓ No SARA critical habitat polygons found within 10 km of this location.",
+                               style="Body Text")
+        else:
+            unique = {f["properties"]["common_name"]: f["properties"] for f in features}
+            sara_rows = []
+            for cname, p in unique.items():
+                sara_rows.append([
+                    cname,
+                    p.get("scientific_name", ""),
+                    p.get("sara_status", ""),
+                    p.get("ch_status", ""),
+                    p.get("taxon_group", ""),
+                    p.get("province", ""),
+                ])
+            _simple_table(doc,
+                          ["Common Name", "Scientific Name", "SARA Status", "CH Status", "Group", "Province"],
+                          sara_rows, col_widths=[4, 4, 3, 2.5, 3, 2.5])
+            doc.add_paragraph()
+            # List activities to avoid for the first few species
+            for f in features[:3]:
+                p = f["properties"]
+                if p.get("activities"):
+                    act_p = doc.add_paragraph()
+                    act_p.add_run(f"⚠ Activities that may destroy CH ({p['common_name']}): ").bold = True
+                    act_p.add_run(p["activities"]).font.size = Pt(9)
+    except Exception as e:
+        doc.add_paragraph(f"[SARA data unavailable: {e}]")
+
+    # ── 6. Restricted Activity Periods ────────────────────────────────────────
+    _add_heading(doc, "6. Restricted Activity Periods (RAPs)", level=2)
+    _add_info_box(doc,
+        "RAPs define windows when wildlife, fisheries, or migratory birds must not be disturbed. "
+        "Active windows mean work should be paused or requires special mitigation. Upcoming windows "
+        "inform scheduling decisions — it may be more efficient to complete work before a window opens. "
+        "These are approximations; verify against ECCC nesting zones, DFO Least Risk Biological Windows, "
+        "and provincial directives for the specific site and watershed.",
+        "FEF2F2")
+    try:
+        rap = get_restricted_activity_periods(lat, lon, query_date=report_date, horizon_days=90, lookback_days=30)
+        s = rap["summary"]
+        doc.add_paragraph(
+            f"Region: {rap['region']['name']}   |   Active: {s['active']}   "
+            f"Upcoming: {s['upcoming']}   Ended: {s['ended']}"
+        ).runs[0].bold = True
+        doc.add_paragraph()
+        rap_rows = [
+            [r["category"], r["name"], r["status"].upper(),
+             f"{r['window_start']} → {r['window_end']}",
+             (f"Ends in {r['days_remaining']}d" if r["status"] == "active" and r["days_remaining"] else
+              f"Starts in {r['days_to_start']}d" if r["status"] == "upcoming" and r["days_to_start"] else "")]
+            for r in rap["restrictions"]
+        ]
+        if rap_rows:
+            _simple_table(doc, ["Category", "Restriction", "Status", "Window", "Countdown"],
+                          rap_rows, col_widths=[3, 5.5, 2, 3.5, 2.5])
+        else:
+            doc.add_paragraph("No RAPs applicable within current horizon/lookback window.")
+    except Exception as e:
+        doc.add_paragraph(f"[RAP data unavailable: {e}]")
+
+    # ── 7. Water Resources ────────────────────────────────────────────────────
+    _add_heading(doc, "7. Water Resources", level=2)
+    _add_info_box(doc,
+        "Proximity to surface water affects spill risk assessments, emergency response planning, and "
+        "regulatory notification requirements under the Fisheries Act. Water Survey of Canada (WSC) "
+        "hydrometric stations provide flow and level data for flood risk context. Sources: OpenStreetMap "
+        "Overpass API (water features) and ECCC MSC GeoMet OGC API (WSC stations).",
+        "E0F2FE")
+    try:
+        water_data = get_nearest_water(lat, lon, radius=5000)
+        water_feats = water_data.get("features", [])[:5]
+        if water_feats:
+            water_rows = [[f["properties"]["name"], f["properties"]["type"],
+                           f"{round(f['properties']['distance_m'])} m"] for f in water_feats]
+            _simple_table(doc, ["Water Feature", "Type", "Distance"],
+                          water_rows, col_widths=[8, 4, 3])
+        else:
+            doc.add_paragraph("No water features found within 5 km.")
+    except Exception as e:
+        doc.add_paragraph(f"[Water data unavailable: {e}]")
+    doc.add_paragraph()
+    try:
+        wsc = get_wsc_stations(lat, lon, radius=25000)
+        wsc_feats = wsc.get("features", [])[:5]
+        if wsc_feats:
+            wsc_rows = [[f["properties"]["name"], f["properties"]["station_number"],
+                         f["properties"]["status"],
+                         f"{round(f['properties']['distance_m'] / 1000, 1)} km"] for f in wsc_feats]
+            _simple_table(doc, ["WSC Station", "Station #", "Status", "Distance"],
+                          wsc_rows, col_widths=[7, 3, 3, 2])
+        else:
+            doc.add_paragraph("No WSC hydrometric stations found within 25 km.")
+    except Exception as e:
+        doc.add_paragraph(f"[WSC data unavailable: {e}]")
+
+    # ── 8. Infrastructure Proximity ───────────────────────────────────────────
+    _add_heading(doc, "8. Infrastructure & Buildings", level=2)
+    _add_info_box(doc,
+        "Nearby structures inform access planning, stakeholder notification requirements, and "
+        "emergency response coordination. Industrial buildings may indicate regulated facilities. "
+        "Source: OpenStreetMap (Overpass API — global coverage, open data).",
+        "FFF7ED")
+    try:
+        build_data = get_nearest_building(lat, lon, radius=5000)
+        build_feats = build_data.get("features", [])[:5]
+        if build_feats:
+            build_rows = [[f["properties"]["name"], f["properties"]["type"],
+                           f"{round(f['properties']['distance_m'])} m"] for f in build_feats]
+            _simple_table(doc, ["Structure", "Type", "Distance"],
+                          build_rows, col_widths=[8, 4, 3])
+        else:
+            doc.add_paragraph("No structures found within 5 km.")
+    except Exception as e:
+        doc.add_paragraph(f"[Building data unavailable: {e}]")
+
+    # ── 9. Groundwater Wells (BC) ─────────────────────────────────────────────
+    if -139.1 <= lon <= -114.0 and 48.3 <= lat <= 60.0:
+        _add_heading(doc, "9. Groundwater Wells (BC)", level=2)
+        _add_info_box(doc,
+            "BC GWELLS contains records for 130,000+ registered groundwater wells in British Columbia. "
+            "Well proximity is relevant for contamination risk assessments and aquifer protection. "
+            "Source: Province of British Columbia — Open Government Licence BC.",
+            "FEF9EE")
+        try:
+            wells = get_wells(lat, lon, radius=5000)
+            well_feats = wells.get("features", [])[:5]
+            if well_feats:
+                well_rows = [[f["properties"]["well_tag_number"], f["properties"]["well_class"],
+                              f["properties"]["intended_use"],
+                              f"{round(f['properties']['distance_m'])} m"] for f in well_feats]
+                _simple_table(doc, ["Well Tag #", "Class", "Intended Use", "Distance"],
+                              well_rows, col_widths=[3, 4, 6, 2])
+            else:
+                doc.add_paragraph("No groundwater wells found within 5 km.")
+        except Exception as e:
+            doc.add_paragraph(f"[Well data unavailable: {e}]")
+
+    # ── Inspection Recommendation ─────────────────────────────────────────────
+    _add_heading(doc, "Site Assessment Summary", level=2)
+    flags = []
+    try:
+        rap2 = get_restricted_activity_periods(lat, lon, query_date=report_date)
+        if rap2["summary"]["active"] > 0:
+            flags.append(f"⚠ {rap2['summary']['active']} active RAP(s) — field work may require mitigation or deferral")
+    except Exception:
+        pass
+    try:
+        sara2 = get_sara_critical_habitat(lat, lon, radius=10000)
+        if sara2.get("features"):
+            sp = len({f["properties"]["common_name"] for f in sara2["features"]})
+            flags.append(f"⚠ {sp} SARA-listed species with critical habitat within 10 km — ECCC consultation recommended")
+    except Exception:
+        pass
+    try:
+        elev2 = get_elevation(lat, lon)
+        if elev2.get("slope_risk") in ("High", "Very High"):
+            flags.append(f"⚠ {elev2['slope_risk']} slope ({elev2['slope_deg']}°) — geohazard and access assessment required")
+    except Exception:
+        pass
+
+    if flags:
+        doc.add_paragraph("Key findings for this location:")
+        for flag in flags:
+            p = doc.add_paragraph(flag, style="List Bullet")
+            p.runs[0].font.size = Pt(10)
+    else:
+        doc.add_paragraph("No major environmental flags identified from available data. "
+                          "Standard field protocols apply. Confirm against site-specific ground-truthing.")
+
+    disclaimer = doc.add_paragraph(
+        "\nDISCLAIMER: This report is generated from public data sources for decision-support purposes only. "
+        "All findings require verification against authoritative regulatory sources before field scheduling. "
+        "RAP windows are approximations — verify with ECCC nesting-zones map, DFO Least Risk Biological Windows, "
+        "and applicable provincial directives."
+    )
+    disclaimer.runs[0].font.size = Pt(8)
+    disclaimer.runs[0].font.italic = True
+    disclaimer.runs[0].font.color.rgb = RGBColor(0x78, 0x71, 0x6C)
+
+
+# ── REPORT GENERATION ENDPOINT ────────────────────────────────────────────────
+@app.post("/api/report/generate")
+async def generate_report(
+    locations: str = Form(..., description="JSON array of {name, lat, lon, notes}"),
+    report_date: str = Form(default=""),
+    compare_year: int = Form(default=2020),
+    template: Optional[UploadFile] = File(default=None),
+):
+    """Generate a Word (.docx) environmental site assessment report for one or more locations.
+    No Google authentication required — uses only public data sources."""
+    if not REPORT_DEPS_AVAILABLE:
+        raise HTTPException(status_code=500, detail="Report generation libraries not installed.")
+
+    try:
+        locs = json.loads(locations)
+        if not isinstance(locs, list) or len(locs) == 0:
+            raise ValueError("locations must be a non-empty JSON array")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Invalid locations JSON: {e}")
+
+    rdate = report_date.strip() or date.today().isoformat()
+
+    # Start from uploaded template or a blank document
+    if template and template.filename:
+        tpl_bytes = await template.read()
+        try:
+            doc = Document(io.BytesIO(tpl_bytes))
+            # Append content after existing template content
+        except Exception:
+            doc = Document()
+    else:
+        doc = Document()
+
+    # Cover page
+    doc.add_heading("Environmental Site Assessment Report", level=0)
+    cover = doc.paragraphs[-1]
+    cover.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    doc.add_paragraph()
+    info_para = doc.add_paragraph()
+    info_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    info_para.add_run(f"Report Date: {rdate}\n").bold = True
+    info_para.add_run(f"Locations Assessed: {len(locs)}\n").bold = True
+    info_para.add_run(f"NDVI Comparison Baseline Year: {compare_year}\n").bold = True
+    info_para.add_run("\nData Sources: Esri World Imagery · NASA GIBS (MODIS NDVI) · Open-Meteo · "
+                      "Open-Topo-Data (SRTM) · ECCC SARA/WSC · OpenStreetMap\n")
+    info_para.add_run("All data sources are public and require no personal account credentials.\n").italic = True
+
+    # Table of locations on cover
+    doc.add_paragraph()
+    loc_table_rows = [[str(i+1), l.get("name", "—"), f"{l['lat']:.5f}", f"{l['lon']:.5f}", l.get("notes", "")]
+                      for i, l in enumerate(locs)]
+    _simple_table(doc, ["#", "Location Name", "Latitude", "Longitude", "Notes"],
+                  loc_table_rows, col_widths=[1, 5, 3, 3, 5])
+
+    # One section per location
+    for i, loc in enumerate(locs):
+        doc.add_page_break()
+        _build_location_section(doc, loc, rdate, compare_year)
+
+    output = io.BytesIO()
+    doc.save(output)
+    output.seek(0)
+
+    filename = f"env_report_{rdate}.docx"
+    return StreamingResponse(
+        output,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 # ── STATIC FILES & ROUTING ────────────────────────────────────────────────────

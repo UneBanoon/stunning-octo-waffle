@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+requests
+earthengine-api
+python-docx
+staticmap
+Pillow
+matplotlib
+python-multipart
