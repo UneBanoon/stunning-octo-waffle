@@ -338,6 +338,7 @@
         });
 
         // ── GDM PIPELINES WMS ────────────────────────────────────────────────
+        let gdmWmsVersion = '1.1.1'; // updated from GetCapabilities
         document.getElementById('btnGdmLoad').addEventListener('click', async () => {
             const status = document.getElementById('gdmStatus');
             const sel = document.getElementById('gdmLayerSelect');
@@ -347,14 +348,20 @@
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const xml = await res.text();
                 const doc = new DOMParser().parseFromString(xml, 'text/xml');
-                // Walk all <Layer> elements and pick those with a <Name> (selectable)
+
+                // Extract service version from root element
+                const root = doc.documentElement;
+                const ver = root.getAttribute('version');
+                if (ver) gdmWmsVersion = ver;
+
+                // Walk all <Layer> elements that have a direct <Name> child (queryable layers)
                 const layerNodes = doc.getElementsByTagName('Layer');
                 const found = [];
                 for (const node of layerNodes) {
                     const nameEl = Array.from(node.children).find(c => c.tagName === 'Name');
                     const titleEl = Array.from(node.children).find(c => c.tagName === 'Title');
-                    if (nameEl && nameEl.textContent) {
-                        found.push({ name: nameEl.textContent, title: titleEl ? titleEl.textContent : nameEl.textContent });
+                    if (nameEl && nameEl.textContent.trim()) {
+                        found.push({ name: nameEl.textContent.trim(), title: titleEl ? titleEl.textContent.trim() : nameEl.textContent.trim() });
                     }
                 }
                 if (found.length === 0) {
@@ -365,7 +372,7 @@
                 document.getElementById('gdmLayerLabel').style.display = 'block';
                 sel.style.display = 'block';
                 document.getElementById('gdmBtnRow').style.display = 'flex';
-                status.innerHTML = `<span style="color:#166534;">Found ${found.length} layer${found.length===1?'':'s'}.</span>`;
+                status.innerHTML = `<span style="color:#166534;">Found ${found.length} layer${found.length===1?'':'s'} (WMS ${gdmWmsVersion}).</span>`;
             } catch (err) {
                 console.error(err);
                 status.innerHTML = `<span style="color:#991b1b;">Failed to load: ${err.message}. CORS may be blocking the request — check the browser console.</span>`;
@@ -373,6 +380,7 @@
         });
 
         document.getElementById('btnGdmAdd').addEventListener('click', () => {
+            const status = document.getElementById('gdmStatus');
             const layerName = document.getElementById('gdmLayerSelect').value;
             if (!layerName) return;
             if (layers.gdm) map.removeLayer(layers.gdm);
@@ -380,9 +388,17 @@
                 layers: layerName,
                 format: 'image/png',
                 transparent: true,
-                version: '1.3.0',
+                version: gdmWmsVersion,
                 attribution: 'GDM Pipelines',
             }).addTo(map);
+            layers.gdm.on('tileerror', (e) => {
+                console.error('GDM tile error', e);
+                status.innerHTML = `<span style="color:#991b1b;">Tile load error — check browser console. The service may require authentication or the layer may have no data in this area.</span>`;
+            });
+            layers.gdm.on('load', () => {
+                status.innerHTML = `<span style="color:#166534;">Layer loaded.</span>`;
+            });
+            status.innerHTML = '<i>Loading tiles…</i>';
             setClearBtn('btnGdmClear', true);
             updateLegend();
         });
