@@ -339,6 +339,42 @@
 
         // ── GDM PIPELINES WMS ────────────────────────────────────────────────
         let gdmWmsVersion = '1.1.1'; // updated from GetCapabilities
+        let gdmLayerMeta = {};       // name → { bounds: [[s,w],[n,e]], crs: [...] }
+
+        function extractLayerBounds(node) {
+            // WMS 1.1.1: <LatLonBoundingBox minx=... miny=... maxx=... maxy=...>
+            const llBbox = Array.from(node.children).find(c => c.tagName === 'LatLonBoundingBox');
+            if (llBbox) {
+                const w = parseFloat(llBbox.getAttribute('minx'));
+                const s = parseFloat(llBbox.getAttribute('miny'));
+                const e = parseFloat(llBbox.getAttribute('maxx'));
+                const n = parseFloat(llBbox.getAttribute('maxy'));
+                if ([w,s,e,n].every(v => !isNaN(v))) return [[s, w], [n, e]];
+            }
+            // WMS 1.3.0: <EX_GeographicBoundingBox>
+            const exBbox = Array.from(node.children).find(c => c.tagName === 'EX_GeographicBoundingBox');
+            if (exBbox) {
+                const get = tag => parseFloat(exBbox.querySelector(tag)?.textContent);
+                const w = get('westBoundLongitude'), s = get('southBoundLatitude');
+                const e = get('eastBoundLongitude'), n = get('northBoundLatitude');
+                if ([w,s,e,n].every(v => !isNaN(v))) return [[s, w], [n, e]];
+            }
+            return null;
+        }
+
+        function extractLayerCRS(node) {
+            // Collect SRS (1.1.1) or CRS (1.3.0) elements that are direct or inherited
+            const tags = ['SRS', 'CRS'];
+            const result = [];
+            for (const tag of tags) {
+                for (const el of Array.from(node.getElementsByTagName(tag))) {
+                    const v = el.textContent.trim();
+                    if (v && !result.includes(v)) result.push(v);
+                }
+            }
+            return result;
+        }
+
         document.getElementById('btnGdmLoad').addEventListener('click', async () => {
             const status = document.getElementById('gdmStatus');
             const sel = document.getElementById('gdmLayerSelect');
@@ -347,6 +383,7 @@
                 const res = await fetch(`${GDM_WMS}?service=WMS&request=GetCapabilities`);
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const xml = await res.text();
+                console.log('GDM GetCapabilities (first 2000):', xml.substring(0, 2000));
                 const doc = new DOMParser().parseFromString(xml, 'text/xml');
 
                 // Extract service version from root element
@@ -357,11 +394,17 @@
                 // Walk all <Layer> elements that have a direct <Name> child (queryable layers)
                 const layerNodes = doc.getElementsByTagName('Layer');
                 const found = [];
+                gdmLayerMeta = {};
                 for (const node of layerNodes) {
                     const nameEl = Array.from(node.children).find(c => c.tagName === 'Name');
                     const titleEl = Array.from(node.children).find(c => c.tagName === 'Title');
                     if (nameEl && nameEl.textContent.trim()) {
-                        found.push({ name: nameEl.textContent.trim(), title: titleEl ? titleEl.textContent.trim() : nameEl.textContent.trim() });
+                        const name = nameEl.textContent.trim();
+                        const bounds = extractLayerBounds(node);
+                        const crs = extractLayerCRS(node);
+                        gdmLayerMeta[name] = { bounds, crs };
+                        found.push({ name, title: titleEl ? titleEl.textContent.trim() : name });
+                        console.log(`GDM layer: ${name} | bounds: ${JSON.stringify(bounds)} | CRS: ${crs.join(', ')}`);
                     }
                 }
                 if (found.length === 0) {
@@ -384,21 +427,47 @@
             const layerName = document.getElementById('gdmLayerSelect').value;
             if (!layerName) return;
             if (layers.gdm) map.removeLayer(layers.gdm);
-            layers.gdm = L.tileLayer.wms(GDM_WMS, {
+
+            const meta = gdmLayerMeta[layerName] || {};
+            const supportedCRS = meta.crs || [];
+            // Prefer EPSG:3857/900913 (native Web Mercator), fall back to EPSG:4326
+            const wmsOpts = {
                 layers: layerName,
                 format: 'image/png',
                 transparent: true,
                 version: gdmWmsVersion,
                 attribution: 'GDM Pipelines',
-            }).addTo(map);
+            };
+            const has3857 = supportedCRS.some(c => c === 'EPSG:3857' || c === 'EPSG:900913');
+            const has4326 = supportedCRS.some(c => c === 'EPSG:4326' || c === 'CRS:84');
+            if (!has3857 && has4326) {
+                // Service only speaks 4326 — override the CRS used for WMS requests
+                wmsOpts.crs = L.CRS.EPSG4326;
+            }
+            console.log('GDM WMS options:', JSON.stringify(wmsOpts));
+
+            layers.gdm = L.tileLayer.wms(GDM_WMS, wmsOpts).addTo(map);
+
+            // Zoom to layer extent if we parsed one
+            if (meta.bounds) {
+                map.fitBounds(meta.bounds, { padding: [30, 30], maxZoom: 10 });
+                status.innerHTML = `<i>Zooming to layer extent and loading tiles…</i>`;
+            } else {
+                status.innerHTML = '<i>Loading tiles…</i>';
+            }
+
+            // Log the first tile URL for debugging
+            layers.gdm.once('tileload', (e) => {
+                console.log('GDM first tile URL:', e.tile.src);
+            });
             layers.gdm.on('tileerror', (e) => {
-                console.error('GDM tile error', e);
-                status.innerHTML = `<span style="color:#991b1b;">Tile load error — check browser console. The service may require authentication or the layer may have no data in this area.</span>`;
+                console.error('GDM tile error', e.tile?.src, e);
+                status.innerHTML = `<span style="color:#991b1b;">Tile load error — check browser console for the tile URL.</span>`;
             });
             layers.gdm.on('load', () => {
-                status.innerHTML = `<span style="color:#166534;">Layer loaded.</span>`;
+                status.innerHTML = `<span style="color:#166534;">Layer loaded. If map appears empty, no pipeline data exists in this view.</span>`;
             });
-            status.innerHTML = '<i>Loading tiles…</i>';
+
             setClearBtn('btnGdmClear', true);
             updateLegend();
         });
