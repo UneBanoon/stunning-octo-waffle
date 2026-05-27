@@ -117,6 +117,31 @@
         <p style="font-size:0.72rem; color:#64748b; margin:0;">Tip: switch base maps in the top-left layer control. <b>Sentinel-2 Cloudless</b> is a recent global true-colour mosaic.</p>
 
         <hr>
+        <h3>🛰 Sentinel Hub Imagery</h3>
+        <p style="font-size:0.75rem; color:#64748b; margin:0 0 8px 0;">Sentinel-2 analysis layers via Sentinel Hub WMS. Requires a free instance ID from <a href="https://www.sentinel-hub.com/" target="_blank" rel="noopener" style="color:#0284c7;">sentinel-hub.com</a>.</p>
+        <label>Instance ID</label>
+        <input type="text" id="shInstanceId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+        <label>Layer</label>
+        <select id="shLayerSelect">
+            <option value="TRUE_COLOR">True Color — brightened RGB</option>
+            <option value="FALSE_COLOR">False Color — NIR / Red / Green</option>
+            <option value="NDVI">NDVI — Normalized Difference Vegetation Index</option>
+            <option value="EVI">EVI — Enhanced Vegetation Index</option>
+        </select>
+        <label>Date Range</label>
+        <div style="display:flex; gap:6px; margin-bottom:10px;">
+            <input type="date" id="shDateFrom" style="flex:1; margin-bottom:0;">
+            <input type="date" id="shDateTo" style="flex:1; margin-bottom:0;">
+        </div>
+        <label>Max Cloud Cover: <span id="shCloudLabel">20%</span></label>
+        <input type="range" id="shCloud" min="0" max="100" value="20">
+        <div class="btn-row">
+            <button id="btnShAdd" class="secondary">Add Layer</button>
+            <button id="btnShClear" class="btn-clear" title="Remove Sentinel Hub layer" disabled>×</button>
+        </div>
+        <div id="shStatus" style="font-size:0.75rem; color:#64748b;"></div>
+
+        <hr>
         <h3>🛢 GDM Pipelines Layers</h3>
         <p style="font-size:0.75rem; color:#64748b; margin:0 0 8px 0;">Pipeline infrastructure WMS from gdmpipelines.com.</p>
         <button id="btnGdmLoad" class="secondary">Load Available Layers</button>
@@ -275,7 +300,7 @@
         let wellMarkers = L.layerGroup().addTo(map);
 
         // Layer references
-        let layers = { sara: null, gdm: null };
+        let layers = { sara: null, gdm: null, sentinelHub: null };
 
         // Helper: enable/disable a clear button by id
         function setClearBtn(id, enabled) {
@@ -311,6 +336,7 @@
             let html = '';
             if (layers.sara && map.hasLayer(layers.sara)) html += `<div class="legend-section"><div class="legend-title">SARA Critical Habitat</div><div><span class="legend-swatch" style="background:#ec4899; border-color:#9d174d"></span>Final (Schedule 1)</div><div><span class="legend-swatch" style="background:#c4b5fd; border:2px dashed #5b21b6"></span>Proposed</div><div style="font-size:0.7rem; color:#64748b; margin-top:4px;">Source: ECCC CWS</div></div>`;
             if (layers.gdm && map.hasLayer(layers.gdm)) html += `<div class="legend-section"><div class="legend-title">GDM Pipelines</div><div style="font-size:0.78rem;">${layers.gdm.options.layers || ''}</div></div>`;
+            if (layers.sentinelHub && map.hasLayer(layers.sentinelHub)) { const lbl = SH_LAYER_LABELS[layers.sentinelHub.options.layers] || layers.sentinelHub.options.layers; html += `<div class="legend-section"><div class="legend-title">Sentinel Hub</div><div style="font-size:0.78rem;">${lbl}</div></div>`; }
             if (html) { legendDiv.innerHTML = html; legendControl.addTo(map); }
             else { legendControl.remove(); }
         }
@@ -335,6 +361,67 @@
 
         document.getElementById('btnRecenter').addEventListener('click', () => {
             map.setView([currentLat, currentLon], map.getZoom(), { animate: true });
+        });
+
+        // ── SENTINEL HUB WMS ────────────────────────────────────────────────
+        const SH_WMS_BASE = 'https://services.sentinel-hub.com/ogc/wms/';
+        const SH_LAYER_LABELS = {
+            TRUE_COLOR:  'True Color (RGB)',
+            FALSE_COLOR: 'False Color (NIR/R/G)',
+            NDVI:        'NDVI — Vegetation Index',
+            EVI:         'EVI — Enhanced Veg. Index',
+        };
+
+        (function initShDates() {
+            const today = new Date();
+            const from  = new Date(today);
+            from.setDate(today.getDate() - 60);
+            document.getElementById('shDateTo').valueAsDate   = today;
+            document.getElementById('shDateFrom').valueAsDate = from;
+        })();
+
+        document.getElementById('shCloud').addEventListener('input', function () {
+            document.getElementById('shCloudLabel').textContent = this.value + '%';
+        });
+
+        document.getElementById('btnShAdd').addEventListener('click', function () {
+            const instanceId = document.getElementById('shInstanceId').value.trim();
+            if (!instanceId) {
+                document.getElementById('shStatus').textContent = '⚠ Enter a Sentinel Hub instance ID first.';
+                return;
+            }
+            const layerName = document.getElementById('shLayerSelect').value;
+            const dateFrom  = document.getElementById('shDateFrom').value;
+            const dateTo    = document.getElementById('shDateTo').value;
+            const maxCC     = document.getElementById('shCloud').value;
+
+            if (layers.sentinelHub) { map.removeLayer(layers.sentinelHub); }
+
+            const wmsOpts = {
+                layers:      layerName,
+                format:      'image/png',
+                transparent: true,
+                version:     '1.3.0',
+                attribution: 'Sentinel Hub / ESA Copernicus',
+                MAXCC:       maxCC,
+            };
+            if (dateFrom && dateTo) wmsOpts.TIME = `${dateFrom}/${dateTo}`;
+
+            layers.sentinelHub = L.tileLayer.wms(SH_WMS_BASE + instanceId, wmsOpts).addTo(map);
+            layers.sentinelHub.on('tileerror', () => {
+                document.getElementById('shStatus').textContent = '⚠ Tile error — check instance ID and that this layer exists in your Sentinel Hub configuration.';
+            });
+
+            setClearBtn('btnShClear', true);
+            document.getElementById('shStatus').textContent = `Showing: ${SH_LAYER_LABELS[layerName] || layerName}`;
+            updateLegend();
+        });
+
+        document.getElementById('btnShClear').addEventListener('click', function () {
+            if (layers.sentinelHub) { map.removeLayer(layers.sentinelHub); layers.sentinelHub = null; }
+            setClearBtn('btnShClear', false);
+            document.getElementById('shStatus').textContent = '';
+            updateLegend();
         });
 
         // ── GDM PIPELINES WMS ────────────────────────────────────────────────
@@ -966,8 +1053,9 @@
 
         // ── GLOBAL CLEAR ALL ─────────────────────────────────────────────────
         document.getElementById('btnClearAll').addEventListener('click', () => {
-            if (layers.sara) { map.removeLayer(layers.sara); layers.sara = null; }
-            if (layers.gdm)  { map.removeLayer(layers.gdm);  layers.gdm  = null; }
+            if (layers.sara)        { map.removeLayer(layers.sara);        layers.sara        = null; }
+            if (layers.gdm)         { map.removeLayer(layers.gdm);         layers.gdm         = null; }
+            if (layers.sentinelHub) { map.removeLayer(layers.sentinelHub); layers.sentinelHub = null; }
             currentFeatureMarkers.clearLayers();
             wscMarkers.clearLayers();
             wellMarkers.clearLayers();
@@ -977,7 +1065,8 @@
             document.getElementById('saraResults').innerHTML = '';
             document.getElementById('wscResults').innerHTML = '';
             document.getElementById('wellResults').innerHTML = '';
-            ['btnSaraClear', 'btnGdmClear', 'btnRapClear', 'btnWaterClear', 'btnBuildClear', 'btnWscClear', 'btnWellsClear']
+            document.getElementById('shStatus').textContent = '';
+            ['btnSaraClear', 'btnGdmClear', 'btnShClear', 'btnRapClear', 'btnWaterClear', 'btnBuildClear', 'btnWscClear', 'btnWellsClear']
                 .forEach(id => setClearBtn(id, false));
             updateLegend();
         });
