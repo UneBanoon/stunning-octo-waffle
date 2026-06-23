@@ -28,6 +28,8 @@
         .info.legend { background: rgba(255, 255, 255, 0.95); padding: 12px; border: 1px solid #cbd5e1; border-radius: 6px; box-shadow: 0 2px 5px rgba(0,0,0,0.15); font-size: 0.85rem; line-height: 1.6; }
         .legend-title { font-weight: bold; margin-bottom: 4px; border-bottom: 1px solid #e2e8f0; text-transform: uppercase; font-size: 0.75rem; color: #4b5563; }
         .legend-swatch { display: inline-block; width: 14px; height: 14px; margin-right: 6px; border: 1px solid #94a3b8; border-radius: 3px; vertical-align: middle; }
+        .measure-label { background: rgba(255,255,255,0.92); border: 1px solid #94a3b8; border-radius: 4px; padding: 3px 6px; font-size: 0.72rem; font-weight: bold; color: #0f172a; box-shadow: 0 1px 3px rgba(0,0,0,0.2); white-space: nowrap; }
+        .measure-label::before, .measure-label::after { display: none !important; }
         .custom-marker { display: flex; justify-content: center; align-items: center; width: 32px !important; height: 32px !important; border-radius: 50%; color: white; box-shadow: 0 2px 5px rgba(0,0,0,0.4); border: 2px solid white; font-size: 14px; margin-left: -16px !important; margin-top: -16px !important; }
         .marker-target { background: #ef4444; } .marker-water { background: #0ea5e9; } .marker-build { background: #f59e0b; }
         .marker-wsc { background: #0891b2; }
@@ -292,7 +294,33 @@
             }
         });
         map.addControl(drawControl);
-        map.on(L.Draw.Event.CREATED, (e) => drawnItems.addLayer(e.layer));
+
+        // ── MEASUREMENT LABELS ───────────────────────────────────────────────
+        function polylineLength(latlngs) {
+            let m = 0;
+            for (let i = 1; i < latlngs.length; i++) m += haversine(latlngs[i-1].lat, latlngs[i-1].lng, latlngs[i].lat, latlngs[i].lng);
+            return m;
+        }
+        function fmtDist(m) {
+            return m >= 1000 ? `${(m/1000).toFixed(2)} km (${Math.round(m).toLocaleString()} m)` : `${Math.round(m)} m`;
+        }
+        function fmtArea(m2) {
+            return m2 >= 1e6 ? `${(m2/1e6).toFixed(3)} km² (${Math.round(m2).toLocaleString()} m²)` : `${Math.round(m2).toLocaleString()} m²`;
+        }
+        function labelDrawnLayer(layer) {
+            let text = '';
+            if (layer instanceof L.Polygon) {
+                const ring = layer.getLatLngs()[0] || [];
+                const area = (L.GeometryUtil && L.GeometryUtil.geodesicArea) ? L.GeometryUtil.geodesicArea(ring) : 0;
+                const perim = ring.length ? polylineLength([...ring, ring[0]]) : 0;
+                text = `▱ Area: ${fmtArea(area)}<br>Perimeter: ${fmtDist(perim)}`;
+            } else if (layer instanceof L.Polyline) {
+                text = `📏 Length: ${fmtDist(polylineLength(layer.getLatLngs()))}`;
+            }
+            if (text) layer.bindTooltip(text, { permanent: true, direction: 'center', className: 'measure-label' }).openTooltip();
+        }
+        map.on(L.Draw.Event.CREATED, (e) => { drawnItems.addLayer(e.layer); labelDrawnLayer(e.layer); });
+        map.on(L.Draw.Event.EDITED, (e) => e.layers.eachLayer(labelDrawnLayer));
 
         let targetMarker = L.marker([currentLat, currentLon], {icon: targetIcon}).addTo(map);
         let currentFeatureMarkers = L.layerGroup().addTo(map);
@@ -324,6 +352,62 @@
             return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
         }
 
+        // Nearest point on segment A→B to point P, via a local equirectangular projection.
+        function nearestPointOnSegment(pLat, pLon, aLat, aLon, bLat, bLon) {
+            const kx = Math.cos(pLat * Math.PI / 180); // longitude scale at this latitude
+            const ax = (aLon - pLon) * kx, ay = aLat - pLat;
+            const bx = (bLon - pLon) * kx, by = bLat - pLat;
+            const dx = bx - ax, dy = by - ay;
+            const seg2 = dx * dx + dy * dy;
+            let t = seg2 > 0 ? -((ax * dx + ay * dy) / seg2) : 0;
+            t = Math.max(0, Math.min(1, t));
+            return { lat: pLat + (ay + t * dy), lon: pLon + (ax + t * dx) / kx };
+        }
+
+        // Ray-casting point-in-ring test. ring = [[lon,lat], …]
+        function pointInRing(lat, lon, ring) {
+            let inside = false;
+            for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                const xi = ring[i][0], yi = ring[i][1];
+                const xj = ring[j][0], yj = ring[j][1];
+                if (((yi > lat) !== (yj > lat)) && (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi)) inside = !inside;
+            }
+            return inside;
+        }
+
+        // Nearest point on a GeoJSON geometry (Point/LineString/Polygon) to the target.
+        // Returns { dist, lat, lon }. For polygons the point is inside ⇒ distance 0.
+        // This replaces naive centroid-distance, which over-reports the distance to long
+        // linear features such as creeks, ditches, and rivers.
+        function nearestPointOnGeometry(lat, lon, geometry) {
+            let best = null;
+            const consider = (plat, plon) => {
+                const d = haversine(lat, lon, plat, plon);
+                if (!best || d < best.dist) best = { dist: d, lat: plat, lon: plon };
+            };
+            const walkLine = (line) => {
+                for (let i = 0; i < line.length; i++) {
+                    const [lon1, lat1] = line[i];
+                    if (i < line.length - 1) {
+                        const [lon2, lat2] = line[i + 1];
+                        const np = nearestPointOnSegment(lat, lon, lat1, lon1, lat2, lon2);
+                        consider(np.lat, np.lon);
+                    }
+                    consider(lat1, lon1);
+                }
+            };
+            const g = geometry || {};
+            if (g.type === 'Point') {
+                consider(g.coordinates[1], g.coordinates[0]);
+            } else if (g.type === 'LineString') {
+                walkLine(g.coordinates);
+            } else if (g.type === 'Polygon') {
+                for (const ring of g.coordinates) walkLine(ring);
+                if (g.coordinates[0] && pointInRing(lat, lon, g.coordinates[0])) best = { dist: 0, lat, lon };
+            }
+            return best || { dist: Infinity, lat, lon };
+        }
+
         // Default RAP date picker to today
         document.getElementById('rapDateInput').valueAsDate = new Date();
 
@@ -332,14 +416,30 @@
         const legendDiv = L.DomUtil.create('div', 'info legend');
         legendControl.onAdd = () => legendDiv;
 
+        function terrainLegendHtml() {
+            return `<div class="legend-section"><div class="legend-title">Terrain / Topo (OpenTopoMap)</div>` +
+                `<div><span class="legend-swatch" style="background:#d2a679; border-color:#b3825a"></span>Contour lines (elevation)</div>` +
+                `<div><span class="legend-swatch" style="background:#5b9bd5; border-color:#3a6ea5"></span>Rivers, lakes &amp; water</div>` +
+                `<div><span class="legend-swatch" style="background:#aed581; border-color:#7cb342"></span>Forest / vegetation</div>` +
+                `<div><span class="legend-swatch" style="background:#e0e0e0; border-color:#9e9e9e"></span>Rock / scree / bare ground</div>` +
+                `<div><span class="legend-swatch" style="background:#ffffff; border:1px solid #cbd5e1"></span>Glacier / permanent snow</div>` +
+                `<div><span class="legend-swatch" style="background:#c62828; border-radius:50%"></span>Peaks &amp; spot heights</div>` +
+                `<div style="font-size:0.7rem; color:#64748b; margin-top:4px;">Closely spaced contours = steeper terrain. Source: OpenTopoMap (CC-BY-SA)</div></div>`;
+        }
+
         function updateLegend() {
             let html = '';
+            if (map.hasLayer(openTopoMap)) html += terrainLegendHtml();
             if (layers.sara && map.hasLayer(layers.sara)) html += `<div class="legend-section"><div class="legend-title">SARA Critical Habitat</div><div><span class="legend-swatch" style="background:#ec4899; border-color:#9d174d"></span>Final (Schedule 1)</div><div><span class="legend-swatch" style="background:#c4b5fd; border:2px dashed #5b21b6"></span>Proposed</div><div style="font-size:0.7rem; color:#64748b; margin-top:4px;">Source: ECCC CWS</div></div>`;
             if (layers.gdm && map.hasLayer(layers.gdm)) html += `<div class="legend-section"><div class="legend-title">GDM Pipelines</div><div style="font-size:0.78rem;">${layers.gdm.options.layers || ''}</div></div>`;
             if (layers.sentinelHub && map.hasLayer(layers.sentinelHub)) { const lbl = SH_LAYER_LABELS[layers.sentinelHub.options.layers] || layers.sentinelHub.options.layers; html += `<div class="legend-section"><div class="legend-title">Sentinel Hub</div><div style="font-size:0.78rem;">${lbl}</div></div>`; }
             if (html) { legendDiv.innerHTML = html; legendControl.addTo(map); }
             else { legendControl.remove(); }
         }
+
+        // Refresh the legend when the user switches base maps (shows/hides the terrain key).
+        map.on('baselayerchange', updateLegend);
+        updateLegend();
 
         // ── LOCATION SETTING & MAP INTERACTION ───────────────────────────────
         map.on('click', (e) => {
@@ -839,8 +939,11 @@
                     cLon = el.geometry.reduce((s, p) => s + p.lon, 0) / el.geometry.length;
                     if (geomType === 'Polygon') coords = [coords];
                 } else continue;
-                const dist = haversine(lat, lon, cLat, cLon);
-                features.push({ type: 'Feature', properties: { name, type: featType, distance_m: dist, center_lat: cLat, center_lon: cLon }, geometry: { type: geomType, coordinates: coords } });
+                const geometry = { type: geomType, coordinates: coords };
+                // Distance to the NEAREST point on the feature, not its centroid — critical for
+                // linear water features (creeks, ditches, rivers) that run close to the site.
+                const near = nearestPointOnGeometry(lat, lon, geometry);
+                features.push({ type: 'Feature', properties: { name, type: featType, distance_m: near.dist, center_lat: cLat, center_lon: cLon, near_lat: near.lat, near_lon: near.lon }, geometry });
             }
             features.sort((a, b) => a.properties.distance_m - b.properties.distance_m);
             return { type: 'FeatureCollection', features: features.slice(0, 15) };
@@ -851,7 +954,20 @@
             const radius = parseInt(document.getElementById(type === 'water' ? 'waterRadius' : 'buildRadius').value);
             let query;
             if (type === 'water') {
-                query = `[out:json][timeout:25];(way["waterway"](around:${radius},${currentLat},${currentLon});way["natural"="water"](around:${radius},${currentLat},${currentLon});way["natural"="wetland"](around:${radius},${currentLat},${currentLon});node["natural"="water"](around:${radius},${currentLat},${currentLon}););out geom tags;`;
+                const c = `${currentLat},${currentLon}`;
+                // Include rivers, streams, ditches, drains, canals (waterway=*), standing water,
+                // wetlands, reservoirs, and springs so smaller drainage features are not missed.
+                query = `[out:json][timeout:25];(` +
+                    `way["waterway"](around:${radius},${c});` +
+                    `node["waterway"](around:${radius},${c});` +
+                    `way["natural"="water"](around:${radius},${c});` +
+                    `node["natural"="water"](around:${radius},${c});` +
+                    `way["water"](around:${radius},${c});` +
+                    `way["natural"="wetland"](around:${radius},${c});` +
+                    `way["natural"="spring"](around:${radius},${c});` +
+                    `node["natural"="spring"](around:${radius},${c});` +
+                    `way["landuse"="reservoir"](around:${radius},${c});` +
+                    `);out geom tags;`;
             } else {
                 query = `[out:json][timeout:25];(node["building"](around:${radius},${currentLat},${currentLon});way["building"](around:${radius},${currentLat},${currentLon});way["building:part"](around:${radius},${currentLat},${currentLon});node["amenity"="shelter"](around:${radius},${currentLat},${currentLon});way["abandoned:building"](around:${radius},${currentLat},${currentLon}););out geom tags;`;
             }
@@ -867,7 +983,14 @@
                 const nearest = data.features[0].properties;
                 const lineColor = type === 'water' ? '#0ea5e9' : '#f59e0b';
                 const activeIcon = type === 'water' ? waterIcon : buildIcon;
-                L.polyline([[currentLat, currentLon], [nearest.center_lat, nearest.center_lon]], { color: lineColor, dashArray: '5,5' }).addTo(currentFeatureMarkers);
+                const nLat = nearest.near_lat != null ? nearest.near_lat : nearest.center_lat;
+                const nLon = nearest.near_lon != null ? nearest.near_lon : nearest.center_lon;
+                L.polyline([[currentLat, currentLon], [nLat, nLon]], { color: lineColor, dashArray: '5,5' })
+                    .bindTooltip(`Nearest ${type}: ${Math.round(nearest.distance_m).toLocaleString()} m`, { sticky: true })
+                    .addTo(currentFeatureMarkers);
+                L.circleMarker([nLat, nLon], { radius: 5, color: lineColor, fillColor: '#ffffff', fillOpacity: 1, weight: 2 })
+                    .bindPopup(`<b>Nearest point on ${nearest.name}</b><br>${Math.round(nearest.distance_m).toLocaleString()} m from site`)
+                    .addTo(currentFeatureMarkers);
                 L.geoJSON(data, {
                     style: () => ({ color: lineColor, weight: 2, fillColor: type === 'water' ? '#38bdf8' : '#fbbf24', fillOpacity: 0.4 }),
                     onEachFeature: (feature, layer) => {
