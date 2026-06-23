@@ -12,13 +12,15 @@ A browser-based environmental decision-support tool for field and planning teams
 Four switchable base layers (top-left layer control):
 - **Satellite (Esri)** — high-resolution aerial imagery (default)
 - **Sentinel-2 Cloudless (EOX)** — global cloud-free Sentinel-2 mosaic, free and public, no auth
-- **Terrain / Topo** — OpenTopoMap hillshade and contours
+- **Terrain / Topo** — OpenTopoMap hillshade and contours (a legend explaining the terrain symbology appears top-right when this layer is active)
 - **Street Map** — OpenStreetMap
 
 ### 📐 Measurement Tools
-Draw and measure with the Leaflet Draw toolbar:
-- **Polyline** — distance along a route or corridor
-- **Polygon** — delineate a work area and measure its footprint
+Draw and measure with the Leaflet Draw toolbar. Each finished shape keeps a permanent on-map label so distances can be verified at a glance:
+- **Polyline** — total length along a route or corridor (m / km)
+- **Polygon** — geodesic area plus perimeter of a delineated work area
+
+Labels update automatically when a shape is edited, supporting independent verification of company-reported distances.
 
 ### 🛢 GDM Pipelines WMS
 Discovers and loads layers from `services.gdmpipelines.com/wms` at runtime. Click **Load Available Layers** to fetch the service's GetCapabilities document, then pick a layer from the dropdown and add it to the map.
@@ -46,7 +48,9 @@ Status icons: 🔴 Active · 🟡 Upcoming · 🟢 Ended. Each entry links to it
 > RAP windows are approximations for decision-support only. Always verify against the current authoritative source for the specific site and watershed.
 
 ### 💧 Water Proximity
-Queries OpenStreetMap (Overpass API) for the nearest rivers, lakes, wetlands, and other water bodies within 1, 5, or 10 km. Up to 15 features sorted by distance, with a dashed line to the nearest.
+Queries OpenStreetMap (Overpass API) for the nearest rivers, streams, ditches, drains, canals, lakes, reservoirs, wetlands, and springs within 1, 5, or 10 km. Up to 15 features sorted by distance, with a dashed line and a marker placed at the **nearest point** of the closest feature.
+
+Distance is measured to the closest point on each feature's geometry — not its centroid — so a creek or ditch that runs close to the site is reported at its true distance. (Earlier centroid-based measurement could over-report the distance to long linear watercourses, e.g. reporting ~551 m when the watercourse actually passed within ~135 m.)
 
 ### 🏡 Building Proximity
 Queries OpenStreetMap for the nearest structures (buildings, houses, industrial, shelters) within 1, 5, or 10 km.
