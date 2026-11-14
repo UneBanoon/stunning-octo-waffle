@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+    <script src="https://unpkg.com/esri-leaflet@3.0.12/dist/esri-leaflet.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
     <style>
@@ -33,6 +34,7 @@
         .custom-marker { display: flex; justify-content: center; align-items: center; width: 32px !important; height: 32px !important; border-radius: 50%; color: white; box-shadow: 0 2px 5px rgba(0,0,0,0.4); border: 2px solid white; font-size: 14px; margin-left: -16px !important; margin-top: -16px !important; }
         .marker-target { background: #ef4444; } .marker-water { background: #0ea5e9; } .marker-build { background: #f59e0b; }
         .marker-wsc { background: #0891b2; }
+        .marker-wsc-off { background: #94a3b8; }
         .marker-well { background: #92400e; }
 
         /* Toggle box and button rows */
@@ -102,13 +104,75 @@
         .info-popup td:first-child { font-weight: bold; color: #374151; white-space: nowrap; padding-right: 8px; }
         .info-popup .popup-footer { font-size: 0.7rem; color: #78716c; margin-top: 5px; border-top: 1px solid #e2e8f0; padding-top: 4px; }
         .info-popup a { font-size: 0.78rem; color: #0284c7; }
+
+        /* Collapsible optional block */
+        details.optional { background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; margin-top: 10px; }
+        details.optional > summary { cursor: pointer; font-size: 0.8rem; font-weight: bold; color: #334155; }
+        .hint { font-size: 0.75rem; color: #64748b; margin: 0 0 8px 0; line-height: 1.4; }
+        .hint a { color: #0284c7; }
+        .msg-error { font-size: 0.75rem; color: #991b1b; margin: 6px 0 0 0; }
+        .date-row { display: flex; gap: 6px; margin-bottom: 10px; }
+        .date-row input { flex: 1; margin-bottom: 0; }
+        .date-row button { width: 40px; margin-bottom: 0; padding: 8px 0; }
+
+        /* Overlay catalogue */
+        .ov-group { background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; margin-bottom: 8px; }
+        .ov-group > summary { cursor: pointer; padding: 8px 10px; font-size: 0.85rem; font-weight: bold; color: #0f172a; display: flex; align-items: center; gap: 6px; }
+        .ov-group > summary .ov-count { margin-left: auto; font-size: 0.7rem; font-weight: bold; padding: 1px 8px; border-radius: 10px; background: #e2e8f0; color: #475569; }
+        .ov-group > summary .ov-count.on { background: #0284c7; color: #fff; }
+        .ov-list { padding: 2px 10px 8px 10px; border-top: 1px solid #e2e8f0; }
+        .ov-row { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0 0 0; font-size: 0.8rem; font-weight: normal; text-transform: none; color: #1e293b; cursor: pointer; line-height: 1.3; }
+        .ov-row input { width: auto; margin: 2px 0 0 0; flex: none; }
+        .ov-row .ov-name { flex: 1; }
+        .ov-tag { flex: none; font-size: 0.62rem; font-weight: bold; padding: 1px 5px; border-radius: 4px; margin-top: 1px; }
+        .ov-tag.BC { background: #dbeafe; color: #1e40af; }
+        .ov-tag.AB { background: #ffedd5; color: #9a3412; }
+        .ov-tag.CA { background: #fee2e2; color: #991b1b; }
+        .ov-zoom { display: none; font-size: 0.68rem; color: #b45309; font-style: italic; }
+        .ov-row.needs-zoom .ov-zoom { display: block; }
+
+        /* Legend sizing */
+        .info.legend { max-height: 60vh; max-width: 280px; overflow-y: auto; }
+        .legend-section + .legend-section { margin-top: 8px; }
+        .legend-line { display: inline-block; width: 18px; height: 0; border-top: 3px solid; margin-right: 6px; vertical-align: middle; }
+        .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; border: 1px solid #fff; box-shadow: 0 0 0 1px #64748b; }
+        .legend-img { max-width: 240px; display: block; }
+        .legend-esri-row { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; line-height: 1.3; }
+        .legend-esri-row img { flex: none; }
+        .legend-note { font-size: 0.7rem; color: #64748b; }
+
+        /* Identify results panel */
+        .identify-panel { background: rgba(255,255,255,0.97); border: 1px solid #cbd5e1; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.2); width: 320px; max-width: calc(100vw - 30px); max-height: 45vh; overflow-y: auto; font-size: 0.8rem; }
+        .identify-head { display: flex; align-items: center; padding: 6px 10px; border-bottom: 1px solid #e2e8f0; font-weight: bold; color: #0f172a; position: sticky; top: 0; background: #fff; }
+        .identify-head span { flex: 1; }
+        .identify-head button { width: 24px; padding: 2px 0; margin: 0; background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; line-height: 1; }
+        .identify-body { padding: 6px 10px 8px 10px; }
+        .identify-body details { border-bottom: 1px solid #f1f5f9; padding: 4px 0; }
+        .identify-body summary { cursor: pointer; line-height: 1.35; }
+        .identify-body .id-layer { display: block; font-size: 0.68rem; text-transform: uppercase; color: #64748b; font-weight: bold; }
+        .identify-body table { width: 100%; border-collapse: collapse; font-size: 0.74rem; margin-top: 4px; }
+        .identify-body td { padding: 1px 4px; vertical-align: top; word-break: break-word; }
+        .identify-body td:first-child { font-weight: bold; color: #374151; width: 42%; }
+        .identify-empty { color: #64748b; font-style: italic; }
+
+        /* Sidebar toggle (phones / small tablets) */
+        #sidebarToggle { display: none; }
+        @media (max-width: 800px) {
+            #sidebar { position: fixed; top: 0; left: 0; bottom: 0; z-index: 2000; width: min(360px, 88vw); transform: translateX(-100%); transition: transform 0.2s ease; box-shadow: 2px 0 12px rgba(0,0,0,0.3); }
+            body.sidebar-open #sidebar { transform: translateX(0); }
+            #sidebarToggle { display: flex; align-items: center; justify-content: center; position: fixed; bottom: 22px; right: 12px; z-index: 2100; width: 52px; height: 52px; border-radius: 50%; padding: 0; margin: 0; font-size: 1.2rem; box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
+            .info.legend { max-height: 35vh; max-width: 62vw; }
+            .identify-panel { max-height: 35vh; }
+        }
     </style>
 </head>
 <body>
 
+    <button id="sidebarToggle" title="Show / hide tools" aria-label="Show or hide the tools panel"><i class="fa-solid fa-layer-group"></i></button>
+
     <div id="sidebar">
         <h1>🍁 POC Env Map</h1>
-        <label>Lat/Lon Coordinates</label>
+        <label for="coordInput">Lat/Lon Coordinates</label>
         <input type="text" id="coordInput" value="49.126, -122.379">
         <div style="display: flex; gap: 10px; margin-bottom: 10px;">
             <button id="btnGo" style="margin-bottom: 0;">Set Target</button>
@@ -116,49 +180,64 @@
                 <i class="fa-solid fa-location-crosshairs"></i>
             </button>
         </div>
-        <p style="font-size:0.72rem; color:#64748b; margin:0;">Tip: switch base maps in the top-left layer control. <b>Sentinel-2 Cloudless</b> is a recent global true-colour mosaic.</p>
+        <div id="coordMsg" class="msg-error"></div>
+        <p class="hint" style="margin-top:6px;">Tip: click the map to set the target and list features from the active layers at that point. Switch base maps in the top-left layer control.</p>
 
         <hr>
-        <h3>🛰 Sentinel Hub Imagery</h3>
-        <p style="font-size:0.75rem; color:#64748b; margin:0 0 8px 0;">Sentinel-2 analysis layers via Sentinel Hub WMS. Requires a free instance ID from <a href="https://www.sentinel-hub.com/" target="_blank" rel="noopener" style="color:#0284c7;">sentinel-hub.com</a>.</p>
-        <label>Instance ID</label>
-        <input type="text" id="shInstanceId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
-        <label>Layer</label>
-        <select id="shLayerSelect">
-            <option value="TRUE_COLOR">True Color — brightened RGB</option>
-            <option value="FALSE_COLOR">False Color — NIR / Red / Green</option>
-            <option value="NDVI">NDVI — Normalized Difference Vegetation Index</option>
-            <option value="EVI">EVI — Enhanced Vegetation Index</option>
-        </select>
-        <label>Date Range</label>
-        <div style="display:flex; gap:6px; margin-bottom:10px;">
-            <input type="date" id="shDateFrom" style="flex:1; margin-bottom:0;">
-            <input type="date" id="shDateTo" style="flex:1; margin-bottom:0;">
+        <h3>🗂 Map Layers</h3>
+        <p class="hint">Tick layers to overlay them. <span class="ov-tag BC">BC</span> <span class="ov-tag AB">AB</span> <span class="ov-tag CA">CA</span> show coverage. Some layers only draw when zoomed in.</p>
+        <div id="overlayGroups"></div>
+        <label for="overlayOpacity">Layer opacity: <span id="overlayOpacityLabel">75%</span></label>
+        <input type="range" id="overlayOpacity" min="20" max="100" value="75">
+        <button id="btnOverlaysOff" class="secondary">Turn Off All Map Layers</button>
+
+        <hr>
+        <h3>🛰 Recent Satellite Imagery</h3>
+        <p class="hint">Dated imagery from NASA GIBS — free, no account. Sentinel-2 and Landsat scenes are 30&nbsp;m, pass every few days and can be cloudy, so step through dates if a day is blank.</p>
+        <label for="gibsProduct">Product</label>
+        <select id="gibsProduct"></select>
+        <label for="gibsDate">Image Date</label>
+        <div class="date-row">
+            <button id="btnGibsPrev" class="secondary" title="Previous day">◀</button>
+            <input type="date" id="gibsDate">
+            <button id="btnGibsNext" class="secondary" title="Next day">▶</button>
         </div>
-        <label>Max Cloud Cover: <span id="shCloudLabel">20%</span></label>
-        <input type="range" id="shCloud" min="0" max="100" value="20">
         <div class="btn-row">
-            <button id="btnShAdd" class="secondary">Add Layer</button>
-            <button id="btnShClear" class="btn-clear" title="Remove Sentinel Hub layer" disabled>×</button>
+            <button id="btnGibsAdd" class="secondary">Show Imagery</button>
+            <button id="btnGibsClear" class="btn-clear" title="Remove imagery layer" disabled>×</button>
         </div>
-        <div id="shStatus" style="font-size:0.75rem; color:#64748b;"></div>
+        <div id="gibsStatus" class="hint"></div>
 
-        <hr>
-        <h3>🛢 GDM Pipelines Layers</h3>
-        <p style="font-size:0.75rem; color:#64748b; margin:0 0 8px 0;">Pipeline infrastructure WMS from gdmpipelines.com.</p>
-        <button id="btnGdmLoad" class="secondary">Load Available Layers</button>
-        <label id="gdmLayerLabel" style="display:none;">Select Layer</label>
-        <select id="gdmLayerSelect" style="display:none;"></select>
-        <div class="btn-row" id="gdmBtnRow" style="display:none;">
-            <button id="btnGdmAdd" class="secondary">Add Layer to Map</button>
-            <button id="btnGdmClear" class="btn-clear" title="Remove GDM layer" disabled>×</button>
-        </div>
-        <div id="gdmStatus" style="font-size:0.75rem; color:#64748b;"></div>
+        <details class="optional">
+            <summary>Sentinel Hub (optional — needs your own account)</summary>
+            <p class="hint" style="margin-top:8px;">10&nbsp;m Sentinel-2 analysis layers via Sentinel Hub WMS. Requires an instance ID from <a href="https://www.sentinel-hub.com/" target="_blank" rel="noopener">sentinel-hub.com</a>.</p>
+            <label for="shInstanceId">Instance ID</label>
+            <input type="text" id="shInstanceId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+            <label for="shLayerSelect">Layer</label>
+            <select id="shLayerSelect">
+                <option value="TRUE_COLOR">True Color — brightened RGB</option>
+                <option value="FALSE_COLOR">False Color — NIR / Red / Green</option>
+                <option value="NDVI">NDVI — Normalized Difference Vegetation Index</option>
+                <option value="EVI">EVI — Enhanced Vegetation Index</option>
+            </select>
+            <label>Date Range</label>
+            <div class="date-row">
+                <input type="date" id="shDateFrom">
+                <input type="date" id="shDateTo">
+            </div>
+            <label for="shCloud">Max Cloud Cover: <span id="shCloudLabel">20%</span></label>
+            <input type="range" id="shCloud" min="0" max="100" value="20">
+            <div class="btn-row">
+                <button id="btnShAdd" class="secondary">Add Layer</button>
+                <button id="btnShClear" class="btn-clear" title="Remove Sentinel Hub layer" disabled>×</button>
+            </div>
+            <div id="shStatus" class="hint"></div>
+        </details>
 
         <hr>
         <h3>🌳 SARA Critical Habitat</h3>
-        <p style="font-size:0.75rem; color:#64748b; margin:0 0 8px 0;">ECCC Schedule 1 terrestrial critical habitat — final and proposed.</p>
-        <label>Search Radius</label>
+        <p class="hint">ECCC national critical habitat polygons near the target — final and proposed. For DFO aquatic critical habitat, tick it under Map Layers.</p>
+        <label for="saraRadius">Search Radius</label>
         <select id="saraRadius">
             <option value="5000">5 km</option>
             <option value="10000" selected>10 km</option>
@@ -173,15 +252,15 @@
 
         <hr>
         <h3>🚧 Restricted Activity Periods</h3>
-        <label>Query Date</label>
+        <label for="rapDateInput">Query Date</label>
         <input type="date" id="rapDateInput">
         <div style="display: flex; gap: 8px;">
             <div style="flex:1;">
-                <label style="font-size:0.7rem;">Horizon (days)</label>
+                <label for="rapHorizon" style="font-size:0.7rem;">Horizon (days)</label>
                 <input type="number" id="rapHorizon" value="60" min="0" max="365">
             </div>
             <div style="flex:1;">
-                <label style="font-size:0.7rem;">Lookback (days)</label>
+                <label for="rapLookback" style="font-size:0.7rem;">Lookback (days)</label>
                 <input type="number" id="rapLookback" value="30" min="0" max="365">
             </div>
         </div>
@@ -193,7 +272,7 @@
 
         <hr>
         <h3>💧 Water Proximity</h3>
-        <label>Search Radius</label>
+        <label for="waterRadius">Search Radius</label>
         <select id="waterRadius"><option value="1000">1 km</option><option value="5000" selected>5 km</option><option value="10000">10 km</option></select>
         <div class="btn-row">
             <button id="btnWater" class="secondary">Find Nearest Water</button>
@@ -202,22 +281,27 @@
 
         <hr>
         <h3>🏡 Building Proximity</h3>
-        <label>Search Radius</label>
+        <label for="buildRadius">Search Radius</label>
         <select id="buildRadius"><option value="1000">1 km</option><option value="5000" selected>5 km</option><option value="10000">10 km</option></select>
         <div class="btn-row">
             <button id="btnBuild" class="secondary">Find Nearest Building</button>
             <button id="btnBuildClear" class="btn-clear" title="Clear building results" disabled>×</button>
         </div>
+        <div id="results"></div>
 
         <hr>
-        <h3>📡 Water Intake Stations</h3>
-        <p style="font-size:0.75rem; color:#64748b; margin:0 0 8px 0;">Water Survey of Canada hydrometric monitoring stations — national coverage.</p>
-        <label>Search Radius</label>
+        <h3>📡 Hydrometric Stations</h3>
+        <p class="hint">Water Survey of Canada stream-flow and water-level gauges — national coverage.</p>
+        <label for="wscRadius">Search Radius</label>
         <select id="wscRadius">
             <option value="10000">10 km</option>
             <option value="25000" selected>25 km</option>
             <option value="50000">50 km</option>
         </select>
+        <div class="toggle-row" style="margin-bottom:10px;">
+            <input type="checkbox" id="wscActiveOnly" checked>
+            <label for="wscActiveOnly" style="margin:0; text-transform:none; font-weight:normal; font-size:0.8rem;">Active stations only</label>
+        </div>
         <div class="btn-row">
             <button id="btnWsc" class="secondary">Find WSC Stations</button>
             <button id="btnWscClear" class="btn-clear" title="Clear WSC stations" disabled>×</button>
@@ -226,8 +310,8 @@
 
         <hr>
         <h3>🔩 Groundwater Wells</h3>
-        <p style="font-size:0.75rem; color:#64748b; margin:0 0 8px 0;">BC GWELLS — groundwater wells and aquifers (BC only).</p>
-        <label>Search Radius</label>
+        <p class="hint">BC GWELLS — groundwater well records (BC only).</p>
+        <label for="wellRadius">Search Radius</label>
         <select id="wellRadius">
             <option value="2000">2 km</option>
             <option value="5000" selected>5 km</option>
@@ -239,8 +323,6 @@
         </div>
         <div id="wellResults"></div>
 
-        <div id="results"></div>
-
         <hr>
         <button id="btnClearAll" class="btn-clear-all">🗑 Clear All Layers</button>
     </div>
@@ -249,93 +331,74 @@
 
     <script>
         // ── EXTERNAL SERVICE URLS ────────────────────────────────────────────
-        const SARA_FINAL_LAYER    = 'https://maps-cartes.ec.gc.ca/arcgis/rest/services/CWS_SCF/CriticalHabitat/MapServer/3/query';
-        const SARA_PROPOSED_LAYER = 'https://maps-cartes.ec.gc.ca/arcgis/rest/services/CWS_SCF/CriticalHabitat/MapServer/4/query';
-        const OVERPASS_URL        = 'https://overpass-api.de/api/interpreter';
-        const WSC_API             = 'https://api.weather.gc.ca/collections/hydrometric-stations/items';
-        const GWELLS_API          = 'https://apps.nrs.gov.bc.ca/gwells/api/v1/wells';
-        const GDM_WMS             = 'https://services.gdmpipelines.com/wms';
+        const SARA_SVC   = 'https://maps-cartes.ec.gc.ca/arcgis/rest/services/CWS_SCF/CriticalHabitat/MapServer';
+        const WSC_API    = 'https://api.weather.gc.ca/collections/hydrometric-stations/items';
+        const GWELLS_API = 'https://apps.nrs.gov.bc.ca/gwells/api/v1/wells';
+        // Overpass instances are tried in order; the first that answers wins.
+        const OVERPASS_URLS = [
+            'https://overpass-api.de/api/interpreter',
+            'https://overpass.private.coffee/api/interpreter',
+            'https://overpass.kumi.systems/api/interpreter',
+        ];
+        const CER_AGOL  = 'https://services5.arcgis.com/vNzamREXvX2WcX6d/arcgis/rest/services';
+        const AB_GIS    = 'https://geospatial.alberta.ca/titan/rest/services';
+        const BC_WMS    = 'https://openmaps.gov.bc.ca/geo/pub';
+        const DFO_GIS   = 'https://egisp.dfo-mpo.gc.ca/arcgis/rest/services/open_data_donnees_ouvertes';
+        const ECCC_GIS  = 'https://maps-cartes.ec.gc.ca/arcgis/rest/services/CWS_SCF';
+        const CWFIS_WMS = 'https://cwfis.cfs.nrcan.gc.ca/geoserver/public/wms';
+        const GIBS_WMTS = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
+
+        // ── SMALL HELPERS ────────────────────────────────────────────────────
+        const $ = (id) => document.getElementById(id);
+        function esc(v) {
+            return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+        // <input type="date"> values are calendar dates. Reading them with valueAsDate gives
+        // UTC midnight, which is the PREVIOUS evening in Canadian time zones — so always
+        // convert through local-time helpers instead.
+        function toInputDate(d) {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+        function fromInputDate(v) {
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || '');
+            return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+        }
+        function daysAgo(n) { const d = new Date(); d.setDate(d.getDate() - n); return d; }
+        function setClearBtn(id, enabled) { const btn = $(id); if (btn) btn.disabled = !enabled; }
 
         // ── ICONS ────────────────────────────────────────────────────────────
         const targetIcon = L.divIcon({ className: 'custom-marker marker-target', html: '<i class="fa-solid fa-crosshairs"></i>', iconSize: [32, 32] });
         const waterIcon  = L.divIcon({ className: 'custom-marker marker-water',  html: '<i class="fa-solid fa-droplet"></i>',    iconSize: [32, 32] });
         const buildIcon  = L.divIcon({ className: 'custom-marker marker-build',  html: '<i class="fa-solid fa-building"></i>',   iconSize: [32, 32] });
         const wscIcon    = L.divIcon({ className: 'custom-marker marker-wsc',    html: '<i class="fa-solid fa-gauge-high"></i>', iconSize: [32, 32] });
+        const wscOffIcon = L.divIcon({ className: 'custom-marker marker-wsc-off', html: '<i class="fa-solid fa-gauge-high"></i>', iconSize: [32, 32] });
         const wellIcon   = L.divIcon({ className: 'custom-marker marker-well',   html: '<i class="fa-solid fa-circle-dot"></i>', iconSize: [32, 32] });
 
         let currentLat = 49.126, currentLon = -122.379;
 
         // ── BASE MAPS (all public, no auth) ──────────────────────────────────
-        const esriSatellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri World Imagery' });
-        const openTopoMap   = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { attribution: 'OpenTopoMap (CC-BY-SA)', maxZoom: 17 });
-        const osmStreets    = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors' });
-        // EOX Sentinel-2 Cloudless — global true-colour Sentinel-2 mosaic, free, no auth
-        const sentinel2     = L.tileLayer('https://s2maps-tiles.eu/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg', {
-            attribution: 'Sentinel-2 Cloudless 2024 by EOX IT Services GmbH (Contains modified Copernicus Sentinel data)',
-            maxZoom: 17,
+        const esriSatellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri World Imagery', maxZoom: 19 });
+        const openTopoMap   = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { attribution: 'OpenTopoMap (CC-BY-SA)', maxZoom: 19, maxNativeZoom: 17 });
+        const osmStreets    = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors', maxZoom: 19 });
+        // EOX Sentinel-2 Cloudless — global cloud-free Sentinel-2 mosaic, free, no auth
+        const sentinel2     = L.tileLayer('https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg', {
+            attribution: 'Sentinel-2 cloudless 2024 by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)',
+            maxZoom: 19, maxNativeZoom: 15,
         });
 
         const map = L.map('map', { center: [currentLat, currentLon], zoom: 12, layers: [esriSatellite] });
+        // Draw order: base map < dated imagery < raster overlays < vectors and markers.
+        map.createPane('imagery').style.zIndex = 250;
+        map.createPane('rasterOverlays').style.zIndex = 350;
         L.control.layers({
             "Satellite (Esri)": esriSatellite,
             "Sentinel-2 Cloudless (EOX)": sentinel2,
             "Terrain / Topo": openTopoMap,
             "Street Map": osmStreets,
         }, null, { position: 'topleft' }).addTo(map);
+        L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
 
-        // ── MEASUREMENT TOOLS ────────────────────────────────────────────────
-        const drawnItems = new L.FeatureGroup();
-        map.addLayer(drawnItems);
-        const drawControl = new L.Control.Draw({
-            edit: { featureGroup: drawnItems },
-            draw: { circle: false, circlemarker: false, marker: false,
-                polygon: { shapeOptions: { color: '#f59e0b' } },
-                polyline: { shapeOptions: { color: '#0ea5e9', weight: 4 } }
-            }
-        });
-        map.addControl(drawControl);
-
-        // ── MEASUREMENT LABELS ───────────────────────────────────────────────
-        function polylineLength(latlngs) {
-            let m = 0;
-            for (let i = 1; i < latlngs.length; i++) m += haversine(latlngs[i-1].lat, latlngs[i-1].lng, latlngs[i].lat, latlngs[i].lng);
-            return m;
-        }
-        function fmtDist(m) {
-            return m >= 1000 ? `${(m/1000).toFixed(2)} km (${Math.round(m).toLocaleString()} m)` : `${Math.round(m)} m`;
-        }
-        function fmtArea(m2) {
-            return m2 >= 1e6 ? `${(m2/1e6).toFixed(3)} km² (${Math.round(m2).toLocaleString()} m²)` : `${Math.round(m2).toLocaleString()} m²`;
-        }
-        function labelDrawnLayer(layer) {
-            let text = '';
-            if (layer instanceof L.Polygon) {
-                const ring = layer.getLatLngs()[0] || [];
-                const area = (L.GeometryUtil && L.GeometryUtil.geodesicArea) ? L.GeometryUtil.geodesicArea(ring) : 0;
-                const perim = ring.length ? polylineLength([...ring, ring[0]]) : 0;
-                text = `▱ Area: ${fmtArea(area)}<br>Perimeter: ${fmtDist(perim)}`;
-            } else if (layer instanceof L.Polyline) {
-                text = `📏 Length: ${fmtDist(polylineLength(layer.getLatLngs()))}`;
-            }
-            if (text) layer.bindTooltip(text, { permanent: true, direction: 'center', className: 'measure-label' }).openTooltip();
-        }
-        map.on(L.Draw.Event.CREATED, (e) => { drawnItems.addLayer(e.layer); labelDrawnLayer(e.layer); });
-        map.on(L.Draw.Event.EDITED, (e) => e.layers.eachLayer(labelDrawnLayer));
-
-        let targetMarker = L.marker([currentLat, currentLon], {icon: targetIcon}).addTo(map);
-        let currentFeatureMarkers = L.layerGroup().addTo(map);
-        let wscMarkers  = L.layerGroup().addTo(map);
-        let wellMarkers = L.layerGroup().addTo(map);
-
-        // Layer references
-        let layers = { sara: null, gdm: null, sentinelHub: null };
-
-        // Helper: enable/disable a clear button by id
-        function setClearBtn(id, enabled) {
-            const btn = document.getElementById(id);
-            if (btn) btn.disabled = !enabled;
-        }
-
+        // ── GEOMETRY HELPERS ─────────────────────────────────────────────────
         // Convert radius (m) at a given latitude to a bounding box [minLon, minLat, maxLon, maxLat]
         function radiusToBbox(lat, lon, radiusM) {
             const latDelta = radiusM / 111000;
@@ -377,8 +440,8 @@
 
         // Nearest point on a GeoJSON geometry (Point/LineString/Polygon) to the target.
         // Returns { dist, lat, lon }. For polygons the point is inside ⇒ distance 0.
-        // This replaces naive centroid-distance, which over-reports the distance to long
-        // linear features such as creeks, ditches, and rivers.
+        // Measuring to the nearest point (not the centroid) matters for long linear
+        // features such as creeks, ditches, and rivers.
         function nearestPointOnGeometry(lat, lon, geometry) {
             let best = null;
             const consider = (plat, plon) => {
@@ -408,13 +471,389 @@
             return best || { dist: Infinity, lat, lon };
         }
 
-        // Default RAP date picker to today
-        document.getElementById('rapDateInput').valueAsDate = new Date();
+        // ── MEASUREMENT TOOLS ────────────────────────────────────────────────
+        const drawnItems = new L.FeatureGroup();
+        map.addLayer(drawnItems);
+        const drawControl = new L.Control.Draw({
+            edit: { featureGroup: drawnItems },
+            draw: { circle: false, circlemarker: false, marker: false,
+                polygon: { shapeOptions: { color: '#f59e0b' } },
+                polyline: { shapeOptions: { color: '#0ea5e9', weight: 4 } }
+            }
+        });
+        map.addControl(drawControl);
+
+        function polylineLength(latlngs) {
+            let m = 0;
+            for (let i = 1; i < latlngs.length; i++) m += haversine(latlngs[i-1].lat, latlngs[i-1].lng, latlngs[i].lat, latlngs[i].lng);
+            return m;
+        }
+        function fmtDist(m) {
+            return m >= 1000 ? `${(m/1000).toFixed(2)} km (${Math.round(m).toLocaleString()} m)` : `${Math.round(m)} m`;
+        }
+        function fmtArea(m2) {
+            return m2 >= 1e6 ? `${(m2/1e6).toFixed(3)} km² (${Math.round(m2).toLocaleString()} m²)` : `${Math.round(m2).toLocaleString()} m²`;
+        }
+        function labelDrawnLayer(layer) {
+            let text = '';
+            if (layer instanceof L.Polygon) {
+                const ring = layer.getLatLngs()[0] || [];
+                const area = (L.GeometryUtil && L.GeometryUtil.geodesicArea) ? L.GeometryUtil.geodesicArea(ring) : 0;
+                const perim = ring.length ? polylineLength([...ring, ring[0]]) : 0;
+                text = `▱ Area: ${fmtArea(area)}<br>Perimeter: ${fmtDist(perim)}`;
+            } else if (layer instanceof L.Polyline) {
+                text = `📏 Length: ${fmtDist(polylineLength(layer.getLatLngs()))}`;
+            }
+            if (text) {
+                layer.unbindTooltip();
+                layer.bindTooltip(text, { permanent: true, direction: 'center', className: 'measure-label' }).openTooltip();
+            }
+        }
+        map.on(L.Draw.Event.CREATED, (e) => { drawnItems.addLayer(e.layer); labelDrawnLayer(e.layer); });
+        map.on(L.Draw.Event.EDITED, (e) => e.layers.eachLayer(labelDrawnLayer));
+
+        // While a shape is being drawn, edited or deleted, map clicks belong to the drawing
+        // tool — they must not move the site target or trigger an identify.
+        let drawingActive = false, drawingEndedAt = 0;
+        const drawBegin = () => { drawingActive = true; };
+        const drawEnd   = () => { drawingActive = false; drawingEndedAt = Date.now(); };
+        map.on('draw:drawstart draw:editstart draw:deletestart', drawBegin);
+        map.on('draw:drawstop draw:editstop draw:deletestop', drawEnd);
+        const isDrawing = () => drawingActive || (Date.now() - drawingEndedAt) < 350;
+
+        let targetMarker = L.marker([currentLat, currentLon], { icon: targetIcon, zIndexOffset: 1000 }).addTo(map);
+        let currentFeatureMarkers = L.layerGroup().addTo(map);
+        let wscMarkers  = L.layerGroup().addTo(map);
+        let wellMarkers = L.layerGroup().addTo(map);
+
+        // Layer references for the single-instance tools
+        let layers = { sara: null, sentinelHub: null, gibs: null };
+
+        // ── MAP LAYER CATALOGUE ──────────────────────────────────────────────
+        // type 'wms'     — OGC WMS drawn as image tiles (BC DataBC, CWFIS).
+        //                  DataBC sends no CORS headers, so identify uses JSONP (jsonp: true).
+        // type 'esri'    — ArcGIS MapServer drawn server-side; `sub` limits it to given layer ids
+        //                  (group ids are expanded to their sub-layers for identify and legend).
+        // type 'feature' — ArcGIS FeatureServer drawn as vectors with its own popup.
+        // minZoom is a hint for layers the server only draws when zoomed in.
+        const bc = (id, name, layer, extra) => Object.assign({ id, name, region: 'BC', type: 'wms', url: `${BC_WMS}/${layer}/ows`, wmsLayer: `pub:${layer}`, jsonp: true, source: 'Province of BC (DataBC)' }, extra || {});
+        const ab = (id, name, path, extra) => Object.assign({ id, name, region: 'AB', type: 'esri', url: `${AB_GIS}/${path}/MapServer`, source: 'Government of Alberta' }, extra || {});
+
+        const PIPE_COLORS = { Gas: '#facc15', Liquid: '#f43f5e' };
+        const AER_STATUS_COLORS = { Operating: '#fb923c', Permitted: '#38bdf8', Discontinued: '#a8a29e', Abandoned: '#78716c', Removed: '#57534e' };
+        const fmtEpoch = (v) => (v ? toInputDate(new Date(v)) : '');
+        const popupTable = (rows) => `<table>${rows.filter(r => r[1] !== null && r[1] !== undefined && String(r[1]).trim() !== '').map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>`;
+
+        const OVERLAY_GROUPS = [
+            { id: 'pipelines', title: '🛢 Pipelines & Energy', open: true, layers: [
+                { id: 'cer_pipe', name: 'CER-regulated pipeline systems', region: 'CA', type: 'feature', source: 'Canada Energy Regulator',
+                  url: `${CER_AGOL}/CER_Pipeline_Systems_WGS84_view/FeatureServer/3`,
+                  style: (f) => ({ color: PIPE_COLORS[String(f.properties.Commodity || '').trim()] || '#f43f5e', weight: 4, opacity: 0.95 }),
+                  legend: [{ line: PIPE_COLORS.Gas, label: 'Natural gas' }, { line: PIPE_COLORS.Liquid, label: 'Liquids (oil / products)' }],
+                  note: 'Major systems only; generalized routes.',
+                  popup: (p) => `<div class="info-popup"><h4>${esc(p.Pipeline_Name)}</h4>${popupTable([['Company', p.Company], ['Commodity', String(p.Commodity || '').trim()]])}<div class="popup-footer">Source: Canada Energy Regulator — generalized route, not for locating pipe.</div></div>` },
+                { id: 'cer_inc', name: 'CER pipeline incidents', region: 'CA', type: 'feature', source: 'Canada Energy Regulator',
+                  url: `${CER_AGOL}/Incident_Data_English_20191007_View/FeatureServer/0`,
+                  point: (f) => ({ radius: 6, color: '#fff', weight: 1.5, fillColor: f.properties.Significan === 'Yes' ? '#b91c1c' : '#f97316', fillOpacity: 0.9 }),
+                  legend: [{ dot: '#b91c1c', label: 'Significant incident' }, { dot: '#f97316', label: 'Other incident' }],
+                  note: 'Locations are approximate (nearest populated centre).',
+                  popup: (p) => `<div class="info-popup"><h4>${esc(p.Incident_N)} — ${esc(p.Incident_T)}</h4><div class="sub">${esc(p.Company)}</div>${popupTable([['Reported', fmtEpoch(p.Reported_D)], ['Near', `${p.Nearest_Po || ''}${p.Province ? ', ' + p.Province : ''}`], ['Substance', p.Substance], ['Significant', p.Significan], ['Status', p.Status], ['What happened', p.What_Happe], ['Why', p.Why_It_Hap]])}<div class="popup-footer">Source: Canada Energy Regulator incident data.</div></div>` },
+                { id: 'aer_pipe', name: 'AER-regulated pipelines', region: 'AB', type: 'feature', source: 'Alberta Energy Regulator (hosted by CER)',
+                  url: `${CER_AGOL}/AER_Regulated_Pipelines_v1/FeatureServer/0`, minZoom: 12,
+                  fields: ['OBJECTID', 'LIC_LI_NO', 'COMP_NAME', 'SEG_STATUS', 'SUBSTANCE1', 'OUT_DIAMET', 'PIPE_MAOP', 'H2S_CONT', 'PIP_MATERL', 'FROM_FAC', 'FROM_LOC', 'TO_FAC', 'TO_LOC', 'SEG_LENGTH'],
+                  style: (f) => ({ color: AER_STATUS_COLORS[f.properties.SEG_STATUS] || '#fb923c', weight: 2.5, opacity: 0.95 }),
+                  legend: Object.entries(AER_STATUS_COLORS).map(([label, line]) => ({ line, label })),
+                  note: 'Provincially regulated lines; snapshot loaded 2022.',
+                  popup: (p) => `<div class="info-popup"><h4>${esc(p.COMP_NAME)}</h4><div class="sub">Licence / line ${esc(p.LIC_LI_NO)}</div>${popupTable([['Status', p.SEG_STATUS], ['Substance', p.SUBSTANCE1], ['Outside dia.', p.OUT_DIAMET ? p.OUT_DIAMET + ' mm' : ''], ['MAOP', p.PIPE_MAOP ? p.PIPE_MAOP + ' kPa' : ''], ['H₂S', p.H2S_CONT && p.H2S_CONT !== '0' ? p.H2S_CONT + ' mol/kmol' : ''], ['Material', p.PIP_MATERL], ['From', [p.FROM_FAC, p.FROM_LOC].filter(Boolean).join(' — ')], ['To', [p.TO_FAC, p.TO_LOC].filter(Boolean).join(' — ')], ['Segment length', p.SEG_LENGTH ? p.SEG_LENGTH + ' km' : '']])}<div class="popup-footer">Source: Alberta Energy Regulator (2022 snapshot).</div></div>` },
+                bc('bc_pipe', 'BCER pipeline segments (permitted)', 'WHSE_MINERAL_TENURE.OG_PIPELINE_SEGMENT_PERMIT_SP', { minZoom: 9, title: ['PROPONENT'] }),
+                bc('bc_pipe_appl', 'BCER pipeline segments (applications)', 'WHSE_MINERAL_TENURE.OG_PIPELINE_SEGMENT_APPL_SP', { minZoom: 9, title: ['PROPONENT'] }),
+                bc('bc_row', 'BCER pipeline rights-of-way (permitted)', 'WHSE_MINERAL_TENURE.OG_PIPELINE_AREA_PERMIT_SP', { minZoom: 11, title: ['PROPONENT'] }),
+                bc('bc_fac', 'BCER oil & gas facilities (permitted)', 'WHSE_MINERAL_TENURE.OG_FACILITY_LOCATNS_PERMIT_SP', { minZoom: 9, title: ['FACILITY_NAME', 'PROPONENT'] }),
+            ] },
+            { id: 'wildlife', title: '🦌 Wildlife & Habitat', layers: [
+                { id: 'dfo_ch', name: 'DFO aquatic critical habitat (SARA)', region: 'CA', type: 'esri', url: `${DFO_GIS}/dfo_sara_critical_habitat/MapServer`, sub: [0], source: 'Fisheries and Oceans Canada', title: ['COMMON_E'], fields: ['SCIENTIFIC', 'POP_E', 'SARASTAT_E', 'CH_STATUS_E', 'TAXON_E', 'ECO_TYPE_E', 'Waterbody', 'COMMENT_E', 'LEAD_REG_E', 'PROFILE_E'] },
+                { id: 'dfo_dist', name: 'DFO aquatic species at risk distribution', region: 'CA', type: 'esri', url: `${DFO_GIS}/dfo_sara_distribution/MapServer`, sub: [0], source: 'Fisheries and Oceans Canada', title: ['COMMON_E'], fields: ['SCIENTIFIC', 'POP_E', 'SARASTAT_E', 'TAXON_E', 'ECO_TYPE_E', 'Waterbody', 'LEAD_REG_E', 'PROFILE_E'] },
+                bc('bc_ch', 'Federal critical habitat posted in BC', 'WHSE_WILDLIFE_MANAGEMENT.WCP_CRITICAL_HABITAT_SP', { title: ['COMMON_NAME_ENGLISH', 'SCIENTIFIC_NAME'] }),
+                bc('bc_uwr', 'Ungulate Winter Range (approved)', 'WHSE_WILDLIFE_MANAGEMENT.WCP_UNGULATE_WINTER_RANGE_SP', { title: ['SPECIES_1', 'UWR_NUMBER'], fields: ['UWR_NUMBER', 'UWR_UNIT_NUMBER', 'SPECIES_1', 'SPECIES_2', 'TIMBER_HARVEST_CODE', 'APPROVAL_DATE', 'HECTARES', 'LEGISLATION_ACT_NAME', 'FEATURE_NOTES'] }),
+                bc('bc_wha', 'Wildlife Habitat Areas (approved)', 'WHSE_WILDLIFE_MANAGEMENT.WCP_WILDLIFE_HABITAT_AREA_POLY', { title: ['COMMON_SPECIES_NAME'], fields: ['TAG', 'COMMON_SPECIES_NAME', 'TIMBER_HARVEST_CODE', 'APPROVAL_DATE', 'HECTARES', 'LEGISLATION_ACT_NAME', 'FEATURE_NOTES'] }),
+                bc('bc_wha_prop', 'Wildlife Habitat Areas (proposed)', 'WHSE_WILDLIFE_MANAGEMENT.WCP_WHA_PROPOSED_SP', { title: ['COMMON_SPECIES_NAME'] }),
+                bc('bc_caribou_boreal', 'Boreal caribou core / matrix habitat', 'WHSE_WILDLIFE_MANAGEMENT.WCP_BOREAL_CARIBOU_HABITAT_SP'),
+                bc('bc_caribou_herd', 'Caribou herd locations', 'WHSE_WILDLIFE_INVENTORY.GCPB_CARIBOU_POPULATION_SP', { title: ['HERD_NAME'] }),
+                bc('bc_cdc', 'Species & ecosystems at risk occurrences (CDC)', 'WHSE_TERRESTRIAL_ECOLOGY.BIOT_OCCR_NON_SENS_AREA_SVW', { title: ['ENG_NAME', 'SCI_NAME'], fields: ['SCI_NAME', 'EL_TYPE', 'TAX_CLASS', 'GLOB_RANK', 'PROV_RANK', 'BC_LIST', 'COSEWIC', 'SARA_SCHED', 'LAST_OBS', 'OCCR_ID'] }),
+                bc('bc_ogma', 'Old Growth Management Areas (legal)', 'WHSE_LAND_USE_PLANNING.RMP_OGMA_LEGAL_CURRENT_SVW', { minZoom: 8 }),
+                ab('ab_caribou', 'Caribou ranges', 'biota/wildlife_sensitivity_mammals_10tm_nad83_aep', { sub: [181] }),
+                ab('ab_grizzly', 'Grizzly bear zones', 'biota/wildlife_sensitivity_mammals_10tm_nad83_aep', { sub: [188] }),
+                ab('ab_goat', 'Mountain goat & bighorn sheep areas', 'biota/wildlife_sensitivity_mammals_10tm_nad83_aep', { sub: [5] }),
+                ab('ab_mammals_other', "Ord's kangaroo rat & swift fox ranges", 'biota/wildlife_sensitivity_mammals_10tm_nad83_aep', { sub: [193, 197] }),
+                ab('ab_kwbz', 'Key Wildlife & Biodiversity Zones', 'biota/wildlife_sensitivity_key_wildlife_and_biodiversity_zone_v2'),
+                ab('ab_birds', 'Sensitive birds (sage-grouse, plover, swan, raptors, colonial nesters)', 'biota/wildlife_sensitivity_birds_10tm_nad83_aep', { minZoom: 7 }),
+                ab('ab_herps', 'Sensitive amphibians & reptiles', 'biota/wildlife_sensitivity_amphibians_and_reptiles_10tm_nad83_aep'),
+                ab('ab_plants', 'Endangered & threatened plant ranges', 'biota/wildlife_sensitivity_plants_v2'),
+            ] },
+            { id: 'water', title: '💧 Water & Wetlands', layers: [
+                bc('bc_streams', 'Freshwater Atlas streams', 'WHSE_BASEMAPPING.FWA_STREAM_NETWORKS_SP', { minZoom: 11, title: ['GNIS_NAME'], fields: ['GNIS_NAME', 'STREAM_ORDER', 'STREAM_MAGNITUDE', 'FEATURE_SOURCE', 'WATERSHED_GROUP_CODE', 'FWA_WATERSHED_CODE', 'BLUE_LINE_KEY'] }),
+                bc('bc_wetlands', 'Freshwater Atlas wetlands', 'WHSE_BASEMAPPING.FWA_WETLANDS_POLY', { minZoom: 10, title: ['GNIS_NAME_1', 'WATERBODY_TYPE'] }),
+                bc('bc_pod', 'Water rights licences (points of diversion)', 'WHSE_WATER_MANAGEMENT.WLS_WATER_RIGHTS_LICENCES_SV', { minZoom: 9, title: ['PRIMARY_LICENSEE_NAME', 'LICENCE_NUMBER'], fields: ['LICENCE_NUMBER', 'LICENCE_STATUS', 'POD_NUMBER', 'POD_SUBTYPE', 'POD_STATUS', 'PURPOSE_USE', 'SOURCE_NAME', 'QUANTITY', 'QUANTITY_UNITS', 'PRIORITY_DATE', 'EXPIRY_DATE', 'WELL_TAG_NUMBER'] }),
+                bc('bc_aquifers', 'Groundwater aquifers', 'WHSE_WATER_MANAGEMENT.GW_AQUIFERS_CLASSIFICATION_SVW', { title: ['AQUIFER_NAME', 'AQUIFER_ID'] }),
+                bc('bc_cws', 'Community watersheds', 'WHSE_WATER_MANAGEMENT.WLS_COMMUNITY_WS_PUB_SVW', { title: ['CW_NAME'] }),
+                bc('bc_fsw', 'Fisheries sensitive watersheds', 'WHSE_WILDLIFE_MANAGEMENT.WCP_FISH_SENSITIVE_WS_POLY'),
+                ab('ab_hydro', 'Base hydrography (lakes, rivers, streams)', 'environment/base_water_feature', { noIdentify: true }),
+                ab('ab_wetlands', 'Merged wetland inventory', 'environment/alberta_merged_wetland_inventory', { minZoom: 13, sub: [3] }),
+                ab('ab_huc', 'Watersheds (HUC 8 / HUC 10)', 'environment/hydrologic_unit_code_watersheds_of_alberta_v2', { sub: [0, 1], minZoom: 7 }),
+                ab('ab_aq_ch', 'Aquatic species at risk critical habitat', 'biota/wildlife_sensitivity_critical_habitat_aquatic_species_at_risk_10tm_nad83_aep'),
+                ab('ab_bull', 'Bull trout zone', 'fisheries/bull_trout_zone', { minZoom: 7 }),
+                ab('ab_wsct', 'Westslope cutthroat trout zone', 'fisheries/westslope_cutthroat_trout_zone', { minZoom: 7 }),
+                ab('ab_arb', 'Athabasca rainbow trout zone', 'fisheries/athabasca_rainbow_trout_zone', { minZoom: 8 }),
+                ab('ab_grayling', 'Arctic grayling zone', 'fisheries/arctic_grayling_zone_public', { minZoom: 7 }),
+            ] },
+            { id: 'land', title: '🏞 Land, Access & Hazards', layers: [
+                { id: 'cpcad', name: 'Protected & conserved areas (CPCAD)', region: 'CA', type: 'esri', url: `${ECCC_GIS}/CPCAD/MapServer`, sub: [0], source: 'Environment and Climate Change Canada', title: ['NAME_E'], fields: ['TYPE_E', 'IUCN_CAT', 'STATUS', 'ESTYEAR', 'O_AREA_HA', 'OWNER_E', 'MGMT_E', 'MECH_E'] },
+                bc('bc_parks', 'BC parks, ecological reserves & protected areas', 'WHSE_TANTALIS.TA_PARK_ECORES_PA_SVW', { title: ['PROTECTED_LANDS_NAME'], fields: ['PROTECTED_LANDS_DESIGNATION', 'PARK_CLASS', 'ESTABLISHMENT_DATE', 'OFFICIAL_AREA_HA'] }),
+                ab('ab_parks', 'Alberta parks & protected areas', 'boundary/parks_protected_areas_alberta'),
+                bc('bc_ir', 'First Nations reserves', 'WHSE_ADMIN_BOUNDARIES.ADM_INDIAN_RESERVES_BANDS_SP', { title: ['ENGLISH_NAME'], fields: ['BAND_NAME', 'BAND_NUMBER'] }),
+                bc('bc_treaty', 'First Nations treaty lands', 'WHSE_LEGAL_ADMIN_BOUNDARIES.FNT_TREATY_LAND_SP'),
+                ab('ab_fn', 'First Nations reserves & Métis settlements', 'boundary/first_nations_land'),
+                bc('bc_invasive', 'Invasive plant sites (IAPP)', 'WHSE_FOREST_VEGETATION.IAPP_INVASIVE_PLANT_SITE_POLY', { minZoom: 10, title: ['SITE_ID'] }),
+                bc('bc_alr', 'Agricultural Land Reserve', 'WHSE_LEGAL_ADMIN_BOUNDARIES.OATS_ALR_POLYS'),
+                bc('bc_remed', 'Environmental remediation sites', 'WHSE_WASTE.SITE_ENV_RMDTN_SITES_SVW', { minZoom: 9, title: ['COMMON_NAME'], fields: ['SITE_ID', 'GENERAL_DESCRIPTION', 'ADDRESS', 'VICTORIA_FILE_NO', 'REGIONAL_FILE_NO'] }),
+                ab('ab_esa', 'Environmentally Significant Areas (2014)', 'boundary/environmentally_significant_areas_of_alberta', { sub: [0], minZoom: 8 }),
+                bc('bc_fire_pts', 'Wildfires — current locations', 'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_CURRENT_FIRE_PNTS_SP', { title: ['INCIDENT_NAME', 'FIRE_NUMBER'] }),
+                bc('bc_fire_poly', 'Wildfires — current perimeters', 'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_CURRENT_FIRE_POLYS_SP', { title: ['FIRE_NUMBER'] }),
+                { id: 'cwfis_hot', name: 'Wildfire hotspots (last 24 h)', region: 'CA', type: 'wms', url: CWFIS_WMS, wmsLayer: 'public:hotspots_last24hrs', source: 'Natural Resources Canada (CWFIS)' },
+                { id: 'cwfis_perim', name: 'Wildfire perimeter estimates (current)', region: 'CA', type: 'wms', url: CWFIS_WMS, wmsLayer: 'public:m3_polygons_current', source: 'Natural Resources Canada (CWFIS)' },
+            ] },
+        ];
+
+        const overlayState = {};   // id → { cfg, layer, active }
+        OVERLAY_GROUPS.forEach(g => g.layers.forEach(cfg => { overlayState[cfg.id] = { cfg, group: g.id, layer: null, active: false }; }));
+        const overlayOpacity = () => parseInt($('overlayOpacity').value, 10) / 100;
+        const activeOverlays = () => Object.values(overlayState).filter(s => s.active);
+
+        function createOverlayLayer(cfg) {
+            const opacity = overlayOpacity();
+            if (cfg.type === 'wms') {
+                return L.tileLayer.wms(cfg.url, { layers: cfg.wmsLayer, format: 'image/png', transparent: true, opacity, pane: 'rasterOverlays', attribution: cfg.source, maxZoom: 19 });
+            }
+            if (cfg.type === 'esri') {
+                const opts = { url: cfg.url, opacity, pane: 'rasterOverlays', format: 'png32', f: 'image', attribution: cfg.source };
+                if (cfg.sub) opts.layers = cfg.sub;
+                return L.esri.dynamicMapLayer(opts);
+            }
+            // feature
+            const opts = { url: cfg.url, attribution: cfg.source, simplifyFactor: 0.35, precision: 5 };
+            if (cfg.fields) opts.fields = cfg.fields;
+            if (cfg.minZoom) opts.minZoom = cfg.minZoom;
+            if (cfg.style) opts.style = cfg.style;
+            if (cfg.point) opts.pointToLayer = (f, latlng) => L.circleMarker(latlng, cfg.point(f));
+            if (cfg.popup) opts.onEachFeature = (f, l) => l.bindPopup(() => cfg.popup(f.properties || {}), { maxWidth: 320 });
+            return L.esri.featureLayer(opts);
+        }
+
+        function setOverlay(id, on) {
+            const st = overlayState[id];
+            if (!st || st.active === on) return;
+            if (on) {
+                if (!st.layer) st.layer = createOverlayLayer(st.cfg);
+                st.layer.addTo(map);
+            } else if (st.layer) {
+                map.removeLayer(st.layer);
+            }
+            st.active = on;
+            const cb = $(`ov_${id}`);
+            if (cb) cb.checked = on;
+            refreshOverlayUi();
+            updateLegend();
+        }
+
+        function refreshOverlayUi() {
+            const z = map.getZoom();
+            for (const g of OVERLAY_GROUPS) {
+                const n = g.layers.filter(c => overlayState[c.id].active).length;
+                const badge = $(`ovcount_${g.id}`);
+                if (badge) { badge.textContent = n ? `${n} on` : `${g.layers.length}`; badge.classList.toggle('on', n > 0); }
+                for (const c of g.layers) {
+                    const row = $(`ovrow_${c.id}`);
+                    if (row) row.classList.toggle('needs-zoom', overlayState[c.id].active && !!c.minZoom && z < c.minZoom);
+                }
+            }
+        }
+
+        (function buildOverlayUi() {
+            $('overlayGroups').innerHTML = OVERLAY_GROUPS.map(g => `
+                <details class="ov-group"${g.open ? ' open' : ''}>
+                    <summary>${g.title}<span class="ov-count" id="ovcount_${g.id}">${g.layers.length}</span></summary>
+                    <div class="ov-list">${g.layers.map(c => `
+                        <label class="ov-row" id="ovrow_${c.id}">
+                            <input type="checkbox" id="ov_${c.id}" data-overlay="${c.id}">
+                            <span class="ov-name">${esc(c.name)}<span class="ov-zoom">Zoom in to see this layer</span></span>
+                            <span class="ov-tag ${c.region}">${c.region}</span>
+                        </label>`).join('')}
+                    </div>
+                </details>`).join('');
+            $('overlayGroups').addEventListener('change', (e) => {
+                const id = e.target && e.target.dataset ? e.target.dataset.overlay : null;
+                if (id) setOverlay(id, e.target.checked);
+            });
+        })();
+
+        $('overlayOpacity').addEventListener('input', function () {
+            $('overlayOpacityLabel').textContent = this.value + '%';
+            const o = overlayOpacity();
+            for (const st of Object.values(overlayState)) {
+                if (st.layer && st.cfg.type !== 'feature' && st.layer.setOpacity) st.layer.setOpacity(o);
+            }
+        });
+        function allOverlaysOff() { Object.keys(overlayState).forEach(id => setOverlay(id, false)); hideIdentify(); }
+        $('btnOverlaysOff').addEventListener('click', allOverlaysOff);
+        map.on('zoomend', refreshOverlayUi);
+
+        // ── ARCGIS SERVICE METADATA (cached) ─────────────────────────────────
+        const esriInfoCache = {}, esriLegendCache = {};
+        function esriServiceInfo(url) {
+            if (!esriInfoCache[url]) esriInfoCache[url] = fetch(`${url}?f=json`).then(r => r.json()).catch(() => ({ layers: [] }));
+            return esriInfoCache[url];
+        }
+        // Expand group-layer ids to the ids of the leaf layers beneath them.
+        async function esriLeafIds(cfg) {
+            const info = await esriServiceInfo(cfg.url);
+            const byId = {};
+            (info.layers || []).forEach(l => { byId[l.id] = l; });
+            const out = [];
+            const walk = (id) => {
+                const l = byId[id];
+                if (!l) return;
+                if (l.subLayerIds && l.subLayerIds.length) l.subLayerIds.forEach(walk);
+                else out.push(id);
+            };
+            if (cfg.sub) cfg.sub.forEach(walk);
+            else (info.layers || []).filter(l => l.defaultVisibility !== false && !(l.subLayerIds && l.subLayerIds.length)).forEach(l => out.push(l.id));
+            return out;
+        }
+        const isDecorationLayer = (name) => /\b(label|outline|annotation)\b/i.test(name || '');
+
+        // ── IDENTIFY (features from active layers at the clicked point) ─────
+        const SKIP_FIELD = /^(objectid|fid|shape|geometry|globalid|se_anno|feature_code|feature_area|feature_length|st_area|st_length)/i;
+        const TITLE_FIELDS = ['COMMON_E', 'COMMON_SPECIES_NAME', 'ENG_NAME', 'NAME_E', 'PROTECTED_LANDS_NAME', 'ENGLISH_NAME', 'PROPONENT', 'GNIS_NAME', 'GNIS_NAME_1', 'COMMON_NAME', 'NAME', 'Name', 'RANGE_NAME', 'LOCAL_NAME'];
+        const isBlank = (v) => v === null || v === undefined || /^(|null|<null>)$/i.test(String(v).trim());
+
+        const identifyControl = L.control({ position: 'bottomleft' });
+        const identifyDiv = L.DomUtil.create('div', 'identify-panel');
+        identifyControl.onAdd = () => identifyDiv;
+        L.DomEvent.disableClickPropagation(identifyDiv);
+        L.DomEvent.disableScrollPropagation(identifyDiv);
+        let identifySeq = 0, identifyShown = false;
+        function showIdentify(title, bodyHtml) {
+            identifyDiv.innerHTML = `<div class="identify-head"><span>${title}</span><button type="button" id="btnIdentifyClose" title="Close">×</button></div><div class="identify-body">${bodyHtml}</div>`;
+            if (!identifyShown) { identifyControl.addTo(map); identifyShown = true; }
+            const close = $('btnIdentifyClose');
+            if (close) close.addEventListener('click', hideIdentify);
+        }
+        function hideIdentify() {
+            identifySeq++;
+            if (identifyShown) { identifyControl.remove(); identifyShown = false; }
+        }
+
+        async function identifyEsri(cfg, latlng) {
+            const b = map.getBounds(), sz = map.getSize();
+            const leaves = await esriLeafIds(cfg);
+            if (!leaves.length) return [];
+            const params = new URLSearchParams({
+                f: 'json', geometry: `${latlng.lng},${latlng.lat}`, geometryType: 'esriGeometryPoint', sr: '4326',
+                tolerance: '6', mapExtent: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(','),
+                imageDisplay: `${sz.x},${sz.y},96`, returnGeometry: 'false', layers: `all:${leaves.join(',')}`,
+            });
+            const res = await fetch(`${cfg.url}/identify?${params}`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            if (data.error) throw new Error(data.error.message || 'identify failed');
+            const seen = new Set(), hits = [];
+            for (const r of (data.results || [])) {
+                if (isDecorationLayer(r.layerName)) continue;
+                const key = `${r.layerName}|${JSON.stringify(r.attributes)}`;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                hits.push({ sublayer: r.layerName, attributes: r.attributes || {}, fallbackTitle: isBlank(r.value) ? r.layerName : r.value });
+            }
+            return hits;
+        }
+
+        let jsonpSeq = 0;
+        function jsonp(url, cbName) {
+            return new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                const done = (fn, arg) => { clearTimeout(timer); delete window[cbName]; script.remove(); fn(arg); };
+                const timer = setTimeout(() => done(reject, new Error('timeout')), 15000);
+                window[cbName] = (data) => done(resolve, data);
+                script.onerror = () => done(reject, new Error('request failed'));
+                script.src = url;
+                document.head.appendChild(script);
+            });
+        }
+
+        async function identifyWms(cfg, latlng) {
+            const b = map.getBounds(), sz = map.getSize(), pt = map.latLngToContainerPoint(latlng);
+            const sw = L.CRS.EPSG3857.project(b.getSouthWest()), ne = L.CRS.EPSG3857.project(b.getNorthEast());
+            const params = new URLSearchParams({
+                service: 'WMS', version: '1.1.1', request: 'GetFeatureInfo', layers: cfg.wmsLayer, query_layers: cfg.wmsLayer, styles: '',
+                srs: 'EPSG:3857', bbox: [sw.x, sw.y, ne.x, ne.y].join(','), width: String(sz.x), height: String(sz.y),
+                x: String(Math.round(pt.x)), y: String(Math.round(pt.y)), feature_count: '5', buffer: '6',
+            });
+            let data;
+            if (cfg.jsonp) {
+                const cbName = `__gfi_${Date.now()}_${++jsonpSeq}`;
+                params.set('info_format', 'text/javascript');
+                params.set('format_options', `callback:${cbName}`);
+                data = await jsonp(`${cfg.url}?${params}`, cbName);
+            } else {
+                params.set('info_format', 'application/json');
+                const res = await fetch(`${cfg.url}?${params}`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                data = await res.json();
+            }
+            return ((data && data.features) || []).map(f => ({ attributes: f.properties || {}, fallbackTitle: '' }));
+        }
+
+        function renderHit(cfg, hit) {
+            const a = hit.attributes;
+            const titleKey = [...(cfg.title || []), ...TITLE_FIELDS].find(k => !isBlank(a[k]));
+            // No recognised name field: fall back to the first meaningful attribute value.
+            const firstKey = Object.keys(a).find(k => !SKIP_FIELD.test(k) && !/_id$|^id$/i.test(k) && !isBlank(a[k]));
+            const title = titleKey ? a[titleKey] : (hit.fallbackTitle || (firstKey ? a[firstKey] : '') || hit.sublayer || 'Feature');
+            let keys = cfg.fields ? cfg.fields.filter(k => !isBlank(a[k])) : [];
+            if (!keys.length) keys = Object.keys(a).filter(k => !SKIP_FIELD.test(k) && !isBlank(a[k])).slice(0, 14);
+            const rows = keys.filter(k => k !== titleKey).map(k => {
+                const v = String(a[k]);
+                const cell = /^https?:\/\//i.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener">Open ↗</a>` : esc(v);
+                return `<tr><td>${esc(k.replace(/_/g, ' '))}</td><td>${cell}</td></tr>`;
+            }).join('');
+            const layerLabel = hit.sublayer && hit.sublayer !== cfg.name ? `${cfg.name} — ${hit.sublayer}` : cfg.name;
+            return `<details><summary><span class="id-layer">${esc(layerLabel)}</span>${esc(title)}</summary>${rows ? `<table>${rows}</table>` : ''}</details>`;
+        }
+
+        async function identifyAt(latlng) {
+            const targets = activeOverlays().filter(s => s.cfg.type !== 'feature' && !s.cfg.noIdentify);
+            if (!targets.length) { hideIdentify(); return; }
+            const seq = ++identifySeq;
+            showIdentify('Features at clicked point', `<div class="identify-empty">Checking ${targets.length} active layer${targets.length === 1 ? '' : 's'}…</div>`);
+            const results = await Promise.all(targets.map(s =>
+                (s.cfg.type === 'wms' ? identifyWms(s.cfg, latlng) : identifyEsri(s.cfg, latlng))
+                    .then(hits => ({ cfg: s.cfg, hits }))
+                    .catch(err => { console.warn(`Identify failed for ${s.cfg.name}:`, err); return { cfg: s.cfg, hits: [], failed: true }; })));
+            if (seq !== identifySeq) return; // a newer click superseded this one
+            let html = '', count = 0;
+            for (const r of results) for (const h of r.hits) { html += renderHit(r.cfg, h); count++; }
+            const failed = results.filter(r => r.failed).map(r => r.cfg.name);
+            if (!count) html = '<div class="identify-empty">No features from the active layers at this point.</div>';
+            if (failed.length) html += `<div class="msg-error">Could not query: ${esc(failed.join('; '))}</div>`;
+            showIdentify(`Features at clicked point (${count})`, html);
+        }
 
         // ── LEGEND ───────────────────────────────────────────────────────────
         const legendControl = L.control({ position: 'topright' });
         const legendDiv = L.DomUtil.create('div', 'info legend');
         legendControl.onAdd = () => legendDiv;
+        L.DomEvent.disableClickPropagation(legendDiv);
+        L.DomEvent.disableScrollPropagation(legendDiv);
 
         function terrainLegendHtml() {
             return `<div class="legend-section"><div class="legend-title">Terrain / Topo (OpenTopoMap)</div>` +
@@ -424,46 +863,179 @@
                 `<div><span class="legend-swatch" style="background:#e0e0e0; border-color:#9e9e9e"></span>Rock / scree / bare ground</div>` +
                 `<div><span class="legend-swatch" style="background:#ffffff; border:1px solid #cbd5e1"></span>Glacier / permanent snow</div>` +
                 `<div><span class="legend-swatch" style="background:#c62828; border-radius:50%"></span>Peaks &amp; spot heights</div>` +
-                `<div style="font-size:0.7rem; color:#64748b; margin-top:4px;">Closely spaced contours = steeper terrain. Source: OpenTopoMap (CC-BY-SA)</div></div>`;
+                `<div class="legend-note" style="margin-top:4px;">Closely spaced contours = steeper terrain. Source: OpenTopoMap (CC-BY-SA)</div></div>`;
+        }
+
+        async function loadEsriLegend(cfg) {
+            try {
+                const [leg, leaves] = await Promise.all([
+                    fetch(`${cfg.url}/legend?f=json`).then(r => r.json()),
+                    esriLeafIds(cfg),
+                ]);
+                const want = new Set(leaves);
+                const rows = [];
+                for (const l of (leg.layers || [])) {
+                    if (!want.has(l.layerId) || isDecorationLayer(l.layerName)) continue;
+                    for (const item of (l.legend || [])) {
+                        const label = item.label && item.label.trim() ? item.label : l.layerName;
+                        rows.push(`<div class="legend-esri-row"><img src="data:${item.contentType};base64,${item.imageData}" width="${item.width || 20}" height="${item.height || 20}" alt=""><span>${esc(label)}</span></div>`);
+                    }
+                }
+                const MAX = 10;
+                esriLegendCache[cfg.id] = rows.slice(0, MAX).join('') + (rows.length > MAX ? `<div class="legend-note">+ ${rows.length - MAX} more classes</div>` : '');
+            } catch (err) {
+                esriLegendCache[cfg.id] = '<div class="legend-note">Legend unavailable</div>';
+            }
+            updateLegend();
+        }
+
+        function overlayLegendHtml(cfg) {
+            let body = '';
+            if (cfg.legend) {
+                body = cfg.legend.map(e => e.line
+                    ? `<div><span class="legend-line" style="border-color:${e.line}"></span>${esc(e.label)}</div>`
+                    : `<div><span class="legend-dot" style="background:${e.dot}"></span>${esc(e.label)}</div>`).join('');
+            } else if (cfg.type === 'wms') {
+                const q = new URLSearchParams({ service: 'WMS', version: '1.1.1', request: 'GetLegendGraphic', format: 'image/png', layer: cfg.wmsLayer });
+                body = `<img class="legend-img" src="${cfg.url}?${q}" alt="Legend for ${esc(cfg.name)}">`;
+            } else if (cfg.type === 'esri') {
+                if (esriLegendCache[cfg.id] === undefined) { esriLegendCache[cfg.id] = '<div class="legend-note">Loading legend…</div>'; loadEsriLegend(cfg); }
+                body = esriLegendCache[cfg.id];
+            }
+            const note = cfg.note ? `<div class="legend-note">${esc(cfg.note)}</div>` : '';
+            return `<div class="legend-section"><div class="legend-title">${esc(cfg.name)} <span class="ov-tag ${cfg.region}">${cfg.region}</span></div>${body}${note}<div class="legend-note">Source: ${esc(cfg.source)}</div></div>`;
         }
 
         function updateLegend() {
             let html = '';
             if (map.hasLayer(openTopoMap)) html += terrainLegendHtml();
-            if (layers.sara && map.hasLayer(layers.sara)) html += `<div class="legend-section"><div class="legend-title">SARA Critical Habitat</div><div><span class="legend-swatch" style="background:#ec4899; border-color:#9d174d"></span>Final (Schedule 1)</div><div><span class="legend-swatch" style="background:#c4b5fd; border:2px dashed #5b21b6"></span>Proposed</div><div style="font-size:0.7rem; color:#64748b; margin-top:4px;">Source: ECCC CWS</div></div>`;
-            if (layers.gdm && map.hasLayer(layers.gdm)) html += `<div class="legend-section"><div class="legend-title">GDM Pipelines</div><div style="font-size:0.78rem;">${layers.gdm.options.layers || ''}</div></div>`;
-            if (layers.sentinelHub && map.hasLayer(layers.sentinelHub)) { const lbl = SH_LAYER_LABELS[layers.sentinelHub.options.layers] || layers.sentinelHub.options.layers; html += `<div class="legend-section"><div class="legend-title">Sentinel Hub</div><div style="font-size:0.78rem;">${lbl}</div></div>`; }
+            if (layers.sara && map.hasLayer(layers.sara)) html += `<div class="legend-section"><div class="legend-title">SARA Critical Habitat</div><div><span class="legend-swatch" style="background:#ec4899; border-color:#9d174d"></span>Final</div><div><span class="legend-swatch" style="background:#c4b5fd; border:2px dashed #5b21b6"></span>Proposed</div><div class="legend-note">Source: ECCC CWS</div></div>`;
+            for (const st of activeOverlays()) html += overlayLegendHtml(st.cfg);
+            if (layers.gibs && map.hasLayer(layers.gibs)) html += `<div class="legend-section"><div class="legend-title">Satellite Imagery</div><div style="font-size:0.78rem;">${esc(layers.gibs.options.label)}</div><div class="legend-note">${esc(layers.gibs.options.legendNote || '')} Source: NASA GIBS</div></div>`;
+            if (layers.sentinelHub && map.hasLayer(layers.sentinelHub)) { const lbl = SH_LAYER_LABELS[layers.sentinelHub.options.layers] || layers.sentinelHub.options.layers; html += `<div class="legend-section"><div class="legend-title">Sentinel Hub</div><div style="font-size:0.78rem;">${esc(lbl)}</div></div>`; }
             if (html) { legendDiv.innerHTML = html; legendControl.addTo(map); }
             else { legendControl.remove(); }
         }
 
         // Refresh the legend when the user switches base maps (shows/hides the terrain key).
         map.on('baselayerchange', updateLegend);
-        updateLegend();
 
         // ── LOCATION SETTING & MAP INTERACTION ───────────────────────────────
+        function clearInfraResults() {
+            currentFeatureMarkers.clearLayers();
+            $('results').innerHTML = '';
+            setClearBtn('btnWaterClear', false);
+            setClearBtn('btnBuildClear', false);
+        }
+
+        function setTarget(lat, lon, recenter) {
+            currentLat = lat; currentLon = lon;
+            targetMarker.setLatLng([lat, lon]);
+            $('coordInput').value = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+            $('coordMsg').textContent = '';
+            if (recenter) map.setView([lat, lon], map.getZoom());
+            clearInfraResults(); // proximity results belong to the previous target
+        }
+
+        // Accepts "lat, lon" or "lat lon" in decimal degrees. Returns null if not a valid coordinate.
+        function parseCoords(text) {
+            const parts = String(text || '').trim().split(/[\s,;]+/).filter(Boolean);
+            if (parts.length !== 2) return null;
+            const lat = Number(parts[0]), lon = Number(parts[1]);
+            if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+            return { lat, lon };
+        }
+
         map.on('click', (e) => {
-            currentLat = e.latlng.lat; currentLon = e.latlng.lng;
-            targetMarker.setLatLng([currentLat, currentLon]);
-            document.getElementById('coordInput').value = `${currentLat.toFixed(5)}, ${currentLon.toFixed(5)}`;
-            currentFeatureMarkers.clearLayers();
-            document.getElementById('results').innerHTML = '';
+            if (isDrawing()) return;
+            setTarget(e.latlng.lat, e.latlng.lng, false);
+            identifyAt(e.latlng);
         });
 
-        document.getElementById('btnGo').addEventListener('click', () => {
-            const coords = document.getElementById('coordInput').value.split(',');
-            currentLat = parseFloat(coords[0].trim()); currentLon = parseFloat(coords[1].trim());
-            targetMarker.setLatLng([currentLat, currentLon]);
-            map.setView([currentLat, currentLon], map.getZoom());
-            currentFeatureMarkers.clearLayers();
-            document.getElementById('results').innerHTML = '';
-        });
+        function goToTypedCoords() {
+            const c = parseCoords($('coordInput').value);
+            if (!c) {
+                $('coordMsg').textContent = 'Enter decimal degrees as "latitude, longitude" — for example 53.5461, -113.4938.';
+                return;
+            }
+            setTarget(c.lat, c.lon, true);
+        }
+        $('btnGo').addEventListener('click', goToTypedCoords);
+        $('coordInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') goToTypedCoords(); });
 
-        document.getElementById('btnRecenter').addEventListener('click', () => {
+        $('btnRecenter').addEventListener('click', () => {
             map.setView([currentLat, currentLon], map.getZoom(), { animate: true });
         });
 
-        // ── SENTINEL HUB WMS ────────────────────────────────────────────────
+        // Phone / tablet: the tools panel slides over the map.
+        $('sidebarToggle').addEventListener('click', () => document.body.classList.toggle('sidebar-open'));
+
+        // ── RECENT SATELLITE IMAGERY (NASA GIBS — no account) ────────────────
+        // lagDays = typical publishing delay, used to pick a sensible default date.
+        const GIBS_PRODUCTS = [
+            { key: 's2',    id: 'HLS_S30_Nadir_BRDF_Adjusted_Reflectance', label: 'Sentinel-2 true colour (30 m)',         tms: 'GoogleMapsCompatible_Level12', ext: 'png', maxNative: 12, lagDays: 9, note: 'Harmonized Landsat Sentinel-2 (HLS). Revisit every 2–3 days; blank where there was no pass.' },
+            { key: 'l30',   id: 'HLS_L30_Nadir_BRDF_Adjusted_Reflectance', label: 'Landsat 8/9 true colour (30 m)',        tms: 'GoogleMapsCompatible_Level12', ext: 'png', maxNative: 12, lagDays: 9, note: 'Harmonized Landsat Sentinel-2 (HLS). Revisit about every 8 days.' },
+            { key: 'dist',  id: 'OPERA_L3_DIST-ALERT-HLS_Color_Index',     label: 'Vegetation disturbance alerts (30 m)',  tms: 'GoogleMapsCompatible_Level12', ext: 'png', maxNative: 12, lagDays: 10, note: 'OPERA DIST-ALERT: recent vegetation loss detected from HLS (clearing, fire, blowdown).' },
+            { key: 'water', id: 'OPERA_L3_Dynamic_Surface_Water_Extent-HLS', label: 'Surface water extent (30 m)',         tms: 'GoogleMapsCompatible_Level12', ext: 'png', maxNative: 12, lagDays: 10, note: 'OPERA DSWx: open water and partial surface water observed on that date.' },
+            { key: 'ndvi',  id: 'MODIS_Terra_NDVI_8Day',                   label: 'NDVI vegetation index, 8-day (250 m)',  tms: 'GoogleMapsCompatible_Level9',  ext: 'png', maxNative: 9,  lagDays: 12, note: 'MODIS Terra NDVI, 8-day composite. Coarse — for regional green-up and reclamation trends.' },
+            { key: 'viirs', id: 'VIIRS_NOAA20_CorrectedReflectance_TrueColor', label: 'Daily true colour (VIIRS, 250 m)',  tms: 'GoogleMapsCompatible_Level9',  ext: 'jpg', maxNative: 9,  lagDays: 1,  note: 'Daily overview: smoke, snow cover, flooding, cloud.' },
+        ];
+        const gibsProduct = () => GIBS_PRODUCTS.find(p => p.key === $('gibsProduct').value) || GIBS_PRODUCTS[0];
+
+        $('gibsProduct').innerHTML = GIBS_PRODUCTS.map(p => `<option value="${p.key}">${esc(p.label)}</option>`).join('');
+        $('gibsDate').value = toInputDate(daysAgo(GIBS_PRODUCTS[0].lagDays));
+        $('gibsDate').max = toInputDate(new Date());
+
+        function showGibs() {
+            const p = gibsProduct();
+            const date = $('gibsDate').value;
+            const status = $('gibsStatus');
+            if (!fromInputDate(date)) { status.textContent = '⚠ Pick an image date first.'; return; }
+            if (layers.gibs) map.removeLayer(layers.gibs);
+            let loaded = 0, failed = 0;
+            layers.gibs = L.tileLayer(`${GIBS_WMTS}/${p.id}/default/${date}/${p.tms}/{z}/{y}/{x}.${p.ext}`, {
+                pane: 'imagery', maxNativeZoom: p.maxNative, maxZoom: 19, attribution: 'NASA EOSDIS GIBS',
+                label: `${p.label} — ${date}`, legendNote: p.note,
+            });
+            layers.gibs.on('tileload', () => { loaded++; });
+            layers.gibs.on('tileerror', () => { failed++; });
+            layers.gibs.on('load', () => {
+                status.textContent = (loaded === 0 && failed > 0)
+                    ? `⚠ No ${p.label} imagery published for ${date}. Try an earlier date (◀).`
+                    : `Showing ${p.label} for ${date}. Blank or white areas mean no pass or cloud that day — step dates with ◀ ▶.`;
+            });
+            layers.gibs.addTo(map);
+            status.textContent = `Loading ${p.label} for ${date}…`;
+            setClearBtn('btnGibsClear', true);
+            updateLegend();
+        }
+        function clearGibs() {
+            if (layers.gibs) { map.removeLayer(layers.gibs); layers.gibs = null; }
+            setClearBtn('btnGibsClear', false);
+            $('gibsStatus').textContent = '';
+            updateLegend();
+        }
+        function stepGibsDate(days) {
+            const d = fromInputDate($('gibsDate').value) || daysAgo(gibsProduct().lagDays);
+            d.setDate(d.getDate() + days);
+            const today = new Date();
+            if (d > today) return;
+            $('gibsDate').value = toInputDate(d);
+            if (layers.gibs) showGibs();
+        }
+        $('btnGibsAdd').addEventListener('click', showGibs);
+        $('btnGibsClear').addEventListener('click', clearGibs);
+        $('btnGibsPrev').addEventListener('click', () => stepGibsDate(-1));
+        $('btnGibsNext').addEventListener('click', () => stepGibsDate(1));
+        $('gibsDate').addEventListener('change', () => { if (layers.gibs) showGibs(); });
+        $('gibsProduct').addEventListener('change', () => {
+            // Keep the chosen date if it is old enough for this product, otherwise fall back to its default.
+            const d = fromInputDate($('gibsDate').value), latest = daysAgo(gibsProduct().lagDays);
+            if (!d || d > latest) $('gibsDate').value = toInputDate(latest);
+            if (layers.gibs) showGibs();
+        });
+
+        // ── SENTINEL HUB WMS (optional; needs the user's own instance ID) ───
         const SH_WMS_BASE = 'https://services.sentinel-hub.com/ogc/wms/';
         const SH_LAYER_LABELS = {
             TRUE_COLOR:  'True Color (RGB)',
@@ -471,29 +1043,23 @@
             NDVI:        'NDVI — Vegetation Index',
             EVI:         'EVI — Enhanced Veg. Index',
         };
+        $('shDateTo').value   = toInputDate(new Date());
+        $('shDateFrom').value = toInputDate(daysAgo(60));
 
-        (function initShDates() {
-            const today = new Date();
-            const from  = new Date(today);
-            from.setDate(today.getDate() - 60);
-            document.getElementById('shDateTo').valueAsDate   = today;
-            document.getElementById('shDateFrom').valueAsDate = from;
-        })();
-
-        document.getElementById('shCloud').addEventListener('input', function () {
-            document.getElementById('shCloudLabel').textContent = this.value + '%';
+        $('shCloud').addEventListener('input', function () {
+            $('shCloudLabel').textContent = this.value + '%';
         });
 
-        document.getElementById('btnShAdd').addEventListener('click', function () {
-            const instanceId = document.getElementById('shInstanceId').value.trim();
+        $('btnShAdd').addEventListener('click', function () {
+            const instanceId = $('shInstanceId').value.trim();
             if (!instanceId) {
-                document.getElementById('shStatus').textContent = '⚠ Enter a Sentinel Hub instance ID first.';
+                $('shStatus').textContent = '⚠ Enter a Sentinel Hub instance ID first.';
                 return;
             }
-            const layerName = document.getElementById('shLayerSelect').value;
-            const dateFrom  = document.getElementById('shDateFrom').value;
-            const dateTo    = document.getElementById('shDateTo').value;
-            const maxCC     = document.getElementById('shCloud').value;
+            const layerName = $('shLayerSelect').value;
+            const dateFrom  = $('shDateFrom').value;
+            const dateTo    = $('shDateTo').value;
+            const maxCC     = $('shCloud').value;
 
             if (layers.sentinelHub) { map.removeLayer(layers.sentinelHub); }
 
@@ -503,185 +1069,47 @@
                 transparent: true,
                 version:     '1.3.0',
                 attribution: 'Sentinel Hub / ESA Copernicus',
+                pane:        'imagery',
                 MAXCC:       maxCC,
             };
             if (dateFrom && dateTo) wmsOpts.TIME = `${dateFrom}/${dateTo}`;
 
-            layers.sentinelHub = L.tileLayer.wms(SH_WMS_BASE + instanceId, wmsOpts).addTo(map);
+            layers.sentinelHub = L.tileLayer.wms(SH_WMS_BASE + encodeURIComponent(instanceId), wmsOpts).addTo(map);
             layers.sentinelHub.on('tileerror', () => {
-                document.getElementById('shStatus').textContent = '⚠ Tile error — check instance ID and that this layer exists in your Sentinel Hub configuration.';
+                $('shStatus').textContent = '⚠ Tile error — check instance ID and that this layer exists in your Sentinel Hub configuration.';
             });
 
             setClearBtn('btnShClear', true);
-            document.getElementById('shStatus').textContent = `Showing: ${SH_LAYER_LABELS[layerName] || layerName}`;
+            $('shStatus').textContent = `Showing: ${SH_LAYER_LABELS[layerName] || layerName}`;
             updateLegend();
         });
 
-        document.getElementById('btnShClear').addEventListener('click', function () {
+        function clearSentinelHub() {
             if (layers.sentinelHub) { map.removeLayer(layers.sentinelHub); layers.sentinelHub = null; }
             setClearBtn('btnShClear', false);
-            document.getElementById('shStatus').textContent = '';
+            $('shStatus').textContent = '';
             updateLegend();
-        });
-
-        // ── GDM PIPELINES WMS ────────────────────────────────────────────────
-        let gdmWmsVersion = '1.1.1'; // updated from GetCapabilities
-        let gdmLayerMeta = {};       // name → { bounds: [[s,w],[n,e]], crs: [...] }
-
-        function extractLayerBounds(node) {
-            // WMS 1.1.1: <LatLonBoundingBox minx=... miny=... maxx=... maxy=...>
-            const llBbox = Array.from(node.children).find(c => c.tagName === 'LatLonBoundingBox');
-            if (llBbox) {
-                const w = parseFloat(llBbox.getAttribute('minx'));
-                const s = parseFloat(llBbox.getAttribute('miny'));
-                const e = parseFloat(llBbox.getAttribute('maxx'));
-                const n = parseFloat(llBbox.getAttribute('maxy'));
-                if ([w,s,e,n].every(v => !isNaN(v))) return [[s, w], [n, e]];
-            }
-            // WMS 1.3.0: <EX_GeographicBoundingBox>
-            const exBbox = Array.from(node.children).find(c => c.tagName === 'EX_GeographicBoundingBox');
-            if (exBbox) {
-                const get = tag => parseFloat(exBbox.querySelector(tag)?.textContent);
-                const w = get('westBoundLongitude'), s = get('southBoundLatitude');
-                const e = get('eastBoundLongitude'), n = get('northBoundLatitude');
-                if ([w,s,e,n].every(v => !isNaN(v))) return [[s, w], [n, e]];
-            }
-            return null;
         }
-
-        function extractLayerCRS(node) {
-            // Collect SRS (1.1.1) or CRS (1.3.0) elements that are direct or inherited
-            const tags = ['SRS', 'CRS'];
-            const result = [];
-            for (const tag of tags) {
-                for (const el of Array.from(node.getElementsByTagName(tag))) {
-                    const v = el.textContent.trim();
-                    if (v && !result.includes(v)) result.push(v);
-                }
-            }
-            return result;
-        }
-
-        document.getElementById('btnGdmLoad').addEventListener('click', async () => {
-            const status = document.getElementById('gdmStatus');
-            const sel = document.getElementById('gdmLayerSelect');
-            status.innerHTML = '<i>Loading WMS capabilities…</i>';
-            try {
-                const res = await fetch(`${GDM_WMS}?service=WMS&request=GetCapabilities`);
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const xml = await res.text();
-                console.log('GDM GetCapabilities (first 2000):', xml.substring(0, 2000));
-                const doc = new DOMParser().parseFromString(xml, 'text/xml');
-
-                // Extract service version from root element
-                const root = doc.documentElement;
-                const ver = root.getAttribute('version');
-                if (ver) gdmWmsVersion = ver;
-
-                // Walk all <Layer> elements that have a direct <Name> child (queryable layers)
-                const layerNodes = doc.getElementsByTagName('Layer');
-                const found = [];
-                gdmLayerMeta = {};
-                for (const node of layerNodes) {
-                    const nameEl = Array.from(node.children).find(c => c.tagName === 'Name');
-                    const titleEl = Array.from(node.children).find(c => c.tagName === 'Title');
-                    if (nameEl && nameEl.textContent.trim()) {
-                        const name = nameEl.textContent.trim();
-                        const bounds = extractLayerBounds(node);
-                        const crs = extractLayerCRS(node);
-                        gdmLayerMeta[name] = { bounds, crs };
-                        found.push({ name, title: titleEl ? titleEl.textContent.trim() : name });
-                        console.log(`GDM layer: ${name} | bounds: ${JSON.stringify(bounds)} | CRS: ${crs.join(', ')}`);
-                    }
-                }
-                if (found.length === 0) {
-                    status.innerHTML = '<span style="color:#991b1b;">No named layers found in GetCapabilities.</span>';
-                    return;
-                }
-                sel.innerHTML = found.map(l => `<option value="${l.name}">${l.title}</option>`).join('');
-                document.getElementById('gdmLayerLabel').style.display = 'block';
-                sel.style.display = 'block';
-                document.getElementById('gdmBtnRow').style.display = 'flex';
-                status.innerHTML = `<span style="color:#166534;">Found ${found.length} layer${found.length===1?'':'s'} (WMS ${gdmWmsVersion}).</span>`;
-            } catch (err) {
-                console.error(err);
-                status.innerHTML = `<span style="color:#991b1b;">Failed to load: ${err.message}. CORS may be blocking the request — check the browser console.</span>`;
-            }
-        });
-
-        document.getElementById('btnGdmAdd').addEventListener('click', () => {
-            const status = document.getElementById('gdmStatus');
-            const layerName = document.getElementById('gdmLayerSelect').value;
-            if (!layerName) return;
-            if (layers.gdm) map.removeLayer(layers.gdm);
-
-            const meta = gdmLayerMeta[layerName] || {};
-            const supportedCRS = meta.crs || [];
-            // Prefer EPSG:3857/900913 (native Web Mercator), fall back to EPSG:4326
-            const wmsOpts = {
-                layers: layerName,
-                format: 'image/png',
-                transparent: true,
-                version: gdmWmsVersion,
-                attribution: 'GDM Pipelines',
-            };
-            const has3857 = supportedCRS.some(c => c === 'EPSG:3857' || c === 'EPSG:900913');
-            const has4326 = supportedCRS.some(c => c === 'EPSG:4326' || c === 'CRS:84');
-            if (!has3857 && has4326) {
-                // Service only speaks 4326 — override the CRS used for WMS requests
-                wmsOpts.crs = L.CRS.EPSG4326;
-            }
-            console.log('GDM WMS options:', JSON.stringify(wmsOpts));
-
-            layers.gdm = L.tileLayer.wms(GDM_WMS, wmsOpts).addTo(map);
-
-            // Zoom to layer extent if we parsed one
-            if (meta.bounds) {
-                map.fitBounds(meta.bounds, { padding: [30, 30], maxZoom: 10 });
-                status.innerHTML = `<i>Zooming to layer extent and loading tiles…</i>`;
-            } else {
-                status.innerHTML = '<i>Loading tiles…</i>';
-            }
-
-            // Log the first tile URL for debugging
-            layers.gdm.once('tileload', (e) => {
-                console.log('GDM first tile URL:', e.tile.src);
-            });
-            layers.gdm.on('tileerror', (e) => {
-                console.error('GDM tile error', e.tile?.src, e);
-                status.innerHTML = `<span style="color:#991b1b;">Tile load error — check browser console for the tile URL.</span>`;
-            });
-            layers.gdm.on('load', () => {
-                status.innerHTML = `<span style="color:#166534;">Layer loaded. If map appears empty, no pipeline data exists in this view.</span>`;
-            });
-
-            setClearBtn('btnGdmClear', true);
-            updateLegend();
-        });
-
-        document.getElementById('btnGdmClear').addEventListener('click', () => {
-            if (layers.gdm) { map.removeLayer(layers.gdm); layers.gdm = null; }
-            setClearBtn('btnGdmClear', false);
-            updateLegend();
-        });
+        $('btnShClear').addEventListener('click', clearSentinelHub);
 
         // ── SARA CRITICAL HABITAT ────────────────────────────────────────────
-        function buildSaraParams(lat, lon, radius) {
-            return new URLSearchParams({
+        const SARA_LAYERS = [{ id: 3, tag: 'Final' }, { id: 4, tag: 'Proposed' }];
+        const SARA_PAGE = 200, SARA_MAX = 1000;
+        // Coded values published by the ECCC service.
+        const SARA_STATUS = { 1: 'Extirpated', 2: 'Endangered', 3: 'Threatened', 4: 'Special Concern', 5: 'No Status', 6: 'Not at Risk' };
+        const SARA_AGENCY = { 1: 'Environment and Climate Change Canada', 2: 'Parks Canada', 3: 'Fisheries and Oceans Canada' };
+        const SARA_TAXON  = { 1: 'Amphibian', 2: 'Arthropod', 3: 'Bird', 4: 'Fish (freshwater)', 5: 'Fish (marine)', 6: 'Lichen', 7: 'Mammal (marine)', 8: 'Mammal (terrestrial)', 9: 'Mollusk (marine or freshwater)', 10: 'Mollusk (terrestrial)', 11: 'Reptile', 12: 'Vascular Plant', 13: 'Non-vascular Plant', 14: 'Fungus' };
+        const SARA_RD     = { 1: 'Posted Final', 2: 'Posted Proposed', 3: 'Not Yet Posted — CH Draft', 4: 'Not Yet Posted — CH Candidate', 5: 'Archived' };
+
+        function saraParams(lat, lon, radius, extra) {
+            return new URLSearchParams(Object.assign({
                 geometry: `${lon},${lat}`,
                 geometryType: 'esriGeometryPoint',
                 distance: String(radius),
                 units: 'esriSRUnit_Meter',
                 inSR: '4326',
-                outSR: '4326',
                 spatialRel: 'esriSpatialRelIntersects',
-                outFields: '*',
-                returnGeometry: 'true',
-                geometryPrecision: '5',
-                maxAllowableOffset: '0.0001',
-                resultRecordCount: '50',
-                f: 'geojson',
-            });
+            }, extra));
         }
 
         function firstNonEmpty(props, keys) {
@@ -691,116 +1119,134 @@
             }
             return '';
         }
+        // The service stores some attributes as numeric codes; decode them, but pass text through.
+        const decode = (v, table) => (v === null || v === undefined || v === '' || v === 0) ? '' : (table[v] || String(v));
 
         function normalizeSaraFeature(feat, statusTag) {
             const props = feat.properties || {};
-            console.log('SARA raw fields:', Object.keys(props));
-            const norm = {
-                common_name: firstNonEmpty(props, ['COSEWIC_COMNAME_E','COMNAME_E','COMMON_NAME_E','COSEWICCOMNAME','Common_Name_EN','COSEWIC_COM_NAME_E','COM_NAME_E','COMMONNAME_E','SPECIES_COMMON_NAME','NAME_E']) || 'Unknown species',
-                scientific_name: firstNonEmpty(props, ['SCIENTIFIC_NAME','SCINAME','SPECIESNAME','Scientific_Name','SCI_NAME','SPECIES_LATIN','LATIN_NAME']),
-                sara_status: firstNonEmpty(props, ['SARA_STATUS_E','SARASTATUS','SARA_STATUS','STATUS_E','STATUS','SCHEDULE_STATUS_E','LISTING_STATUS_E']),
-                taxon_group: firstNonEmpty(props, ['TAXGROUP_E','TAXON_GROUP_E','TAXON_GROUP','TAX_GROUP_E','GROUP_E']),
-                population: firstNonEmpty(props, ['POPULATION_E','POPULATION','POPN_E','POP_E','POPULATION_NAME_E']),
-                province: firstNonEmpty(props, ['PROVINCE_E','PROVINCE','PROV_TERR_E','PROV_TERR','PROVINCE_TERRITORY_E','JURISDICTIONS_E']),
-                region: firstNonEmpty(props, ['ECCC_REGION_E','REGION_E','REGION','CWS_REGION_E']),
-                area_ha: firstNonEmpty(props, ['AREA_HA','AREA_HECTARES','HECTARES','AREA_KM2']),
-                activities: firstNonEmpty(props, ['ACTIVITIES_E','ACTIVITIES','DESTROYING_ACTIVITIES_E','ACTIVITIES_DESTROYING_CH_E']),
-                biophysical: firstNonEmpty(props, ['BIOPHYSICAL_E','CH_BIOPHYSICAL_E','BIOPHYSICAL_ATTRIBUTES_E','BIOPHYSICAL_ATTRIBUTES']),
-                recovery_document: firstNonEmpty(props, ['RECOVERY_DOC_E','REC_DOC_E','RECOVERYDOC','Recovery_Document','DOCUMENT_URL_E']),
-                posted_date: firstNonEmpty(props, ['POSTED_DATE','DATE_POSTED','POSTEDDATE','DATE_MODIFIED','DATE_PUBLISHED']),
+            const areaM2 = Number(props.SHAPE_Area || props.Shape_Area);
+            feat.properties = {
+                common_name: firstNonEmpty(props, ['CommName_E', 'COSEWIC_COMNAME_E', 'COMNAME_E', 'COMMON_NAME_E', 'Common_Name_EN', 'NAME_E']) || 'Unknown species',
+                scientific_name: firstNonEmpty(props, ['SciName', 'SCIENTIFIC_NAME', 'SCINAME', 'Scientific_Name']),
+                sara_status: decode(props.SARA_Status !== undefined ? props.SARA_Status : props.SARA_STATUS_E, SARA_STATUS),
+                taxon_group: decode(props.Taxon !== undefined ? props.Taxon : props.TAXON_GROUP_E, SARA_TAXON),
+                population: firstNonEmpty(props, ['Population_E', 'POPULATION_E', 'POPULATION']),
+                sub_species: firstNonEmpty(props, ['Sub_Species_E']),
+                province: firstNonEmpty(props, ['ProvTerr_E', 'PROVINCE_E', 'PROV_TERR_E']),
+                site_name: firstNonEmpty(props, ['SiteName_E', 'SITE_NAME_E']),
+                agency: decode(props.SARA_Agency, SARA_AGENCY),
+                migratory_bird: props.MigBird === 2 ? 'Yes' : '',
+                recovery_document: firstNonEmpty(props, ['RDoc_Name_E', 'RECOVERY_DOC_E', 'REC_DOC_E']),
+                recovery_status: decode(props.RD_Status, SARA_RD),
+                area_ha: Number.isFinite(areaM2) && areaM2 > 0 ? areaM2 / 10000 : null,
                 ch_status: statusTag,
                 _raw: props,
             };
-            feat.properties = norm;
             return feat;
         }
 
-        document.getElementById('btnSara').addEventListener('click', async () => {
-            const btn = document.getElementById('btnSara'); btn.innerText = "Loading…";
-            const radius = parseInt(document.getElementById('saraRadius').value);
-            const out = document.getElementById('saraResults');
-            out.innerHTML = "<i style='font-size:0.8rem;color:#64748b;'>Querying ECCC Critical Habitat…</i>";
+        // Fetch every polygon near the target (paged), plus the true total so truncation is never silent.
+        async function fetchSaraLayer(layerId, lat, lon, radius) {
+            const base = `${SARA_SVC}/${layerId}/query`;
+            const countRes = await fetch(`${base}?${saraParams(lat, lon, radius, { returnCountOnly: 'true', f: 'json' })}`);
+            if (!countRes.ok) throw new Error(`HTTP ${countRes.status}`);
+            const total = (await countRes.json()).count || 0;
+            const features = [];
+            for (let offset = 0; offset < Math.min(total, SARA_MAX); offset += SARA_PAGE) {
+                const res = await fetch(`${base}?${saraParams(lat, lon, radius, {
+                    outSR: '4326', outFields: '*', returnGeometry: 'true', geometryPrecision: '5', maxAllowableOffset: '0.0001',
+                    orderByFields: 'OBJECTID', resultOffset: String(offset), resultRecordCount: String(SARA_PAGE), f: 'geojson',
+                })}`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (data.error) throw new Error(data.error.message || 'query failed');
+                const page = data.features || [];
+                features.push(...page);
+                if (page.length < SARA_PAGE) break;
+            }
+            return { total, features };
+        }
+
+        function saraPopupHtml(p) {
+            const raw = p._raw || {};
+            const statusClass = (p.ch_status === 'Final') ? 'final' : 'proposed';
+            const row = (k, v) => (v ? `<tr><td>${k}</td><td>${esc(v)}</td></tr>` : '');
+            const infoRows = [
+                row('Population', p.population),
+                row('Subspecies', p.sub_species),
+                row('Site', p.site_name),
+                row('Province/Terr.', p.province),
+                row('Lead agency', p.agency),
+                row('Migratory bird', p.migratory_bird),
+                p.area_ha ? `<tr><td>Polygon area</td><td>${p.area_ha.toLocaleString(undefined, { maximumFractionDigits: 1 })} ha</td></tr>` : '',
+            ].join('');
+            const docHtml = p.recovery_document ? `<div class="sara-section"><div class="sara-section-title">Recovery Document</div><div class="sara-text">${esc(p.recovery_document)}${p.recovery_status ? ` <i>(${esc(p.recovery_status)})</i>` : ''}</div></div>` : '';
+            const registry = p.common_name !== 'Unknown species' ? `<div class="sara-section"><a href="https://species-registry.canada.ca/index-en.html#/species?keywords=${encodeURIComponent(p.common_name)}" target="_blank" rel="noopener" style="font-size:0.8rem;">🔎 Search the SARA Public Registry ↗</a></div>` : '';
+            const rawEntries = Object.entries(raw).filter(([k, v]) => v !== null && v !== '' && !/^shape/i.test(k) && k !== 'OBJECTID').map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('');
+            const rawHtml = rawEntries ? `<div class="sara-section"><details><summary>All raw fields</summary><table class="sara-table" style="margin-top:4px;">${rawEntries}</table></details></div>` : '';
+            return `
+                <div class="sara-popup">
+                    <h4>${esc(p.common_name)}</h4>
+                    ${p.scientific_name ? `<div class="sara-sci">${esc(p.scientific_name)}</div>` : ''}
+                    <div class="sara-badges">
+                        <span class="sara-status-badge ${statusClass}">${p.ch_status} Critical Habitat</span>
+                        ${p.sara_status ? `<span class="sara-status-badge badge-status">${esc(p.sara_status)}</span>` : ''}
+                        ${p.taxon_group ? `<span class="sara-status-badge badge-group">${esc(p.taxon_group)}</span>` : ''}
+                    </div>
+                    ${infoRows ? `<table class="sara-table">${infoRows}</table>` : ''}
+                    ${docHtml}
+                    ${registry}
+                    ${rawHtml}
+                    <div class="sara-disclaimer">Source: ECCC CWS. Not all area within a CH polygon is necessarily critical habitat — consult the recovery document for biophysical attributes and activities likely to destroy it.</div>
+                </div>`;
+        }
+
+        function clearSara() {
+            if (layers.sara) { map.removeLayer(layers.sara); layers.sara = null; }
+            $('saraResults').innerHTML = '';
+            setClearBtn('btnSaraClear', false);
+            updateLegend();
+        }
+
+        $('btnSara').addEventListener('click', async () => {
+            const btn = $('btnSara'); btn.innerText = "Loading…"; btn.disabled = true;
+            const radius = parseInt($('saraRadius').value, 10);
+            const out = $('saraResults');
+            out.innerHTML = "<i style='font-size:0.8rem;color:#64748b;'>Querying ECCC Critical Habitat… large areas can take 20–30 seconds.</i>";
             try {
-                if (layers.sara) map.removeLayer(layers.sara);
-                const params = buildSaraParams(currentLat, currentLon, radius);
-                const [finalRes, propRes] = await Promise.all([
-                    fetch(`${SARA_FINAL_LAYER}?${params}`),
-                    fetch(`${SARA_PROPOSED_LAYER}?${params}`),
-                ]);
-                const finalData = await finalRes.json();
-                const propData  = await propRes.json();
+                if (layers.sara) { map.removeLayer(layers.sara); layers.sara = null; }
+                const results = await Promise.all(SARA_LAYERS.map(l => fetchSaraLayer(l.id, currentLat, currentLon, radius)));
                 const features = [];
-                (finalData.features || []).forEach(f => features.push(normalizeSaraFeature(f, 'Final')));
-                (propData.features  || []).forEach(f => features.push(normalizeSaraFeature(f, 'Proposed')));
+                results.forEach((r, i) => r.features.forEach(f => features.push(normalizeSaraFeature(f, SARA_LAYERS[i].tag))));
+                const totalAll = results.reduce((s, r) => s + r.total, 0);
 
                 if (features.length === 0) {
-                    out.innerHTML = `<div class="result-card" style="background:#f0fdf4;border-color:#bbf7d0;"><b>No SARA Critical Habitat found</b><br><span style="font-size:0.78rem;">No ECCC-led terrestrial Schedule 1 critical habitat within ${(radius/1000)}&nbsp;km of this point. Aquatic species (DFO-led) are not included.</span></div>`;
-                    layers.sara = null;
+                    out.innerHTML = `<div class="result-card" style="background:#f0fdf4;border-color:#bbf7d0;"><b>No SARA Critical Habitat found</b><br><span style="font-size:0.78rem;">No critical habitat polygons in the ECCC national dataset within ${(radius/1000)}&nbsp;km of this point. Check DFO aquatic critical habitat under Map Layers.</span></div>`;
+                    setClearBtn('btnSaraClear', false);
                 } else {
-                    const geojson = { type: 'FeatureCollection', features };
-                    layers.sara = L.geoJSON(geojson, {
-                        style: (feature) => {
-                            const isFinal = feature.properties.ch_status === 'Final';
-                            return isFinal
-                                ? { color: '#9d174d', weight: 2, fillColor: '#ec4899', fillOpacity: 0.25 }
-                                : { color: '#5b21b6', weight: 2, dashArray: '5, 6', fillColor: '#c4b5fd', fillOpacity: 0.20 };
-                        },
-                        onEachFeature: (f, l) => {
-                            const p = f.properties || {};
-                            const raw = p._raw || {};
-                            const statusClass = (p.ch_status === 'Final') ? 'final' : 'proposed';
-                            const infoRows = [
-                                p.taxon_group ? `<tr><td>Group</td><td>${p.taxon_group}</td></tr>` : '',
-                                p.population  ? `<tr><td>Population</td><td>${p.population}</td></tr>` : '',
-                                p.province    ? `<tr><td>Province/Terr.</td><td>${p.province}</td></tr>` : '',
-                                p.region      ? `<tr><td>ECCC Region</td><td>${p.region}</td></tr>` : '',
-                                p.area_ha     ? `<tr><td>Area</td><td>${parseFloat(p.area_ha).toLocaleString(undefined,{maximumFractionDigits:1})} ha</td></tr>` : '',
-                                p.posted_date ? `<tr><td>CH Posted</td><td>${p.posted_date}</td></tr>` : '',
-                            ].join('');
-                            const activitiesHtml = p.activities ? `<div class="sara-section"><div class="sara-section-title">⚠ Activities That May Destroy CH</div><div class="sara-text">${p.activities}</div></div>` : '';
-                            const biophysicalHtml = p.biophysical ? `<div class="sara-section"><details><summary>Biophysical Attributes</summary><div class="sara-text" style="margin-top:4px;">${p.biophysical}</div></details></div>` : '';
-                            const rawEntries = Object.entries(raw).filter(([k,v]) => v !== null && v !== '' && !k.startsWith('SHAPE') && k !== 'OBJECTID').map(([k,v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
-                            const rawHtml = rawEntries ? `<div class="sara-section"><details><summary>All raw fields (${Object.keys(raw).length})</summary><table class="sara-table" style="margin-top:4px;">${rawEntries}</table></details></div>` : '';
-                            const docLink = p.recovery_document ? `<div class="sara-section"><a href="${p.recovery_document}" target="_blank" rel="noopener" style="font-size:0.8rem;">📄 Recovery Document ↗</a></div>` : '';
-                            l.bindPopup(`
-                                <div class="sara-popup">
-                                    <h4>${p.common_name}</h4>
-                                    ${p.scientific_name ? `<div class="sara-sci">${p.scientific_name}</div>` : ''}
-                                    <div class="sara-badges">
-                                        <span class="sara-status-badge ${statusClass}">${p.ch_status} Critical Habitat</span>
-                                        ${p.sara_status ? `<span class="sara-status-badge badge-status">${p.sara_status}</span>` : ''}
-                                        ${p.taxon_group ? `<span class="sara-status-badge badge-group">${p.taxon_group}</span>` : ''}
-                                    </div>
-                                    ${infoRows ? `<table class="sara-table">${infoRows}</table>` : ''}
-                                    ${activitiesHtml}
-                                    ${biophysicalHtml}
-                                    ${docLink}
-                                    ${rawHtml}
-                                    <div class="sara-disclaimer">Source: ECCC CWS. Not all area within a CH polygon is necessarily critical habitat — consult the recovery document for biophysical attributes.</div>
-                                </div>`, { maxWidth: 340 });
-                        }
+                    layers.sara = L.geoJSON({ type: 'FeatureCollection', features }, {
+                        style: (feature) => (feature.properties.ch_status === 'Final'
+                            ? { color: '#9d174d', weight: 2, fillColor: '#ec4899', fillOpacity: 0.25 }
+                            : { color: '#5b21b6', weight: 2, dashArray: '5, 6', fillColor: '#c4b5fd', fillOpacity: 0.20 }),
+                        onEachFeature: (f, l) => l.bindPopup(() => saraPopupHtml(f.properties || {}), { maxWidth: 340 }),
                     }).addTo(map);
 
-                    const uniqueSpecies = [...new Set(features.map(f => f.properties.common_name))];
+                    const uniqueSpecies = [...new Set(features.map(f => f.properties.common_name))].sort();
                     const finalCount = features.filter(f => f.properties.ch_status === 'Final').length;
-                    const propCount  = features.filter(f => f.properties.ch_status === 'Proposed').length;
-                    out.innerHTML = `<div class="result-card" style="background:#fdf2f8;border-color:#fbcfe8;"><b>${features.length} SARA CH polygon${features.length===1?'':'s'} within ${(radius/1000)}&nbsp;km</b><br><span style="font-size:0.78rem;">${finalCount} final, ${propCount} proposed<br>Species: ${uniqueSpecies.slice(0,5).join(', ')}${uniqueSpecies.length>5?', …':''}</span></div>`;
+                    const propCount  = features.length - finalCount;
+                    const truncated = features.length < totalAll
+                        ? `<div class="msg-error">Showing ${features.length} of ${totalAll} polygons — reduce the radius to see everything.</div>` : '';
+                    out.innerHTML = `<div class="result-card" style="background:#fdf2f8;border-color:#fbcfe8;"><b>${features.length} SARA CH polygon${features.length===1?'':'s'} within ${(radius/1000)}&nbsp;km</b><br><span style="font-size:0.78rem;">${finalCount} final, ${propCount} proposed<br><b>${uniqueSpecies.length} species:</b> ${esc(uniqueSpecies.slice(0, 8).join(', '))}${uniqueSpecies.length > 8 ? `, + ${uniqueSpecies.length - 8} more` : ''}</span>${truncated}</div>`;
                     setClearBtn('btnSaraClear', true);
                 }
                 updateLegend();
             } catch (err) {
                 console.error(err);
-                out.innerHTML = `<div class="result-card" style="background:#fef2f2;border-color:#fecaca;">SARA query failed. The ECCC service may be temporarily unavailable, or CORS may be blocking the request — check the browser console.</div>`;
+                out.innerHTML = `<div class="result-card" style="background:#fef2f2;border-color:#fecaca;">SARA query failed. The ECCC service may be temporarily unavailable — try again, or check the browser console.</div>`;
             }
-            btn.innerText = "Load SARA Layer";
+            btn.innerText = "Load SARA Layer"; btn.disabled = false;
         });
-
-        document.getElementById('btnSaraClear').addEventListener('click', () => {
-            if (layers.sara) { map.removeLayer(layers.sara); layers.sara = null; }
-            document.getElementById('saraResults').innerHTML = '';
-            setClearBtn('btnSaraClear', false);
-            updateLegend();
-        });
+        $('btnSaraClear').addEventListener('click', clearSara);
 
         // ── RESTRICTED ACTIVITY PERIODS (client-side) ────────────────────────
         const RAP_REGIONS = [
@@ -856,14 +1302,22 @@
             }
             return { status: 'unknown', start: null, end: null };
         }
-        function formatDate(d) { return d ? d.toISOString().slice(0, 10) : ''; }
+        const formatDate = (d) => (d ? toInputDate(d) : '');
 
-        document.getElementById('btnRap').addEventListener('click', () => {
-            const btn = document.getElementById('btnRap'); btn.innerText = "Checking…";
-            const d = document.getElementById('rapDateInput').valueAsDate || new Date();
-            const horizon  = parseInt(document.getElementById('rapHorizon').value);
-            const lookback = parseInt(document.getElementById('rapLookback').value);
-            const out = document.getElementById('rapResults');
+        // Default RAP date picker to today (local calendar date)
+        $('rapDateInput').value = toInputDate(new Date());
+
+        function clearRap() {
+            $('rapResults').innerHTML = '';
+            setClearBtn('btnRapClear', false);
+        }
+
+        $('btnRap').addEventListener('click', () => {
+            let d = fromInputDate($('rapDateInput').value);
+            if (!d) { d = new Date(); d.setHours(0, 0, 0, 0); $('rapDateInput').value = toInputDate(d); }
+            const horizon  = parseInt($('rapHorizon').value, 10) || 0;
+            const lookback = parseInt($('rapLookback').value, 10) || 0;
+            const out = $('rapResults');
             const region = resolveRegion(currentLat, currentLon);
             const results = [];
             for (const r of RAP_RESTRICTIONS) {
@@ -880,14 +1334,14 @@
                 upcoming: results.filter(r => r.status === 'upcoming').length,
                 ended: results.filter(r => r.status === 'ended').length,
             };
-            let html = `<div class="rap-region">Region: <b>${region.name}</b></div>`;
+            let html = `<div class="rap-region">Region: <b>${region.name}</b> &nbsp;·&nbsp; as of ${formatDate(d)}</div>`;
             html += `<div class="rap-summary"><div class="rap-chip active">${summary.active} ACTIVE</div><div class="rap-chip upcoming">${summary.upcoming} UPCOMING</div><div class="rap-chip ended">${summary.ended} ENDED</div></div>`;
             if (results.length === 0) {
                 html += `<div class="result-card">No RAPs found within the current horizon / lookback window for this region.</div>`;
             } else {
                 for (const r of results) {
                     let detail = '';
-                    if (r.status === 'active' && r.days_remaining != null) detail = `Ends in <b>${r.days_remaining}</b> day${r.days_remaining === 1 ? '' : 's'}`;
+                    if (r.status === 'active' && r.days_remaining != null) detail = r.days_remaining === 0 ? 'Ends <b>today</b>' : `Ends in <b>${r.days_remaining}</b> day${r.days_remaining === 1 ? '' : 's'}`;
                     else if (r.status === 'upcoming' && r.days_to_start != null) detail = `Starts in <b>${r.days_to_start}</b> day${r.days_to_start === 1 ? '' : 's'}`;
                     else if (r.status === 'ended' && r.days_since_end != null) detail = `Ended <b>${r.days_since_end}</b> day${r.days_since_end === 1 ? '' : 's'} ago`;
                     html += `<div class="rap-card ${r.status}"><div><span class="rap-status">${r.status}</span><span style="font-size:0.72rem; color:#475569;">${r.category}</span></div><div class="rap-name">${r.name}</div><div class="rap-window">${formatDate(r.start)} → ${formatDate(r.end)} &nbsp;·&nbsp; ${detail}</div><details><summary>Details</summary><div class="rap-notes">${r.notes}</div><div class="rap-authority">${r.authority}</div><div style="margin-top:3px;"><a href="${r.url}" target="_blank" rel="noopener">Reference ↗</a></div></details></div>`;
@@ -896,24 +1350,24 @@
             html += `<div class="rap-disclaimer"><b>⚠ Decision support only.</b> RAP windows here are APPROXIMATIONS derived from ECCC, DFO, and provincial guidance. Zone boundaries are gradients, not hard lines. Verify against the authoritative source for the specific site and watershed before field work.</div>`;
             out.innerHTML = html;
             setClearBtn('btnRapClear', true);
-            btn.innerText = "Check RAPs for Site";
         });
-
-        document.getElementById('btnRapClear').addEventListener('click', () => {
-            document.getElementById('rapResults').innerHTML = '';
-            setClearBtn('btnRapClear', false);
-        });
+        $('btnRapClear').addEventListener('click', clearRap);
 
         // ── OSM PROXIMITY (Water / Buildings) ────────────────────────────────
         async function fetchOverpass(query) {
-            const res = await fetch(OVERPASS_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'text/plain' },
-                body: query,
-            });
-            if (!res.ok) throw new Error(`Overpass HTTP ${res.status}`);
-            const data = await res.json();
-            return data.elements || [];
+            let lastErr;
+            for (const url of OVERPASS_URLS) {
+                try {
+                    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: query });
+                    if (!res.ok) throw new Error(`Overpass HTTP ${res.status}`);
+                    const data = await res.json();
+                    return data.elements || [];
+                } catch (err) {
+                    console.warn(`Overpass request to ${url} failed:`, err);
+                    lastErr = err;
+                }
+            }
+            throw lastErr || new Error('Overpass unavailable');
         }
 
         function parseOverpassToGeoJSON(elements, lat, lon, typeLabels) {
@@ -950,11 +1404,11 @@
         }
 
         async function fetchInfra(type) {
-            document.getElementById('results').innerHTML = "<i>Searching OpenStreetMap…</i>";
-            const radius = parseInt(document.getElementById(type === 'water' ? 'waterRadius' : 'buildRadius').value);
+            $('results').innerHTML = "<i>Searching OpenStreetMap…</i>";
+            const radius = parseInt($(type === 'water' ? 'waterRadius' : 'buildRadius').value, 10);
+            const c = `${currentLat},${currentLon}`;
             let query;
             if (type === 'water') {
-                const c = `${currentLat},${currentLon}`;
                 // Include rivers, streams, ditches, drains, canals (waterway=*), standing water,
                 // wetlands, reservoirs, and springs so smaller drainage features are not missed.
                 query = `[out:json][timeout:25];(` +
@@ -969,15 +1423,17 @@
                     `way["landuse"="reservoir"](around:${radius},${c});` +
                     `);out geom tags;`;
             } else {
-                query = `[out:json][timeout:25];(node["building"](around:${radius},${currentLat},${currentLon});way["building"](around:${radius},${currentLat},${currentLon});way["building:part"](around:${radius},${currentLat},${currentLon});node["amenity"="shelter"](around:${radius},${currentLat},${currentLon});way["abandoned:building"](around:${radius},${currentLat},${currentLon}););out geom tags;`;
+                query = `[out:json][timeout:25];(node["building"](around:${radius},${c});way["building"](around:${radius},${c});way["building:part"](around:${radius},${c});node["amenity"="shelter"](around:${radius},${c});way["abandoned:building"](around:${radius},${c}););out geom tags;`;
             }
             try {
                 const elements = await fetchOverpass(query);
                 const typeLabels = type === 'building' ? { yes: 'Building', house: 'House', industrial: 'Industrial', farm: 'Farm Building' } : null;
                 const data = parseOverpassToGeoJSON(elements, currentLat, currentLon, typeLabels);
                 currentFeatureMarkers.clearLayers();
+                setClearBtn('btnWaterClear', false);
+                setClearBtn('btnBuildClear', false);
                 if (data.features.length === 0) {
-                    document.getElementById('results').innerHTML = `<div class="result-card">No ${type} found in radius.</div>`;
+                    $('results').innerHTML = `<div class="result-card">No ${type} found within ${radius / 1000} km in OpenStreetMap.</div>`;
                     return;
                 }
                 const nearest = data.features[0].properties;
@@ -989,53 +1445,64 @@
                     .bindTooltip(`Nearest ${type}: ${Math.round(nearest.distance_m).toLocaleString()} m`, { sticky: true })
                     .addTo(currentFeatureMarkers);
                 L.circleMarker([nLat, nLon], { radius: 5, color: lineColor, fillColor: '#ffffff', fillOpacity: 1, weight: 2 })
-                    .bindPopup(`<b>Nearest point on ${nearest.name}</b><br>${Math.round(nearest.distance_m).toLocaleString()} m from site`)
+                    .bindPopup(`<b>Nearest point on ${esc(nearest.name)}</b><br>${Math.round(nearest.distance_m).toLocaleString()} m from site`)
                     .addTo(currentFeatureMarkers);
                 L.geoJSON(data, {
                     style: () => ({ color: lineColor, weight: 2, fillColor: type === 'water' ? '#38bdf8' : '#fbbf24', fillOpacity: 0.4 }),
                     onEachFeature: (feature, layer) => {
-                        layer.bindPopup(`<b>${feature.properties.name}</b><br>${feature.properties.type}`);
-                        L.marker([feature.properties.center_lat, feature.properties.center_lon], {icon: activeIcon})
-                            .bindPopup(`<b>${feature.properties.name}</b><br>${feature.properties.type}`).addTo(currentFeatureMarkers);
+                        const label = `<b>${esc(feature.properties.name)}</b><br>${esc(feature.properties.type)}<br>${Math.round(feature.properties.distance_m).toLocaleString()} m from site`;
+                        layer.bindPopup(label);
+                        L.marker([feature.properties.center_lat, feature.properties.center_lon], { icon: activeIcon }).bindPopup(label).addTo(currentFeatureMarkers);
                     }
                 }).addTo(currentFeatureMarkers);
-                document.getElementById('results').innerHTML = `<div class="result-card" style="border-color: ${type === 'water' ? '#bae6fd' : '#fde68a'}; background: ${type === 'water' ? '#f0f9ff' : '#fffbeb'}"><p style="margin:0 0 5px 0; font-size:0.75rem; text-transform:uppercase; color:#4b5563;">Nearest Result</p><b>${nearest.name}</b><br>Type: ${nearest.type}<br>Distance: ${Math.round(nearest.distance_m)} meters</div>`;
-                setClearBtn('btnWaterClear', true);
-                setClearBtn('btnBuildClear', true);
+                $('results').innerHTML = `<div class="result-card" style="border-color: ${type === 'water' ? '#bae6fd' : '#fde68a'}; background: ${type === 'water' ? '#f0f9ff' : '#fffbeb'}"><p style="margin:0 0 5px 0; font-size:0.75rem; text-transform:uppercase; color:#4b5563;">Nearest ${type}</p><b>${esc(nearest.name)}</b><br>Type: ${esc(nearest.type)}<br>Distance: ${Math.round(nearest.distance_m).toLocaleString()} m</div>`;
+                // Water and building results share one result card and marker group.
+                setClearBtn(type === 'water' ? 'btnWaterClear' : 'btnBuildClear', true);
             } catch (err) {
                 console.error(err);
-                document.getElementById('results').innerHTML = `<div class="result-card" style="background:#fef2f2;border-color:#fecaca;">${type} query failed.</div>`;
+                $('results').innerHTML = `<div class="result-card" style="background:#fef2f2;border-color:#fecaca;">The ${type} search failed — OpenStreetMap's Overpass service may be busy. Try again in a minute.</div>`;
             }
         }
 
-        document.getElementById('btnWater').addEventListener('click', () => fetchInfra('water'));
-        document.getElementById('btnBuild').addEventListener('click', () => fetchInfra('building'));
+        $('btnWater').addEventListener('click', () => fetchInfra('water'));
+        $('btnBuild').addEventListener('click', () => fetchInfra('building'));
+        $('btnWaterClear').addEventListener('click', clearInfraResults);
+        $('btnBuildClear').addEventListener('click', clearInfraResults);
 
         // ── WSC HYDROMETRIC STATIONS ─────────────────────────────────────────
-        document.getElementById('btnWsc').addEventListener('click', async () => {
-            const btn = document.getElementById('btnWsc'); btn.innerText = "Searching…";
-            const radius = parseInt(document.getElementById('wscRadius').value);
-            const out = document.getElementById('wscResults');
+        function clearWsc() {
+            wscMarkers.clearLayers();
+            $('wscResults').innerHTML = '';
+            setClearBtn('btnWscClear', false);
+        }
+
+        $('btnWsc').addEventListener('click', async () => {
+            const btn = $('btnWsc'); btn.innerText = "Searching…"; btn.disabled = true;
+            const radius = parseInt($('wscRadius').value, 10);
+            const activeOnly = $('wscActiveOnly').checked;
+            const out = $('wscResults');
             out.innerHTML = "<i style='font-size:0.8rem;color:#64748b;'>Querying Water Survey of Canada…</i>";
             try {
                 const bbox = radiusToBbox(currentLat, currentLon, radius).join(',');
-                const url = `${WSC_API}?bbox=${bbox}&f=json&limit=100`;
-                const res = await fetch(url);
+                const res = await fetch(`${WSC_API}?bbox=${bbox}&f=json&limit=500`);
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const data = await res.json();
                 wscMarkers.clearLayers();
-                const features = [];
+                setClearBtn('btnWscClear', false);
+                const all = [];
                 for (const f of (data.features || [])) {
                     const p = f.properties || {};
                     const coords = (f.geometry || {}).coordinates || [null, null];
                     const sLon = coords[0], sLat = coords[1];
                     if (sLat == null || sLon == null) continue;
                     const dist = haversine(currentLat, currentLon, sLat, sLon);
-                    features.push({
+                    if (dist > radius) continue; // the API filters by bounding box; keep the true radius only
+                    all.push({
                         name: p.STATION_NAME || 'Unknown Station',
                         station_number: p.STATION_NUMBER || '',
                         province: p.PROV_TERR_STATE_LOC || '',
                         status: p.STATUS_EN || '',
+                        active: /^active/i.test(p.STATUS_EN || ''),
                         real_time: !!p.REAL_TIME,
                         drainage_area_km2: p.DRAINAGE_AREA_GROSS || '',
                         contributor: p.CONTRIBUTOR_EN || '',
@@ -1044,64 +1511,90 @@
                         center_lon: sLon,
                     });
                 }
-                features.sort((a, b) => a.distance_m - b.distance_m);
+                const activeCount = all.filter(s => s.active).length;
+                const features = (activeOnly ? all.filter(s => s.active) : all).sort((a, b) => a.distance_m - b.distance_m);
                 if (features.length === 0) {
-                    out.innerHTML = `<div class="result-card">No WSC stations found within ${radius/1000} km.</div>`;
+                    const hidden = all.length - activeCount;
+                    out.innerHTML = `<div class="result-card">No ${activeOnly ? 'active ' : ''}WSC stations within ${radius/1000} km.${activeOnly && hidden ? `<br><span style="font-size:0.75rem;color:#64748b;">${hidden} discontinued station${hidden === 1 ? '' : 's'} hidden — untick “Active stations only” to show.</span>` : ''}</div>`;
                 } else {
-                    for (const p of features.slice(0, 50)) {
-                        const rtLink = p.station_number ? `<a href="https://wateroffice.ec.gc.ca/report/real_time_e.html?stn=${p.station_number}" target="_blank" rel="noopener">Real-time data ↗</a>` : '';
-                        L.marker([p.center_lat, p.center_lon], { icon: wscIcon }).bindPopup(`
+                    for (const p of features) {
+                        const rtLink = p.station_number ? `<a href="https://wateroffice.ec.gc.ca/report/real_time_e.html?stn=${encodeURIComponent(p.station_number)}" target="_blank" rel="noopener">${p.real_time ? 'Real-time data' : 'Station data'} ↗</a>` : '';
+                        L.marker([p.center_lat, p.center_lon], { icon: p.active ? wscIcon : wscOffIcon }).bindPopup(`
                             <div class="info-popup">
-                                <h4>${p.name}</h4>
-                                <table>
-                                    ${p.station_number ? `<tr><td>Station #</td><td>${p.station_number}</td></tr>` : ''}
-                                    ${p.province ? `<tr><td>Province</td><td>${p.province}</td></tr>` : ''}
-                                    ${p.status ? `<tr><td>Status</td><td>${p.status}</td></tr>` : ''}
-                                    ${p.drainage_area_km2 ? `<tr><td>Drainage Area</td><td>${parseFloat(p.drainage_area_km2).toLocaleString()} km²</td></tr>` : ''}
-                                    ${p.contributor ? `<tr><td>Contributor</td><td>${p.contributor}</td></tr>` : ''}
-                                    ${p.real_time ? `<tr><td>Real-time</td><td>✓ Available</td></tr>` : ''}
-                                    <tr><td>Distance</td><td>${p.distance_m.toLocaleString()} m</td></tr>
-                                </table>
+                                <h4>${esc(p.name)}</h4>
+                                ${popupTable([['Station #', p.station_number], ['Province', p.province], ['Status', p.status], ['Drainage Area', p.drainage_area_km2 ? parseFloat(p.drainage_area_km2).toLocaleString() + ' km²' : ''], ['Contributor', p.contributor], ['Real-time', p.real_time ? '✓ Available' : ''], ['Distance', p.distance_m.toLocaleString() + ' m']])}
                                 ${rtLink ? `<div style="margin-top:6px;">${rtLink}</div>` : ''}
                                 <div class="popup-footer">Source: Water Survey of Canada / ECCC</div>
                             </div>`).addTo(wscMarkers);
                     }
                     const nearest = features[0];
                     L.polyline([[currentLat, currentLon], [nearest.center_lat, nearest.center_lon]], { color: '#0891b2', dashArray: '5,5', weight: 1.5 }).addTo(wscMarkers);
-                    out.innerHTML = `<div class="result-card" style="background:#ecfeff;border-color:#a5f3fc;"><b>${features.length} WSC station${features.length===1?'':'s'} within ${radius/1000} km</b><br><span style="font-size:0.78rem;">Nearest: <b>${nearest.name}</b> — ${nearest.distance_m.toLocaleString()} m</span></div>`;
+                    const breakdown = activeOnly
+                        ? (all.length > activeCount ? `${all.length - activeCount} discontinued hidden` : 'all active')
+                        : `${activeCount} active, ${all.length - activeCount} discontinued (grey)`;
+                    out.innerHTML = `<div class="result-card" style="background:#ecfeff;border-color:#a5f3fc;"><b>${features.length} WSC station${features.length===1?'':'s'} within ${radius/1000} km</b><br><span style="font-size:0.78rem;">${breakdown}<br>Nearest: <b>${esc(nearest.name)}</b> — ${nearest.distance_m.toLocaleString()} m</span></div>`;
                     setClearBtn('btnWscClear', true);
                 }
             } catch (err) {
                 console.error(err);
                 out.innerHTML = `<div class="result-card" style="background:#fef2f2;border-color:#fecaca;">WSC query failed. Check the browser console for details.</div>`;
             }
-            btn.innerText = "Find WSC Stations";
+            btn.innerText = "Find WSC Stations"; btn.disabled = false;
         });
-
-        document.getElementById('btnWscClear').addEventListener('click', () => {
-            wscMarkers.clearLayers();
-            document.getElementById('wscResults').innerHTML = '';
-            setClearBtn('btnWscClear', false);
-        });
+        $('btnWscClear').addEventListener('click', clearWsc);
 
         // ── BC GWELLS GROUNDWATER WELLS ──────────────────────────────────────
-        document.getElementById('btnWells').addEventListener('click', async () => {
-            const btn = document.getElementById('btnWells'); btn.innerText = "Searching…";
-            const radius = parseInt(document.getElementById('wellRadius').value);
-            const out = document.getElementById('wellResults');
+        const WELL_PAGE = 100;        // GWELLS returns at most 100 records per request
+        const WELL_MAX_PAGES = 40;    // safety cap: 4,000 records
+        const WELL_MAX_MARKERS = 150;
+
+        function clearWells() {
+            wellMarkers.clearLayers();
+            $('wellResults').innerHTML = '';
+            setClearBtn('btnWellsClear', false);
+        }
+
+        // GWELLS pages its results, so fetch every page before working out which well is nearest.
+        async function fetchAllWells(bboxQuery, onProgress) {
+            const pageUrl = (offset) => `${GWELLS_API}?${bboxQuery}&format=json&limit=${WELL_PAGE}&offset=${offset}`;
+            const first = await fetch(pageUrl(0));
+            if (!first.ok) throw new Error(`HTTP ${first.status}`);
+            const firstData = await first.json();
+            const total = firstData.count || (firstData.results || []).length;
+            const records = [...(firstData.results || [])];
+            const pages = Math.min(Math.ceil(total / WELL_PAGE), WELL_MAX_PAGES);
+            const offsets = [];
+            for (let i = 1; i < pages; i++) offsets.push(i * WELL_PAGE);
+            const BATCH = 6;
+            for (let i = 0; i < offsets.length; i += BATCH) {
+                const chunk = await Promise.all(offsets.slice(i, i + BATCH).map(async (o) => {
+                    const r = await fetch(pageUrl(o));
+                    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                    return (await r.json()).results || [];
+                }));
+                chunk.forEach(c => records.push(...c));
+                if (onProgress) onProgress(records.length, total);
+            }
+            return { total, records };
+        }
+
+        $('btnWells').addEventListener('click', async () => {
+            const btn = $('btnWells'); btn.innerText = "Searching…"; btn.disabled = true;
+            const radius = parseInt($('wellRadius').value, 10);
+            const out = $('wellResults');
             out.innerHTML = "<i style='font-size:0.8rem;color:#64748b;'>Querying BC GWELLS…</i>";
             try {
                 const [minLon, minLat, maxLon, maxLat] = radiusToBbox(currentLat, currentLon, radius);
-                const url = `${GWELLS_API}?sw_lat=${minLat}&sw_long=${minLon}&ne_lat=${maxLat}&ne_long=${maxLon}&format=json`;
-                const res = await fetch(url);
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const data = await res.json();
+                const { total, records } = await fetchAllWells(`sw_lat=${minLat}&sw_long=${minLon}&ne_lat=${maxLat}&ne_long=${maxLon}`,
+                    (n, t) => { out.innerHTML = `<i style='font-size:0.8rem;color:#64748b;'>Loading well records… ${n.toLocaleString()} of ${t.toLocaleString()}</i>`; });
                 wellMarkers.clearLayers();
-                const wells = (data.results || []).map(w => {
+                setClearBtn('btnWellsClear', false);
+                const titleCase = (s) => (s || '').replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+                const wells = records.map(w => {
                     const wLat = parseFloat(w.latitude), wLon = parseFloat(w.longitude);
-                    if (!wLat || !wLon) return null;
+                    if (!Number.isFinite(wLat) || !Number.isFinite(wLon)) return null;
                     const dist = haversine(currentLat, currentLon, wLat, wLon);
-                    const titleCase = (s) => (s || '').replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+                    if (dist > radius) return null; // the API filters by bounding box; keep the true radius only
                     return {
                         name: `Well ${w.well_tag_number || ''}`,
                         well_tag_number: w.well_tag_number || '',
@@ -1124,75 +1617,49 @@
                 if (wells.length === 0) {
                     out.innerHTML = `<div class="result-card">No wells found within ${radius/1000} km.<br><span style="font-size:0.75rem;color:#64748b;">Note: BC GWELLS covers British Columbia only.</span></div>`;
                 } else {
-                    for (const p of wells.slice(0, 100)) {
-                        const gwLink = p.well_tag_number ? `<a href="https://apps.nrs.gov.bc.ca/gwells/well/${p.well_tag_number}" target="_blank" rel="noopener">GWELLS record ↗</a>` : '';
+                    for (const p of wells.slice(0, WELL_MAX_MARKERS)) {
+                        const gwLink = p.well_tag_number ? `<a href="https://apps.nrs.gov.bc.ca/gwells/well/${encodeURIComponent(p.well_tag_number)}" target="_blank" rel="noopener">GWELLS record ↗</a>` : '';
                         L.marker([p.center_lat, p.center_lon], { icon: wellIcon }).bindPopup(`
                             <div class="info-popup">
-                                <h4>${p.name}</h4>
-                                ${p.street_address ? `<div class="sub">${p.street_address}</div>` : ''}
-                                <table>
-                                    ${p.well_class ? `<tr><td>Class</td><td>${p.well_class}</td></tr>` : ''}
-                                    ${p.well_subclass ? `<tr><td>Subclass</td><td>${p.well_subclass}</td></tr>` : ''}
-                                    ${p.intended_use ? `<tr><td>Intended Use</td><td>${p.intended_use}</td></tr>` : ''}
-                                    ${p.status ? `<tr><td>Status</td><td>${p.status}</td></tr>` : ''}
-                                    ${p.licenced_status ? `<tr><td>Licence</td><td>${p.licenced_status}</td></tr>` : ''}
-                                    ${p.depth_m ? `<tr><td>Depth</td><td>${p.depth_m} m</td></tr>` : ''}
-                                    ${p.diameter_cm ? `<tr><td>Diameter</td><td>${p.diameter_cm} cm</td></tr>` : ''}
-                                    ${p.well_yield ? `<tr><td>Yield</td><td>${p.well_yield} ${p.well_yield_unit || ''}</td></tr>` : ''}
-                                    ${p.artesian_flow ? `<tr><td>Artesian Flow</td><td>${p.artesian_flow}</td></tr>` : ''}
-                                    <tr><td>Distance</td><td>${p.distance_m.toLocaleString()} m</td></tr>
-                                </table>
+                                <h4>${esc(p.name)}</h4>
+                                ${p.street_address ? `<div class="sub">${esc(p.street_address)}</div>` : ''}
+                                ${popupTable([['Class', p.well_class], ['Subclass', p.well_subclass], ['Intended Use', p.intended_use], ['Status', p.status], ['Licence', p.licenced_status], ['Depth', p.depth_m ? p.depth_m + ' m' : ''], ['Diameter', p.diameter_cm ? p.diameter_cm + ' cm' : ''], ['Yield', p.well_yield ? `${p.well_yield} ${p.well_yield_unit || ''}` : ''], ['Artesian Flow', p.artesian_flow], ['Distance', p.distance_m.toLocaleString() + ' m']])}
                                 ${gwLink ? `<div style="margin-top:6px;">${gwLink}</div>` : ''}
                                 <div class="popup-footer">Source: BC GWELLS — Province of British Columbia</div>
                             </div>`).addTo(wellMarkers);
                     }
                     const nearest = wells[0];
                     L.polyline([[currentLat, currentLon], [nearest.center_lat, nearest.center_lon]], { color: '#92400e', dashArray: '5,5', weight: 1.5 }).addTo(wellMarkers);
-                    out.innerHTML = `<div class="result-card" style="background:#fef3c7;border-color:#fde68a;"><b>${wells.length} well${wells.length===1?'':'s'} within ${radius/1000} km</b><br><span style="font-size:0.78rem;">Nearest: <b>${nearest.name}</b> — ${nearest.distance_m.toLocaleString()} m</span></div>`;
+                    const notes = [];
+                    if (wells.length > WELL_MAX_MARKERS) notes.push(`Map shows the ${WELL_MAX_MARKERS} nearest.`);
+                    if (records.length < total) notes.push(`Only the first ${records.length.toLocaleString()} of ${total.toLocaleString()} records in the search box were loaded — reduce the radius for a complete result.`);
+                    out.innerHTML = `<div class="result-card" style="background:#fef3c7;border-color:#fde68a;"><b>${wells.length.toLocaleString()} well${wells.length===1?'':'s'} within ${radius/1000} km</b><br><span style="font-size:0.78rem;">Nearest: <b>${esc(nearest.name)}</b> — ${nearest.distance_m.toLocaleString()} m${notes.length ? '<br>' + notes.join(' ') : ''}</span></div>`;
                     setClearBtn('btnWellsClear', true);
                 }
             } catch (err) {
                 console.error(err);
                 out.innerHTML = `<div class="result-card" style="background:#fef2f2;border-color:#fecaca;">GWELLS query failed. BC coverage only — check the browser console for details.</div>`;
             }
-            btn.innerText = "Find Wells (BC)";
+            btn.innerText = "Find Wells (BC)"; btn.disabled = false;
         });
-
-        document.getElementById('btnWellsClear').addEventListener('click', () => {
-            wellMarkers.clearLayers();
-            document.getElementById('wellResults').innerHTML = '';
-            setClearBtn('btnWellsClear', false);
-        });
-
-        // ── INFRA SHARED CLEAR (water + buildings share results card) ────────
-        function clearInfraResults() {
-            currentFeatureMarkers.clearLayers();
-            document.getElementById('results').innerHTML = '';
-            setClearBtn('btnWaterClear', false);
-            setClearBtn('btnBuildClear', false);
-        }
-        document.getElementById('btnWaterClear').addEventListener('click', clearInfraResults);
-        document.getElementById('btnBuildClear').addEventListener('click', clearInfraResults);
+        $('btnWellsClear').addEventListener('click', clearWells);
 
         // ── GLOBAL CLEAR ALL ─────────────────────────────────────────────────
-        document.getElementById('btnClearAll').addEventListener('click', () => {
-            if (layers.sara)        { map.removeLayer(layers.sara);        layers.sara        = null; }
-            if (layers.gdm)         { map.removeLayer(layers.gdm);         layers.gdm         = null; }
-            if (layers.sentinelHub) { map.removeLayer(layers.sentinelHub); layers.sentinelHub = null; }
-            currentFeatureMarkers.clearLayers();
-            wscMarkers.clearLayers();
-            wellMarkers.clearLayers();
+        $('btnClearAll').addEventListener('click', () => {
+            allOverlaysOff();
+            clearSara();
+            clearGibs();
+            clearSentinelHub();
+            clearInfraResults();
+            clearWsc();
+            clearWells();
+            clearRap();
             drawnItems.clearLayers();
-            document.getElementById('results').innerHTML = '';
-            document.getElementById('rapResults').innerHTML = '';
-            document.getElementById('saraResults').innerHTML = '';
-            document.getElementById('wscResults').innerHTML = '';
-            document.getElementById('wellResults').innerHTML = '';
-            document.getElementById('shStatus').textContent = '';
-            ['btnSaraClear', 'btnGdmClear', 'btnShClear', 'btnRapClear', 'btnWaterClear', 'btnBuildClear', 'btnWscClear', 'btnWellsClear']
-                .forEach(id => setClearBtn(id, false));
             updateLegend();
         });
+
+        refreshOverlayUi();
+        updateLegend();
     </script>
 </body>
 </html>
