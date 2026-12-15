@@ -464,39 +464,6 @@
         </div>
         <div id="results"></div>
 
-        <hr>
-        <h3>Hydrometric stations</h3>
-        <p class="hint">Water Survey of Canada stream-flow and water-level gauges — national coverage.</p>
-        <label for="wscRadius">Search radius</label>
-        <select id="wscRadius">
-            <option value="10000">10 km</option>
-            <option value="25000" selected>25 km</option>
-            <option value="50000">50 km</option>
-        </select>
-        <div class="toggle-row" style="margin-bottom:10px;">
-            <input type="checkbox" id="wscActiveOnly" checked>
-            <label for="wscActiveOnly" style="margin:0; text-transform:none; font-weight:normal; font-size:0.8rem;">Active stations only</label>
-        </div>
-        <div class="btn-row">
-            <button id="btnWsc" class="secondary">Find WSC stations</button>
-            <button id="btnWscClear" class="btn-clear" title="Clear WSC stations" disabled>×</button>
-        </div>
-        <div id="wscResults"></div>
-
-        <hr>
-        <h3>Groundwater wells</h3>
-        <p class="hint">BC GWELLS — groundwater well records (BC only).</p>
-        <label for="wellRadius">Search radius</label>
-        <select id="wellRadius">
-            <option value="2000">2 km</option>
-            <option value="5000" selected>5 km</option>
-            <option value="10000">10 km</option>
-        </select>
-        <div class="btn-row">
-            <button id="btnWells" class="secondary">Find wells (BC)</button>
-            <button id="btnWellsClear" class="btn-clear" title="Clear well results" disabled>×</button>
-        </div>
-        <div id="wellResults"></div>
 
         <hr>
         <button id="btnClearAll" class="btn-clear-all">Clear all layers</button>
@@ -561,7 +528,6 @@
         const buildIcon  = L.divIcon({ className: 'custom-marker marker-build',  html: '<i class="fa-solid fa-building"></i>',   iconSize: [32, 32] });
         const wscIcon    = L.divIcon({ className: 'custom-marker marker-wsc',    html: '<i class="fa-solid fa-gauge-high"></i>', iconSize: [32, 32] });
         const wscOffIcon = L.divIcon({ className: 'custom-marker marker-wsc-off', html: '<i class="fa-solid fa-gauge-high"></i>', iconSize: [32, 32] });
-        const wellIcon   = L.divIcon({ className: 'custom-marker marker-well',   html: '<i class="fa-solid fa-circle-dot"></i>', iconSize: [32, 32] });
 
         let currentLat = 49.126, currentLon = -122.379;
 
@@ -717,8 +683,6 @@
 
         let targetMarker = L.marker([currentLat, currentLon], { icon: targetIcon, zIndexOffset: 1000 }).addTo(map);
         let currentFeatureMarkers = L.layerGroup().addTo(map);
-        let wscMarkers  = L.layerGroup().addTo(map);
-        let wellMarkers = L.layerGroup().addTo(map);
 
         // Layer references for the single-instance tools
         let layers = { sara: null, sentinelHub: null, gibs: null };
@@ -793,6 +757,14 @@
                 bc('bc_wetlands', 'Freshwater Atlas wetlands', 'WHSE_BASEMAPPING.FWA_WETLANDS_POLY', { minZoom: 10, title: ['GNIS_NAME_1', 'WATERBODY_TYPE'] }),
                 bc('bc_pod', 'Water rights licences (points of diversion)', 'WHSE_WATER_MANAGEMENT.WLS_WATER_RIGHTS_LICENCES_SP', { minZoom: 9, title: ['PRIMARY_LICENSEE_NAME', 'LICENCE_NUMBER'], fields: ['LICENCE_NUMBER', 'LICENCE_STATUS', 'POD_NUMBER', 'POD_SUBTYPE', 'POD_STATUS', 'PURPOSE_USE', 'SOURCE_NAME', 'QUANTITY', 'QUANTITY_UNITS', 'PRIORITY_DATE', 'EXPIRY_DATE', 'WELL_TAG_NUMBER'] }),
                 bc('bc_aquifers', 'Groundwater aquifers', 'WHSE_WATER_MANAGEMENT.GW_AQUIFERS_CLASSIFICATION_SVW', { title: ['AQUIFER_NAME', 'AQUIFER_ID'] }),
+                { id: 'wsc_stations', name: 'Hydrometric stations (Water Survey of Canada)', region: 'CA', type: 'points', minZoom: 7, nearRadius: 25000, title: ['Name'],
+                  source: 'Water Survey of Canada (ECCC)', load: loadWscPoints, probeUrl: `${WSC_API}?f=json&limit=1`,
+                  infoUrl: 'https://wateroffice.ec.gc.ca/', legend: [{ dot: '#0891b2', label: 'Active station' }, { dot: '#94a3b8', label: 'Discontinued station' }],
+                  note: 'Stream-flow and water-level gauges. Click a station for its data. The report lists stations within 25 km of the site.' },
+                { id: 'bc_gwells', name: 'Groundwater wells (GWELLS)', region: 'BC', type: 'points', minZoom: 13, nearRadius: 1000, title: ['Name'],
+                  source: 'BC GWELLS (Province of BC)', load: loadWellPoints, probeUrl: `${GWELLS_API}?format=json&limit=1`,
+                  infoUrl: 'https://apps.nrs.gov.bc.ca/gwells/', legend: [{ dot: '#92400e', label: 'Registered well' }],
+                  note: 'Shows up to 1,000 wells in view. Click a well for its record. The report lists wells within 1 km of the site.' },
                 bc('bc_cws', 'Community watersheds', 'WHSE_WATER_MANAGEMENT.WLS_COMMUNITY_WS_PUB_SVW', { title: ['CW_NAME'] }),
                 bc('bc_fsw', 'Fisheries sensitive watersheds', 'WHSE_WILDLIFE_MANAGEMENT.WCP_FISH_SENSITIVE_WS_POLY'),
                 ab('ab_hydro', 'Base hydrography (lakes, rivers, streams)', 'environment/base_water_feature', { noIdentify: true }),
@@ -865,6 +837,7 @@
                 if (cfg.sub) opts.layers = cfg.sub;
                 return L.esri.dynamicMapLayer(opts);
             }
+            if (cfg.type === 'points') return createPointsLayer(cfg);
             // feature
             const opts = { url: cfg.url, attribution: cfg.source, simplifyFactor: 0.35, precision: 5 };
             if (cfg.fields) opts.fields = cfg.fields;
@@ -1060,7 +1033,7 @@
         }
 
         async function identifyAt(latlng) {
-            const targets = activeOverlays().filter(s => s.cfg.type !== 'feature' && !s.cfg.noIdentify);
+            const targets = activeOverlays().filter(s => s.cfg.type !== 'feature' && s.cfg.type !== 'points' && !s.cfg.noIdentify);
             if (!targets.length) { hideIdentify(); return; }
             const seq = ++identifySeq;
             showIdentify('Features at clicked point', `<div class="identify-empty">Checking ${targets.length} active layer${targets.length === 1 ? '' : 's'}…</div>`);
@@ -1703,99 +1676,14 @@
         $('btnWaterClear').addEventListener('click', clearInfraResults);
         $('btnBuildClear').addEventListener('click', clearInfraResults);
 
-        // ── WSC HYDROMETRIC STATIONS ─────────────────────────────────────────
-        function clearWsc() {
-            wscMarkers.clearLayers();
-            $('wscResults').innerHTML = '';
-            setClearBtn('btnWscClear', false);
-            clearCheck('wsc');
-        }
-
-        $('btnWsc').addEventListener('click', async () => {
-            const btn = $('btnWsc'); btn.innerText = "Searching…"; btn.disabled = true;
-            const radius = parseInt($('wscRadius').value, 10);
-            const activeOnly = $('wscActiveOnly').checked;
-            const out = $('wscResults');
-            out.innerHTML = "<i style='font-size:0.8rem;color:#64748b;'>Querying Water Survey of Canada…</i>";
-            try {
-                const bbox = radiusToBbox(currentLat, currentLon, radius).join(',');
-                const res = await fetch(`${WSC_API}?bbox=${bbox}&f=json&limit=500`);
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const data = await res.json();
-                wscMarkers.clearLayers();
-                setClearBtn('btnWscClear', false);
-                const all = [];
-                for (const f of (data.features || [])) {
-                    const p = f.properties || {};
-                    const coords = (f.geometry || {}).coordinates || [null, null];
-                    const sLon = coords[0], sLat = coords[1];
-                    if (sLat == null || sLon == null) continue;
-                    const dist = haversine(currentLat, currentLon, sLat, sLon);
-                    if (dist > radius) continue; // the API filters by bounding box; keep the true radius only
-                    all.push({
-                        name: p.STATION_NAME || 'Unknown Station',
-                        station_number: p.STATION_NUMBER || '',
-                        province: p.PROV_TERR_STATE_LOC || '',
-                        status: p.STATUS_EN || '',
-                        active: /^active/i.test(p.STATUS_EN || ''),
-                        real_time: !!p.REAL_TIME,
-                        drainage_area_km2: p.DRAINAGE_AREA_GROSS || '',
-                        contributor: p.CONTRIBUTOR_EN || '',
-                        distance_m: Math.round(dist),
-                        center_lat: sLat,
-                        center_lon: sLon,
-                    });
-                }
-                const activeCount = all.filter(s => s.active).length;
-                const features = (activeOnly ? all.filter(s => s.active) : all).sort((a, b) => a.distance_m - b.distance_m);
-                if (features.length === 0) {
-                    const hidden = all.length - activeCount;
-                    recordCheck('wsc', { status: 'none', summary: `No ${activeOnly ? 'active ' : ''}stations within ${radius / 1000} km`, source: 'Water Survey of Canada (ECCC)', radius });
-                    out.innerHTML = `<div class="result-card">No ${activeOnly ? 'active ' : ''}WSC stations within ${radius/1000} km.${activeOnly && hidden ? `<br><span style="font-size:0.75rem;color:#64748b;">${hidden} discontinued station${hidden === 1 ? '' : 's'} hidden — untick “Active stations only” to show.</span>` : ''}</div>`;
-                } else {
-                    for (const p of features) {
-                        const rtLink = p.station_number ? `<a href="https://wateroffice.ec.gc.ca/report/real_time_e.html?stn=${encodeURIComponent(p.station_number)}" target="_blank" rel="noopener">${p.real_time ? 'Real-time data' : 'Station data'} ↗</a>` : '';
-                        L.marker([p.center_lat, p.center_lon], { icon: p.active ? wscIcon : wscOffIcon }).bindPopup(`
-                            <div class="info-popup">
-                                <h4>${esc(p.name)}</h4>
-                                ${popupTable([['Station #', p.station_number], ['Province', p.province], ['Status', p.status], ['Drainage Area', p.drainage_area_km2 ? parseFloat(p.drainage_area_km2).toLocaleString() + ' km²' : ''], ['Contributor', p.contributor], ['Real-time', p.real_time ? '✓ Available' : ''], ['Distance', p.distance_m.toLocaleString() + ' m']])}
-                                ${rtLink ? `<div style="margin-top:6px;">${rtLink}</div>` : ''}
-                                <div class="popup-footer">Source: Water Survey of Canada / ECCC</div>
-                            </div>`).addTo(wscMarkers);
-                    }
-                    const nearest = features[0];
-                    L.polyline([[currentLat, currentLon], [nearest.center_lat, nearest.center_lon]], { color: '#0891b2', dashArray: '5,5', weight: 1.5 }).addTo(wscMarkers);
-                    const breakdown = activeOnly
-                        ? (all.length > activeCount ? `${all.length - activeCount} discontinued hidden` : 'all active')
-                        : `${activeCount} active, ${all.length - activeCount} discontinued (grey)`;
-                    out.innerHTML = `<div class="result-card" style="background:#ecfeff;border-color:#a5f3fc;"><b>${features.length} WSC station${features.length===1?'':'s'} within ${radius/1000} km</b><br><span style="font-size:0.78rem;">${breakdown}<br>Nearest: <b>${esc(nearest.name)}</b> — ${nearest.distance_m.toLocaleString()} m</span></div>`;
-                    setClearBtn('btnWscClear', true);
-                    recordCheck('wsc', { status: 'found', summary: `${features.length} station${features.length === 1 ? '' : 's'} within ${radius / 1000} km (${breakdown}); nearest ${nearest.name} — ${nearest.distance_m.toLocaleString()} m`,
-                        source: 'Water Survey of Canada (ECCC)', radius, rows: features.slice(0, 5).map(p => ({ item: `${p.name} (${p.station_number})`, value: `${p.distance_m} m`, detail: p.status })) });
-                }
-            } catch (err) {
-                console.error(err);
-                recordCheck('wsc', { status: 'failed', summary: 'Water Survey of Canada service did not answer', source: 'Water Survey of Canada (ECCC)' });
-                out.innerHTML = `<div class="result-card" style="background:#fef2f2;border-color:#fecaca;">WSC query failed. Check the browser console for details.</div>`;
-            }
-            btn.innerText = "Find WSC stations"; btn.disabled = false;
-        });
-        $('btnWscClear').addEventListener('click', clearWsc);
-
-        // ── BC GWELLS GROUNDWATER WELLS ──────────────────────────────────────
+        // ── POINT LAYERS: WSC HYDROMETRIC STATIONS AND BC GWELLS WELLS ───────
+        // These services return points for a bounding box, so the layers reload for the
+        // current map view. Each loader returns [{ lat, lon, icon, name, popup() }].
         const WELL_PAGE = 100;        // GWELLS returns at most 100 records per request
-        const WELL_MAX_PAGES = 40;    // safety cap: 4,000 records
-        const WELL_MAX_MARKERS = 150;
+        const WELL_MAX_PAGES = 10;    // up to 1,000 wells per view
+        const titleCase = (s) => (s || '').replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
 
-        function clearWells() {
-            wellMarkers.clearLayers();
-            $('wellResults').innerHTML = '';
-            setClearBtn('btnWellsClear', false);
-            clearCheck('wells');
-        }
-
-        // GWELLS pages its results, so fetch every page before working out which well is nearest.
-        async function fetchAllWells(bboxQuery, onProgress) {
+        async function fetchAllWells(bboxQuery) {
             const pageUrl = (offset) => `${GWELLS_API}?${bboxQuery}&format=json&limit=${WELL_PAGE}&offset=${offset}`;
             const first = await fetch(pageUrl(0));
             if (!first.ok) throw new Error(`HTTP ${first.status}`);
@@ -1813,80 +1701,77 @@
                     return (await r.json()).results || [];
                 }));
                 chunk.forEach(c => records.push(...c));
-                if (onProgress) onProgress(records.length, total);
             }
             return { total, records };
         }
 
-        $('btnWells').addEventListener('click', async () => {
-            const btn = $('btnWells'); btn.innerText = "Searching…"; btn.disabled = true;
-            const radius = parseInt($('wellRadius').value, 10);
-            const out = $('wellResults');
-            out.innerHTML = "<i style='font-size:0.8rem;color:#64748b;'>Querying BC GWELLS…</i>";
-            try {
-                const [minLon, minLat, maxLon, maxLat] = radiusToBbox(currentLat, currentLon, radius);
-                const { total, records } = await fetchAllWells(`sw_lat=${minLat}&sw_long=${minLon}&ne_lat=${maxLat}&ne_long=${maxLon}`,
-                    (n, t) => { out.innerHTML = `<i style='font-size:0.8rem;color:#64748b;'>Loading well records… ${n.toLocaleString()} of ${t.toLocaleString()}</i>`; });
-                wellMarkers.clearLayers();
-                setClearBtn('btnWellsClear', false);
-                const titleCase = (s) => (s || '').replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
-                const wells = records.map(w => {
-                    const wLat = parseFloat(w.latitude), wLon = parseFloat(w.longitude);
-                    if (!Number.isFinite(wLat) || !Number.isFinite(wLon)) return null;
-                    const dist = haversine(currentLat, currentLon, wLat, wLon);
-                    if (dist > radius) return null; // the API filters by bounding box; keep the true radius only
-                    return {
-                        name: `Well ${w.well_tag_number || ''}`,
-                        well_tag_number: w.well_tag_number || '',
-                        well_class: titleCase(w.well_class),
-                        well_subclass: titleCase(w.well_subclass),
-                        intended_use: titleCase(w.intended_water_use),
-                        status: titleCase(w.well_status),
-                        licenced_status: titleCase(w.licenced_status),
-                        depth_m: w.finished_well_depth || '',
-                        diameter_cm: w.diameter || '',
-                        well_yield: w.well_yield || '',
-                        well_yield_unit: w.well_yield_unit || '',
-                        artesian_flow: w.artesian_flow || '',
-                        street_address: w.street_address || '',
-                        center_lat: wLat,
-                        center_lon: wLon,
-                        distance_m: Math.round(dist),
-                    };
-                }).filter(Boolean).sort((a, b) => a.distance_m - b.distance_m);
-                if (wells.length === 0) {
-                    recordCheck('wells', { status: 'none', summary: `No wells within ${radius / 1000} km (BC GWELLS covers BC only)`, source: 'BC GWELLS (Province of BC)', radius });
-                    out.innerHTML = `<div class="result-card">No wells found within ${radius/1000} km.<br><span style="font-size:0.75rem;color:#64748b;">Note: BC GWELLS covers British Columbia only.</span></div>`;
-                } else {
-                    for (const p of wells.slice(0, WELL_MAX_MARKERS)) {
-                        const gwLink = p.well_tag_number ? `<a href="https://apps.nrs.gov.bc.ca/gwells/well/${encodeURIComponent(p.well_tag_number)}" target="_blank" rel="noopener">GWELLS record ↗</a>` : '';
-                        L.marker([p.center_lat, p.center_lon], { icon: wellIcon }).bindPopup(`
-                            <div class="info-popup">
-                                <h4>${esc(p.name)}</h4>
-                                ${p.street_address ? `<div class="sub">${esc(p.street_address)}</div>` : ''}
-                                ${popupTable([['Class', p.well_class], ['Subclass', p.well_subclass], ['Intended Use', p.intended_use], ['Status', p.status], ['Licence', p.licenced_status], ['Depth', p.depth_m ? p.depth_m + ' m' : ''], ['Diameter', p.diameter_cm ? p.diameter_cm + ' cm' : ''], ['Yield', p.well_yield ? `${p.well_yield} ${p.well_yield_unit || ''}` : ''], ['Artesian Flow', p.artesian_flow], ['Distance', p.distance_m.toLocaleString() + ' m']])}
-                                ${gwLink ? `<div style="margin-top:6px;">${gwLink}</div>` : ''}
-                                <div class="popup-footer">Source: BC GWELLS — Province of British Columbia</div>
-                            </div>`).addTo(wellMarkers);
-                    }
-                    const nearest = wells[0];
-                    L.polyline([[currentLat, currentLon], [nearest.center_lat, nearest.center_lon]], { color: '#92400e', dashArray: '5,5', weight: 1.5 }).addTo(wellMarkers);
-                    const notes = [];
-                    if (wells.length > WELL_MAX_MARKERS) notes.push(`Map shows the ${WELL_MAX_MARKERS} nearest.`);
-                    if (records.length < total) notes.push(`Only the first ${records.length.toLocaleString()} of ${total.toLocaleString()} records in the search box were loaded — reduce the radius for a complete result.`);
-                    out.innerHTML = `<div class="result-card" style="background:#fef3c7;border-color:#fde68a;"><b>${wells.length.toLocaleString()} well${wells.length===1?'':'s'} within ${radius/1000} km</b><br><span style="font-size:0.78rem;">Nearest: <b>${esc(nearest.name)}</b> — ${nearest.distance_m.toLocaleString()} m${notes.length ? '<br>' + notes.join(' ') : ''}</span></div>`;
-                    setClearBtn('btnWellsClear', true);
-                    recordCheck('wells', { status: 'found', summary: `${wells.length.toLocaleString()} well${wells.length === 1 ? '' : 's'} within ${radius / 1000} km; nearest ${nearest.name} — ${nearest.distance_m.toLocaleString()} m${records.length < total ? ' (partial load — reduce radius)' : ''}`,
-                        source: 'BC GWELLS (Province of BC)', radius, rows: wells.slice(0, 5).map(p => ({ item: p.name, value: `${p.distance_m} m`, detail: [p.intended_use, p.status].filter(Boolean).join(', ') })) });
-                }
-            } catch (err) {
-                console.error(err);
-                recordCheck('wells', { status: 'failed', summary: 'BC GWELLS service did not answer', source: 'BC GWELLS (Province of BC)' });
-                out.innerHTML = `<div class="result-card" style="background:#fef2f2;border-color:#fecaca;">GWELLS query failed. BC coverage only — check the browser console for details.</div>`;
+        async function loadWscPoints([minLon, minLat, maxLon, maxLat]) {
+            const data = await fetchJson(`${WSC_API}?bbox=${minLon},${minLat},${maxLon},${maxLat}&f=json&limit=1000`, 30000);
+            const out = [];
+            for (const f of (data.features || [])) {
+                const p = f.properties || {};
+                const c = (f.geometry || {}).coordinates || [];
+                if (c[0] == null || c[1] == null) continue;
+                const active = /^active/i.test(p.STATUS_EN || '');
+                const name = `${p.STATION_NAME || 'Unknown station'}${p.STATION_NUMBER ? ` (${p.STATION_NUMBER})` : ''}`;
+                const link = p.STATION_NUMBER ? `<a href="https://wateroffice.ec.gc.ca/report/real_time_e.html?stn=${encodeURIComponent(p.STATION_NUMBER)}" target="_blank" rel="noopener">${p.REAL_TIME ? 'Real-time data' : 'Station data'} ↗</a>` : '';
+                out.push({ lat: c[1], lon: c[0], icon: active ? wscIcon : wscOffIcon, name, detail: p.STATUS_EN || '',
+                    popup: () => `<div class="info-popup"><h4>${esc(p.STATION_NAME || 'Unknown station')}</h4>${popupTable([['Station #', p.STATION_NUMBER], ['Province', p.PROV_TERR_STATE_LOC], ['Status', p.STATUS_EN], ['Drainage area', p.DRAINAGE_AREA_GROSS ? parseFloat(p.DRAINAGE_AREA_GROSS).toLocaleString() + ' km²' : ''], ['Contributor', p.CONTRIBUTOR_EN], ['Real-time', p.REAL_TIME ? 'Available' : '']])}${link ? `<div style="margin-top:6px;">${link}</div>` : ''}<div class="popup-footer">Source: Water Survey of Canada / ECCC</div></div>` });
             }
-            btn.innerText = "Find wells (BC)"; btn.disabled = false;
-        });
-        $('btnWellsClear').addEventListener('click', clearWells);
+            return out;
+        }
+
+        async function loadWellPoints([minLon, minLat, maxLon, maxLat]) {
+            const { total, records } = await fetchAllWells(`sw_lat=${minLat}&sw_long=${minLon}&ne_lat=${maxLat}&ne_long=${maxLon}`);
+            const out = [];
+            for (const w of records) {
+                const lat = parseFloat(w.latitude), lon = parseFloat(w.longitude);
+                if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+                const name = `Well ${w.well_tag_number || ''}`.trim();
+                const link = w.well_tag_number ? `<a href="https://apps.nrs.gov.bc.ca/gwells/well/${encodeURIComponent(w.well_tag_number)}" target="_blank" rel="noopener">GWELLS record ↗</a>` : '';
+                out.push({ lat, lon, dot: '#92400e', name, detail: [titleCase(w.intended_water_use), titleCase(w.well_status)].filter(Boolean).join(', '),
+                    popup: () => `<div class="info-popup"><h4>${esc(name)}</h4>${popupTable([['Class', [titleCase(w.well_class), titleCase(w.well_subclass)].filter(Boolean).join(' — ')], ['Intended use', titleCase(w.intended_water_use)], ['Status', titleCase(w.well_status)], ['Licence status', titleCase(w.licenced_status)], ['Depth', w.finished_well_depth ? w.finished_well_depth + ' ft' : ''], ['Diameter', w.diameter ? w.diameter + ' in' : ''], ['Yield', w.well_yield ? `${w.well_yield} ${w.well_yield_unit || ''}` : ''], ['Artesian flow', w.artesian_flow], ['Address', w.street_address]])}${link ? `<div style="margin-top:6px;">${link}</div>` : ''}<div class="popup-footer">Source: BC GWELLS — Province of British Columbia</div></div>` });
+            }
+            out.partial = records.length < total;
+            return out;
+        }
+
+        // A map layer that reloads its points whenever the view changes.
+        function createPointsLayer(cfg) {
+            const group = L.layerGroup();
+            let seq = 0, timer = null;
+            const load = async () => {
+                if (!map.hasLayer(group)) return;
+                const my = ++seq;
+                if (cfg.minZoom && map.getZoom() < cfg.minZoom) { group.clearLayers(); return; }
+                const b = map.getBounds();
+                try {
+                    const pts = await cfg.load([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
+                    if (my !== seq || !map.hasLayer(group)) return;
+                    group.clearLayers();
+                    for (const p of pts) {
+                        const m = p.dot ? L.circleMarker([p.lat, p.lon], { radius: 6, color: '#fff', weight: 1.5, fillColor: p.dot, fillOpacity: 0.9 }) : L.marker([p.lat, p.lon], { icon: p.icon });
+                        m.bindPopup(p.popup, { maxWidth: 320 }).addTo(group);
+                    }
+                    group.fire('tileload'); group.fire('tileload'); group.fire('tileload');
+                } catch (err) {
+                    console.warn(`${cfg.name} failed to load:`, err);
+                    if (my === seq) { group.fire('requesterror', { message: err.message }); group.fire('requesterror', { message: err.message }); }
+                }
+            };
+            const refresh = () => { clearTimeout(timer); timer = setTimeout(load, 350); };
+            group.on('add', () => { map.on('moveend', refresh); load(); });
+            group.on('remove', () => { map.off('moveend', refresh); clearTimeout(timer); seq++; group.clearLayers(); });
+            return group;
+        }
+
+        // Points within cfg.nearRadius of a site, nearest first, for the screening report.
+        async function pointsNear(cfg, lat, lon) {
+            const pts = await cfg.load(radiusToBbox(lat, lon, cfg.nearRadius));
+            return pts.map(p => Object.assign(p, { dist: haversine(lat, lon, p.lat, p.lon) }))
+                .filter(p => p.dist <= cfg.nearRadius).sort((a, b) => a.dist - b.dist).slice(0, 10)
+                .map(p => ({ attributes: { Name: `${p.name} — ${Math.round(p.dist).toLocaleString()} m`, Details: p.detail }, fallbackTitle: '' }));
+        }
 
 
         // ════════════════════════════════════════════════════════════════════
@@ -1914,7 +1799,7 @@
         const screening = {};
         const CHECK_ORDER = [
             ['sara', 'SARA critical habitat (ECCC)'], ['rap', 'Restricted activity periods'], ['water', 'Nearest water'],
-            ['building', 'Nearest building'], ['wsc', 'Hydrometric stations'], ['wells', 'Groundwater wells (BC)'],
+            ['building', 'Nearest building'],
         ];
         function recordCheck(key, data) {
             const label = (CHECK_ORDER.find(c => c[0] === key) || [key, key])[1];
@@ -2393,7 +2278,7 @@
         }
         async function probeSource(cfg) {
             if (cfg.type === 'wms') return probeImage(wmsProbeUrl(cfg));
-            try { await fetchJson(`${cfg.url}?f=json`, 20000); return { ok: true }; }
+            try { await fetchJson(cfg.probeUrl || `${cfg.url}?f=json`, 20000); return { ok: true }; }
             catch (err) { return { ok: false, why: err.name === 'AbortError' ? 'no answer within 20 s' : `service error (${err.message})` }; }
         }
         function setHealth(id, status, reason) {
@@ -2632,6 +2517,7 @@
                     let hits;
                     if (cfg.type === 'wms') hits = await identifyWms(cfg, latlng);
                     else if (cfg.type === 'esri') hits = await identifyEsri(cfg, latlng);
+                    else if (cfg.type === 'points') hits = await pointsNear(cfg, lat, lon);
                     else {
                         const q = new URLSearchParams({ geometry: `${lon},${lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', distance: '30', units: 'esriSRUnit_Meter', outFields: '*', returnGeometry: 'false', resultRecordCount: '10', f: 'json' });
                         const d = await fetchJson(`${cfg.url}/query?${q}`, 20000);
@@ -2687,8 +2573,8 @@
                 const h = sourceHealth[cfg.id], dd = dataDates[cfg.id] || {};
                 const down = failed || (h && h.status === 'down');
                 const titles = [...new Set(hits.map(x => hitTitle(cfg, x)))];
-                const res = down ? '<span class="bad">Source unavailable — not checked</span>' : titles.length ? esc(titles.slice(0, 6).join('; ')) + (titles.length > 6 ? ` + ${titles.length - 6} more` : '') : 'No features at the site';
-                csv.push(['Map layer at site', cfg.name, down ? 'Source unavailable — not checked' : titles.length ? titles.join('; ') : 'No features at the site', cfg.region, cfg.source, dd.text || '']);
+                const res = down ? '<span class="bad">Source unavailable — not checked</span>' : titles.length ? esc(titles.slice(0, 6).join('; ')) + (titles.length > 6 ? ` + ${titles.length - 6} more` : '') : (cfg.nearRadius ? `None within ${cfg.nearRadius / 1000} km` : 'No features at the site');
+                csv.push(['Map layer at site', cfg.name, down ? 'Source unavailable — not checked' : titles.length ? titles.join('; ') : (cfg.nearRadius ? `None within ${cfg.nearRadius / 1000} km` : 'No features at the site'), cfg.region, cfg.source, dd.text || '']);
                 return `<tr><td>${esc(cfg.name)} <span class="tag">${esc(cfg.region)}</span></td><td>${res}</td><td class="small">${esc(cfg.source)}</td><td class="small">${esc(dd.text || '—')}</td></tr>`;
             }).join('');
             const skipped = activeOverlays().filter(s => s.cfg.noIdentify).map(s => s.cfg.name);
@@ -2751,8 +2637,6 @@ ${skipped.length ? `<p class="small muted">Shown on the map only (cannot be quer
             clearGibs();
             clearSentinelHub();
             clearInfraResults();
-            clearWsc();
-            clearWells();
             clearRap();
             drawnItems.clearLayers();
             if (legalOutline) { map.removeLayer(legalOutline); legalOutline = null; }
