@@ -1,4 +1,10 @@
-# CER POC Environmental Map
+# FieldScreen: Environmental Screening Map
+
+> **Live site:** https://unebanoon.github.io/stunning-octo-waffle/ · [Help](https://unebanoon.github.io/stunning-octo-waffle/help.html)
+>
+> Version 1.3.1 adds the Canada.ca-style design, place/address and legal land description search, UTM and DMS, Use my location, shareable links, source-health flags, layer data dates, a government-data nearest-water search, the one-page screening report and CSV export, ATRIS Indigenous lands, Saskatchewan and Manitoba layers, the updated Overpass server list and the renamed BC water rights layer. Earlier sections below describe the original features.
+
+_Formerly "CER POC Environmental Map"._
 
 A browser-based environmental decision-support tool for field and planning teams. The tool overlays pipeline infrastructure, species-at-risk critical habitat, provincial wildlife and water layers for BC and Alberta, wildlife timing restrictions, recent satellite imagery, and proximity data on an interactive map.
 

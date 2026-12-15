@@ -3,13 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CER POC Env. Map</title>
+    <title>FieldScreen – Environmental Screening Map</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
     <script src="https://unpkg.com/esri-leaflet@3.0.12/dist/esri-leaflet.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Noto+Sans:wght@400;600;700&display=swap">
 
     <style>
         body { margin: 0; padding: 0; display: flex; font-family: 'Segoe UI', sans-serif; background: #fff; color: #1a1a1a; height: 100vh;}
@@ -164,46 +166,218 @@
             .info.legend { max-height: 35vh; max-width: 62vw; }
             .identify-panel { max-height: 35vh; }
         }
+
+        /* ── Canada.ca-style theme (colours, type and patterns from the Canada.ca / GC design conventions) ── */
+        :root {
+            --gc-navy: #26374a; --gc-navy-dark: #1c2a39; --gc-link: #284162; --gc-link-hover: #0535d2;
+            --gc-red: #af3c43; --gc-text: #333; --gc-grey-bg: #f8f8f8; --gc-border: #dcdee1;
+            --gc-info: #269abc; --gc-warning: #ee7100; --gc-success: #278400; --gc-danger: #d3080c;
+        }
+        html, body { height: 100%; }
+        body {
+            display: grid; grid-template-columns: 380px 1fr; grid-template-rows: auto auto 1fr auto;
+            height: 100vh; font-family: 'Noto Sans', sans-serif; color: var(--gc-text); font-size: 16px; line-height: 1.45;
+        }
+        #gc-header { grid-column: 1 / -1; background: #fff; border-bottom: 1px solid var(--gc-border); }
+        #gc-header .brand { display: flex; align-items: center; gap: 14px; padding: 12px 24px; }
+        #gc-header .brand-mark { width: 40px; height: 40px; border-radius: 4px; background: var(--gc-navy); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; flex: none; }
+        #gc-header .brand-name { font-family: 'Lato', sans-serif; font-weight: 700; font-size: 1.55rem; color: var(--gc-navy); line-height: 1.1; }
+        #gc-header .brand-sub { font-size: 0.85rem; color: #555; }
+        #gc-header .poc-tag { margin-left: auto; font-size: 0.78rem; font-weight: 700; color: var(--gc-navy); border: 2px solid var(--gc-navy); border-radius: 4px; padding: 3px 9px; white-space: nowrap; }
+        #gc-menubar { grid-column: 1 / -1; background: var(--gc-navy); color: #fff; padding: 9px 24px; font-family: 'Lato', sans-serif; font-weight: 700; font-size: 1rem; display: flex; gap: 8px; align-items: center; }
+        #gc-menubar .crumb-sep { opacity: 0.7; }
+        #gc-menubar .crumb-muted { font-weight: 400; opacity: 0.9; }
+        #gc-footer { grid-column: 1 / -1; background: var(--gc-navy); color: #fff; font-size: 0.8rem; padding: 8px 24px; display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
+        #gc-footer strong { font-family: 'Lato', sans-serif; }
+        #gc-footer .notice { margin-left: auto; opacity: 0.92; }
+
+        #sidebar { width: auto; min-height: 0; padding: 22px 22px 18px; background: var(--gc-grey-bg); border-right: 1px solid var(--gc-border); }
+        #map { height: 100%; min-height: 0; }
+
+        h1, h2, h3 { font-family: 'Lato', sans-serif; color: var(--gc-text); font-weight: 700; }
+        #sidebar h1 { font-size: 1.65rem; line-height: 1.2; margin: 0 0 22px; padding-bottom: 10px; position: relative; }
+        #sidebar h1::after { content: ""; position: absolute; left: 0; bottom: 0; width: 72px; height: 6px; background: var(--gc-red); }
+        #sidebar h3 { font-size: 1.25rem; margin: 0 0 8px; }
+        hr { border-top: 1px solid var(--gc-border); margin: 22px 0; }
+
+        label { font-size: 0.95rem; font-weight: 700; text-transform: none; color: var(--gc-text); margin-top: 12px; }
+        input[type="text"], input[type="number"], input[type="date"], select {
+            border: 1px solid #6f6f6f; border-radius: 4px; padding: 7px 9px; font-family: inherit; font-size: 0.95rem; color: var(--gc-text); background: #fff;
+        }
+        button { font-family: inherit; font-size: 0.95rem; border-radius: 4px; }
+        button { background: var(--gc-navy); color: #fff; border: 1px solid var(--gc-navy); font-weight: 600; }
+        button:hover { background: #1c578a; border-color: #1c578a; }
+        button.secondary { background: #eaebed; color: #335075; border: 1px solid var(--gc-border); }
+        button.secondary:hover { background: #cfd1d5; color: var(--gc-navy-dark); }
+        button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible {
+            outline: 3px solid var(--gc-link-hover); outline-offset: 2px;
+        }
+        .btn-clear { background: #fff; color: #555; border: 1px solid var(--gc-border); }
+        .btn-clear:hover:not(:disabled) { background: #f9e9e9; color: var(--gc-danger); border-color: var(--gc-danger); }
+        .btn-clear:disabled { background: #f1f1f1; color: #bbb; border-color: #e5e5e5; }
+        .btn-clear-all { background: var(--gc-danger); color: #fff; border: 1px solid var(--gc-danger); margin-top: 0; }
+        .btn-clear-all:hover { background: #a90004; border-color: #a90004; }
+
+        a, .hint a, .rap-card a, .info-popup a { color: var(--gc-link); }
+        a:hover { color: var(--gc-link-hover); }
+        .hint { font-size: 0.85rem; color: #555; line-height: 1.45; }
+        .msg-error { color: var(--gc-danger); font-weight: 600; }
+
+        /* Results as GC "info" alerts */
+        .result-card { background: #fff; border: 1px solid var(--gc-border); border-left: 5px solid var(--gc-info); border-radius: 0; font-size: 0.88rem; padding: 10px 12px; }
+
+        /* Layer catalogue */
+        .ov-group { border: 1px solid var(--gc-border); border-radius: 4px; }
+        .ov-group > summary { font-family: 'Lato', sans-serif; font-size: 0.95rem; color: var(--gc-navy); }
+        .ov-group[open] > summary { background: #f1f2f3; }
+        .ov-group > summary .ov-count { background: #eaebed; color: #335075; }
+        .ov-group > summary .ov-count.on { background: var(--gc-navy); color: #fff; }
+        .ov-row { font-size: 0.86rem; color: var(--gc-text); }
+        .ov-tag { border-radius: 3px; font-size: 0.66rem; }
+        .ov-tag.BC { background: #e1edf7; color: #1c578a; }
+        .ov-tag.AB { background: #fdf0e6; color: #8f4300; }
+        .ov-tag.CA { background: #f8e6e7; color: var(--gc-red); }
+        details.optional { border: 1px solid var(--gc-border); border-radius: 4px; }
+        details.optional > summary { color: var(--gc-link); font-size: 0.88rem; }
+        .toggle-box { border: 1px solid var(--gc-border); border-radius: 4px; }
+        .toggle-row span { color: var(--gc-text); font-weight: 600; }
+
+        /* RAP cards in GC alert colours */
+        .rap-chip { border-radius: 4px; }
+        .rap-chip.active { background: #f3e9e8; border-color: var(--gc-danger); color: #a90004; }
+        .rap-chip.upcoming { background: #f9f4d4; border-color: var(--gc-warning); color: #8f4300; }
+        .rap-chip.ended { background: #d8eeca; border-color: var(--gc-success); color: #1d6100; }
+        .rap-card { border-radius: 0; border-left-width: 5px; }
+        .rap-card.active { border-left-color: var(--gc-danger); }
+        .rap-card.upcoming { border-left-color: var(--gc-warning); }
+        .rap-card.ended { border-left-color: var(--gc-success); }
+        .rap-card details summary, .sara-popup details summary { color: var(--gc-link); }
+        .rap-disclaimer { background: #f9f4d4; border: 0; border-left: 5px solid var(--gc-warning); border-radius: 0; color: var(--gc-text); }
+
+        /* Map furniture */
+        .leaflet-container { font-family: 'Noto Sans', sans-serif; }
+        .info.legend, .identify-panel { border: 1px solid var(--gc-border); border-radius: 4px; }
+        .legend-title { color: var(--gc-navy); font-family: 'Lato', sans-serif; }
+        .identify-head { color: var(--gc-navy); font-family: 'Lato', sans-serif; }
+        .identify-head button { background: #eaebed; color: #335075; border: 1px solid var(--gc-border); }
+        .marker-target { background: var(--gc-danger); }
+        .sara-popup h4, .info-popup h4 { font-family: 'Lato', sans-serif; color: var(--gc-navy); }
+
+        .date-modified { margin-top: 18px; font-size: 0.8rem; color: #555; }
+
+
+        /* ── v1.3 additions ── */
+        .ov-tag.SK { background: #e6f4ea; color: #1d6100; }
+        .ov-tag.MB { background: #efe7f6; color: #5b2c86; }
+        #gc-header nav.top-links { margin-left: 18px; display: flex; gap: 16px; }
+        #gc-header nav.top-links a { color: var(--gc-link); font-weight: 600; text-decoration: underline; }
+        .search-row { display: flex; gap: 8px; }
+        .search-row input { flex: 1; min-width: 0; margin: 0; }
+        .search-row button { width: auto; margin: 0; padding: 0 14px; }
+        .search-results { margin-top: 6px; border: 1px solid var(--gc-border); border-radius: 4px; background: #fff; max-height: 260px; overflow-y: auto; }
+        .search-hit { display: block; width: 100%; text-align: left; background: #fff; color: var(--gc-link); border: 0; border-bottom: 1px solid #eef0f2; border-radius: 0; padding: 7px 10px; margin: 0; font-weight: 400; font-size: 0.88rem; }
+        .search-hit:hover { background: #f1f2f3; color: var(--gc-link-hover); }
+        .msg-info { color: #335075; font-size: 0.85rem; margin-top: 6px; }
+        .msg-error:empty, .msg-info:empty { display: none; }
+        .loc-tools { margin-top: 8px; }
+        .site-info { margin-top: 10px; background: #fff; border: 1px solid var(--gc-border); border-left: 5px solid var(--gc-navy); padding: 8px 10px; font-size: 0.84rem; line-height: 1.5; }
+        .site-info .hint { font-size: 0.78rem; }
+        .result-kicker { margin: 0 0 5px 0; font-size: 0.75rem; text-transform: uppercase; color: #4b5563; }
+        .ov-status { display: block; font-size: 0.72rem; margin-top: 2px; }
+        .ov-status:empty { display: none; }
+        .ov-row.src-down .ov-name { color: #a90004; }
+        .src-badge { background: #d3080c; color: #fff; font-weight: 700; border-radius: 3px; padding: 0 5px; }
+        .src-retry { display: inline; width: auto; background: transparent; color: var(--gc-link); border: 0; padding: 0 2px; margin: 0; font-size: 0.72rem; text-decoration: underline; font-weight: 600; }
+        .src-retry:hover { background: transparent; color: var(--gc-link-hover); }
+        .src-checking { color: #6b7280; margin-right: 6px; }
+        .data-date { color: #555; }
+        .legend-warn { color: #a90004; font-weight: 700; font-size: 0.75rem; margin-top: 3px; }
+        .report-row button { margin-bottom: 0; }
+        @media (max-width: 800px) {
+            body { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto; }
+            #gc-header .brand { padding: 8px 14px; gap: 10px; }
+            #gc-header .brand-name { font-size: 1.2rem; }
+            #gc-header .brand-sub, #gc-footer .notice-long { display: none; }
+            #gc-header .poc-tag { font-size: 0.7rem; padding: 2px 6px; }
+            #gc-menubar { padding: 7px 14px; font-size: 0.9rem; }
+            #gc-footer { padding: 6px 14px; font-size: 0.72rem; }
+            #sidebar { width: min(380px, 90vw); }
+            #sidebarToggle { background: var(--gc-navy); bottom: 48px; }
+        }
     </style>
 </head>
 <body>
 
+    <header id="gc-header">
+        <div class="brand">
+            <div class="brand-mark" aria-hidden="true"><i class="fa-solid fa-map-location-dot"></i></div>
+            <div>
+                <div class="brand-name">FieldScreen</div>
+                <div class="brand-sub">Environmental screening for pipeline and energy projects in BC, Alberta, Saskatchewan and Manitoba</div>
+            </div>
+            <nav class="top-links" aria-label="Site"><a href="help.html">Help</a></nav>
+            <span class="poc-tag">Proof of concept</span>
+        </div>
+    </header>
+    <nav id="gc-menubar" aria-label="You are here">
+        <span>FieldScreen</span><span class="crumb-sep" aria-hidden="true">›</span><span class="crumb-muted">Environmental screening map</span>
+    </nav>
+
     <button id="sidebarToggle" title="Show / hide tools" aria-label="Show or hide the tools panel"><i class="fa-solid fa-layer-group"></i></button>
 
     <div id="sidebar">
-        <h1>🍁 POC Env Map</h1>
-        <label for="coordInput">Lat/Lon Coordinates</label>
-        <input type="text" id="coordInput" value="49.126, -122.379">
-        <div style="display: flex; gap: 10px; margin-bottom: 10px;">
-            <button id="btnGo" style="margin-bottom: 0;">Set Target</button>
-            <button id="btnRecenter" class="secondary" title="Recenter map on target" style="margin-bottom: 0; width: 50px;">
-                <i class="fa-solid fa-location-crosshairs"></i>
-            </button>
+        <h1>Environmental screening map</h1>
+        <label for="searchInput">Find a location</label>
+        <div class="search-row">
+            <input type="search" id="searchInput" placeholder="Place, address, coordinates or legal land description" autocomplete="off" aria-describedby="searchHint">
+            <button id="btnSearch" type="button">Search</button>
         </div>
-        <div id="coordMsg" class="msg-error"></div>
-        <p class="hint" style="margin-top:6px;">Tip: click the map to set the target and list features from the active layers at that point. Switch base maps in the top-left layer control.</p>
+        <div id="searchResults" class="search-results" hidden></div>
+        <div id="coordMsg" class="msg-info" role="status"></div>
+        <details class="optional" id="searchHint" style="margin-top:8px;">
+            <summary>What can I search for?</summary>
+            <ul class="hint" style="margin:6px 0 0 16px; padding:0;">
+                <li>Places and addresses: <i>Hinton AB</i>, <i>10230 Jasper Ave Edmonton</i></li>
+                <li>Decimal degrees: <i>53.5461, -113.4938</i></li>
+                <li>Degrees, minutes, seconds: <i>53°32'46"N 113°29'38"W</i></li>
+                <li>UTM (NAD83): <i>12U 334000 5934000</i></li>
+                <li>Legal land descriptions (AB, SK, MB): <i>6-14-52-25-W5</i>, <i>NW-14-52-25-W5</i>, <i>14-52-25-W5</i>, <i>TWP 52 RGE 25 W5</i></li>
+            </ul>
+        </details>
+        <div class="btn-row loc-tools">
+            <button id="btnMyLocation" class="secondary" type="button"><i class="fa-solid fa-location-arrow"></i> Use my location</button>
+            <button id="btnRecenter" class="secondary" type="button" title="Recenter map on the site" aria-label="Recenter map on the site" style="width:50px;"><i class="fa-solid fa-location-crosshairs"></i></button>
+        </div>
+        <div id="siteInfo" class="site-info" aria-live="polite"></div>
+        <p class="hint" style="margin-top:6px;">Click the map to move the site and list features from the active layers at that point.</p>
+        <div class="btn-row report-row">
+            <button id="btnReport" type="button"><i class="fa-solid fa-file-lines"></i> Screening report</button>
+            <button id="btnShare" class="secondary" type="button"><i class="fa-solid fa-link"></i> Copy link</button>
+        </div>
+        <div id="shareMsg" class="hint"></div>
+        <p class="hint">The report lists every check you have run and the active layers at the site. Print it or save it as a PDF, or download a spreadsheet.</p>
 
         <hr>
-        <h3>🗂 Map Layers</h3>
-        <p class="hint">Tick layers to overlay them. <span class="ov-tag BC">BC</span> <span class="ov-tag AB">AB</span> <span class="ov-tag CA">CA</span> show coverage. Some layers only draw when zoomed in.</p>
+        <h3>Map layers</h3>
+        <p class="hint">Tick layers to overlay them. <span class="ov-tag BC">BC</span> <span class="ov-tag AB">AB</span> <span class="ov-tag SK">SK</span> <span class="ov-tag MB">MB</span> <span class="ov-tag CA">CA</span> show coverage. A red “Source unavailable” flag means the data service did not answer — a blank map there does not mean nothing is present. Some layers only draw when zoomed in.</p>
         <div id="overlayGroups"></div>
         <label for="overlayOpacity">Layer opacity: <span id="overlayOpacityLabel">75%</span></label>
         <input type="range" id="overlayOpacity" min="20" max="100" value="75">
-        <button id="btnOverlaysOff" class="secondary">Turn Off All Map Layers</button>
+        <button id="btnOverlaysOff" class="secondary">Turn off all map layers</button>
 
         <hr>
-        <h3>🛰 Recent Satellite Imagery</h3>
+        <h3>Recent satellite imagery</h3>
         <p class="hint">Dated imagery from NASA GIBS — free, no account. Sentinel-2 and Landsat scenes are 30&nbsp;m, pass every few days and can be cloudy, so step through dates if a day is blank.</p>
         <label for="gibsProduct">Product</label>
         <select id="gibsProduct"></select>
-        <label for="gibsDate">Image Date</label>
+        <label for="gibsDate">Image date</label>
         <div class="date-row">
             <button id="btnGibsPrev" class="secondary" title="Previous day">◀</button>
             <input type="date" id="gibsDate">
             <button id="btnGibsNext" class="secondary" title="Next day">▶</button>
         </div>
         <div class="btn-row">
-            <button id="btnGibsAdd" class="secondary">Show Imagery</button>
+            <button id="btnGibsAdd" class="secondary">Show imagery</button>
             <button id="btnGibsClear" class="btn-clear" title="Remove imagery layer" disabled>×</button>
         </div>
         <div id="gibsStatus" class="hint"></div>
@@ -220,24 +394,24 @@
                 <option value="NDVI">NDVI — Normalized Difference Vegetation Index</option>
                 <option value="EVI">EVI — Enhanced Vegetation Index</option>
             </select>
-            <label>Date Range</label>
+            <label>Date range</label>
             <div class="date-row">
                 <input type="date" id="shDateFrom">
                 <input type="date" id="shDateTo">
             </div>
-            <label for="shCloud">Max Cloud Cover: <span id="shCloudLabel">20%</span></label>
+            <label for="shCloud">Max cloud cover: <span id="shCloudLabel">20%</span></label>
             <input type="range" id="shCloud" min="0" max="100" value="20">
             <div class="btn-row">
-                <button id="btnShAdd" class="secondary">Add Layer</button>
+                <button id="btnShAdd" class="secondary">Add layer</button>
                 <button id="btnShClear" class="btn-clear" title="Remove Sentinel Hub layer" disabled>×</button>
             </div>
             <div id="shStatus" class="hint"></div>
         </details>
 
         <hr>
-        <h3>🌳 SARA Critical Habitat</h3>
+        <h3>SARA critical habitat</h3>
         <p class="hint">ECCC national critical habitat polygons near the target — final and proposed. For DFO aquatic critical habitat, tick it under Map Layers.</p>
-        <label for="saraRadius">Search Radius</label>
+        <label for="saraRadius">Search radius</label>
         <select id="saraRadius">
             <option value="5000">5 km</option>
             <option value="10000" selected>10 km</option>
@@ -245,14 +419,14 @@
             <option value="50000">50 km</option>
         </select>
         <div class="btn-row">
-            <button id="btnSara" class="secondary">Load SARA Layer</button>
+            <button id="btnSara" class="secondary">Load SARA layer</button>
             <button id="btnSaraClear" class="btn-clear" title="Remove SARA layer" disabled>×</button>
         </div>
         <div id="saraResults"></div>
 
         <hr>
-        <h3>🚧 Restricted Activity Periods</h3>
-        <label for="rapDateInput">Query Date</label>
+        <h3>Restricted activity periods</h3>
+        <label for="rapDateInput">Query date</label>
         <input type="date" id="rapDateInput">
         <div style="display: flex; gap: 8px;">
             <div style="flex:1;">
@@ -265,34 +439,35 @@
             </div>
         </div>
         <div class="btn-row">
-            <button id="btnRap" class="secondary">Check RAPs for Site</button>
+            <button id="btnRap" class="secondary">Check RAPs for site</button>
             <button id="btnRapClear" class="btn-clear" title="Clear RAP results" disabled>×</button>
         </div>
         <div id="rapResults"></div>
 
         <hr>
-        <h3>💧 Water Proximity</h3>
-        <label for="waterRadius">Search Radius</label>
+        <h3>Water proximity</h3>
+        <p class="hint">Uses official hydrography: BC Freshwater Atlas, Alberta base hydrography and Saskatchewan hydrography (1:20,000–1:50,000), plus Natural Resources Canada's Canadian Hydrospatial Network where it has coverage. OpenStreetMap is used only where none of these covers the site (for example, most of Manitoba), and the result says so.</p>
+        <label for="waterRadius">Search radius</label>
         <select id="waterRadius"><option value="1000">1 km</option><option value="5000" selected>5 km</option><option value="10000">10 km</option></select>
         <div class="btn-row">
-            <button id="btnWater" class="secondary">Find Nearest Water</button>
+            <button id="btnWater" class="secondary">Find nearest water</button>
             <button id="btnWaterClear" class="btn-clear" title="Clear water results" disabled>×</button>
         </div>
 
         <hr>
-        <h3>🏡 Building Proximity</h3>
-        <label for="buildRadius">Search Radius</label>
+        <h3>Building proximity</h3>
+        <label for="buildRadius">Search radius</label>
         <select id="buildRadius"><option value="1000">1 km</option><option value="5000" selected>5 km</option><option value="10000">10 km</option></select>
         <div class="btn-row">
-            <button id="btnBuild" class="secondary">Find Nearest Building</button>
+            <button id="btnBuild" class="secondary">Find nearest building</button>
             <button id="btnBuildClear" class="btn-clear" title="Clear building results" disabled>×</button>
         </div>
         <div id="results"></div>
 
         <hr>
-        <h3>📡 Hydrometric Stations</h3>
+        <h3>Hydrometric stations</h3>
         <p class="hint">Water Survey of Canada stream-flow and water-level gauges — national coverage.</p>
-        <label for="wscRadius">Search Radius</label>
+        <label for="wscRadius">Search radius</label>
         <select id="wscRadius">
             <option value="10000">10 km</option>
             <option value="25000" selected>25 km</option>
@@ -303,31 +478,38 @@
             <label for="wscActiveOnly" style="margin:0; text-transform:none; font-weight:normal; font-size:0.8rem;">Active stations only</label>
         </div>
         <div class="btn-row">
-            <button id="btnWsc" class="secondary">Find WSC Stations</button>
+            <button id="btnWsc" class="secondary">Find WSC stations</button>
             <button id="btnWscClear" class="btn-clear" title="Clear WSC stations" disabled>×</button>
         </div>
         <div id="wscResults"></div>
 
         <hr>
-        <h3>🔩 Groundwater Wells</h3>
+        <h3>Groundwater wells</h3>
         <p class="hint">BC GWELLS — groundwater well records (BC only).</p>
-        <label for="wellRadius">Search Radius</label>
+        <label for="wellRadius">Search radius</label>
         <select id="wellRadius">
             <option value="2000">2 km</option>
             <option value="5000" selected>5 km</option>
             <option value="10000">10 km</option>
         </select>
         <div class="btn-row">
-            <button id="btnWells" class="secondary">Find Wells (BC)</button>
+            <button id="btnWells" class="secondary">Find wells (BC)</button>
             <button id="btnWellsClear" class="btn-clear" title="Clear well results" disabled>×</button>
         </div>
         <div id="wellResults"></div>
 
         <hr>
-        <button id="btnClearAll" class="btn-clear-all">🗑 Clear All Layers</button>
+        <button id="btnClearAll" class="btn-clear-all">Clear all layers</button>
+        <p class="date-modified">Date modified: 2026-12-14</p>
     </div>
 
     <div id="map"></div>
+
+    <footer id="gc-footer">
+        <strong>FieldScreen</strong>
+        <span class="notice-long">Data: CER, ECCC, DFO, NRCan, CIRNAC, Province of BC, Government of Alberta, Government of Saskatchewan, Government of Manitoba, NASA, OpenStreetMap contributors</span>
+        <span class="notice">Independent proof of concept. Not an official Government of Canada website. For screening only.</span>
+    </footer>
 
     <script>
         // ── EXTERNAL SERVICE URLS ────────────────────────────────────────────
@@ -336,9 +518,12 @@
         const GWELLS_API = 'https://apps.nrs.gov.bc.ca/gwells/api/v1/wells';
         // Overpass instances are tried in order; the first that answers wins.
         const OVERPASS_URLS = [
-            'https://overpass-api.de/api/interpreter',
-            'https://overpass.private.coffee/api/interpreter',
-            'https://overpass.kumi.systems/api/interpreter',
+            // Ordered for browser apps: community instances that welcome web use first,
+            // the FOSSGIS main instance (which discourages websites and apps) only as a last resort.
+            'https://ovp.dresel.systems/api-na/interpreter',            // dresel.systems, North America extract
+            'https://maps.vk.com/osm/tools/overpass/api/interpreter',   // VK Maps, global
+            'https://overpass.private.coffee/api/interpreter',          // private.coffee, global
+            'https://overpass-api.de/api/interpreter',                  // FOSSGIS main instance
         ];
         const CER_AGOL  = 'https://services5.arcgis.com/vNzamREXvX2WcX6d/arcgis/rest/services';
         const AB_GIS    = 'https://geospatial.alberta.ca/titan/rest/services';
@@ -347,6 +532,10 @@
         const ECCC_GIS  = 'https://maps-cartes.ec.gc.ca/arcgis/rest/services/CWS_SCF';
         const CWFIS_WMS = 'https://cwfis.cfs.nrcan.gc.ca/geoserver/public/wms';
         const GIBS_WMTS = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
+        const ATRIS     = 'https://geo.sac-isc.gc.ca/geomatics/rest/services/ATRIS_PRD/ATRIS_E/MapServer';
+        const AB_MIMAS  = 'https://geospatial.alberta.ca/mimas/rest/services';
+        const SK_GIS    = 'https://gis.saskatchewan.ca/arcgis/rest/services';
+        const MB_AGOL   = 'https://services.arcgis.com/mMUesHYPkXjaFGfS/ArcGIS/rest/services';
 
         // ── SMALL HELPERS ────────────────────────────────────────────────────
         const $ = (id) => document.getElementById(id);
@@ -460,14 +649,19 @@
                 }
             };
             const g = geometry || {};
-            if (g.type === 'Point') {
-                consider(g.coordinates[1], g.coordinates[0]);
-            } else if (g.type === 'LineString') {
-                walkLine(g.coordinates);
-            } else if (g.type === 'Polygon') {
-                for (const ring of g.coordinates) walkLine(ring);
-                if (g.coordinates[0] && pointInRing(lat, lon, g.coordinates[0])) best = { dist: 0, lat, lon };
-            }
+            const polygon = (rings) => {
+                for (const ring of rings) walkLine(ring);
+                // Even–odd rule across all rings handles holes and multi-ring (ArcGIS) polygons.
+                return rings.reduce((inside, ring) => (pointInRing(lat, lon, ring) ? !inside : inside), false);
+            };
+            let inside = false;
+            if (g.type === 'Point') consider(g.coordinates[1], g.coordinates[0]);
+            else if (g.type === 'MultiPoint') g.coordinates.forEach(c => consider(c[1], c[0]));
+            else if (g.type === 'LineString') walkLine(g.coordinates);
+            else if (g.type === 'MultiLineString') g.coordinates.forEach(walkLine);
+            else if (g.type === 'Polygon') inside = polygon(g.coordinates);
+            else if (g.type === 'MultiPolygon') g.coordinates.forEach(p => { if (polygon(p)) inside = true; });
+            if (inside) best = { dist: 0, lat, lon };
             return best || { dist: Infinity, lat, lon };
         }
 
@@ -538,6 +732,10 @@
         // minZoom is a hint for layers the server only draws when zoomed in.
         const bc = (id, name, layer, extra) => Object.assign({ id, name, region: 'BC', type: 'wms', url: `${BC_WMS}/${layer}/ows`, wmsLayer: `pub:${layer}`, jsonp: true, source: 'Province of BC (DataBC)' }, extra || {});
         const ab = (id, name, path, extra) => Object.assign({ id, name, region: 'AB', type: 'esri', url: `${AB_GIS}/${path}/MapServer`, source: 'Government of Alberta' }, extra || {});
+        const sk = (id, name, path, extra) => Object.assign({ id, name, region: 'SK', type: 'esri', url: `${SK_GIS}/${path}/MapServer`, source: 'Government of Saskatchewan' }, extra || {});
+        const mb = (id, name, path, color, extra) => Object.assign({ id, name, region: 'MB', type: 'feature', url: `${MB_AGOL}/${path}`, source: 'Government of Manitoba',
+            style: () => ({ color, weight: 2, fillColor: color, fillOpacity: 0.25 }), legend: [{ line: color, label: name }] }, extra || {});
+        const atris = (id, name, sub, extra) => Object.assign({ id, name, region: 'CA', type: 'esri', url: ATRIS, sub, source: 'Crown-Indigenous Relations and Northern Affairs Canada (ATRIS)', infoUrl: 'https://sidait-atris.rcaanc-cirnac.gc.ca/SIDAIT-GEO-ATRIS/disclaimer-eng.html' }, extra || {});
 
         const PIPE_COLORS = { Gas: '#facc15', Liquid: '#f43f5e' };
         const AER_STATUS_COLORS = { Operating: '#fb923c', Permitted: '#38bdf8', Discontinued: '#a8a29e', Abandoned: '#78716c', Removed: '#57534e' };
@@ -545,7 +743,7 @@
         const popupTable = (rows) => `<table>${rows.filter(r => r[1] !== null && r[1] !== undefined && String(r[1]).trim() !== '').map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>`;
 
         const OVERLAY_GROUPS = [
-            { id: 'pipelines', title: '🛢 Pipelines & Energy', open: true, layers: [
+            { id: 'pipelines', title: 'Pipelines and energy', open: true, layers: [
                 { id: 'cer_pipe', name: 'CER-regulated pipeline systems', region: 'CA', type: 'feature', source: 'Canada Energy Regulator',
                   url: `${CER_AGOL}/CER_Pipeline_Systems_WGS84_view/FeatureServer/3`,
                   style: (f) => ({ color: PIPE_COLORS[String(f.properties.Commodity || '').trim()] || '#f43f5e', weight: 4, opacity: 0.95 }),
@@ -570,7 +768,7 @@
                 bc('bc_row', 'BCER pipeline rights-of-way (permitted)', 'WHSE_MINERAL_TENURE.OG_PIPELINE_AREA_PERMIT_SP', { minZoom: 11, title: ['PROPONENT'] }),
                 bc('bc_fac', 'BCER oil & gas facilities (permitted)', 'WHSE_MINERAL_TENURE.OG_FACILITY_LOCATNS_PERMIT_SP', { minZoom: 9, title: ['FACILITY_NAME', 'PROPONENT'] }),
             ] },
-            { id: 'wildlife', title: '🦌 Wildlife & Habitat', layers: [
+            { id: 'wildlife', title: 'Wildlife and habitat', layers: [
                 { id: 'dfo_ch', name: 'DFO aquatic critical habitat (SARA)', region: 'CA', type: 'esri', url: `${DFO_GIS}/dfo_sara_critical_habitat/MapServer`, sub: [0], source: 'Fisheries and Oceans Canada', title: ['COMMON_E'], fields: ['SCIENTIFIC', 'POP_E', 'SARASTAT_E', 'CH_STATUS_E', 'TAXON_E', 'ECO_TYPE_E', 'Waterbody', 'COMMENT_E', 'LEAD_REG_E', 'PROFILE_E'] },
                 { id: 'dfo_dist', name: 'DFO aquatic species at risk distribution', region: 'CA', type: 'esri', url: `${DFO_GIS}/dfo_sara_distribution/MapServer`, sub: [0], source: 'Fisheries and Oceans Canada', title: ['COMMON_E'], fields: ['SCIENTIFIC', 'POP_E', 'SARASTAT_E', 'TAXON_E', 'ECO_TYPE_E', 'Waterbody', 'LEAD_REG_E', 'PROFILE_E'] },
                 bc('bc_ch', 'Federal critical habitat posted in BC', 'WHSE_WILDLIFE_MANAGEMENT.WCP_CRITICAL_HABITAT_SP', { title: ['COMMON_NAME_ENGLISH', 'SCIENTIFIC_NAME'] }),
@@ -590,10 +788,10 @@
                 ab('ab_herps', 'Sensitive amphibians & reptiles', 'biota/wildlife_sensitivity_amphibians_and_reptiles_10tm_nad83_aep'),
                 ab('ab_plants', 'Endangered & threatened plant ranges', 'biota/wildlife_sensitivity_plants_v2'),
             ] },
-            { id: 'water', title: '💧 Water & Wetlands', layers: [
+            { id: 'water', title: 'Water and wetlands', layers: [
                 bc('bc_streams', 'Freshwater Atlas streams', 'WHSE_BASEMAPPING.FWA_STREAM_NETWORKS_SP', { minZoom: 11, title: ['GNIS_NAME'], fields: ['GNIS_NAME', 'STREAM_ORDER', 'STREAM_MAGNITUDE', 'FEATURE_SOURCE', 'WATERSHED_GROUP_CODE', 'FWA_WATERSHED_CODE', 'BLUE_LINE_KEY'] }),
                 bc('bc_wetlands', 'Freshwater Atlas wetlands', 'WHSE_BASEMAPPING.FWA_WETLANDS_POLY', { minZoom: 10, title: ['GNIS_NAME_1', 'WATERBODY_TYPE'] }),
-                bc('bc_pod', 'Water rights licences (points of diversion)', 'WHSE_WATER_MANAGEMENT.WLS_WATER_RIGHTS_LICENCES_SV', { minZoom: 9, title: ['PRIMARY_LICENSEE_NAME', 'LICENCE_NUMBER'], fields: ['LICENCE_NUMBER', 'LICENCE_STATUS', 'POD_NUMBER', 'POD_SUBTYPE', 'POD_STATUS', 'PURPOSE_USE', 'SOURCE_NAME', 'QUANTITY', 'QUANTITY_UNITS', 'PRIORITY_DATE', 'EXPIRY_DATE', 'WELL_TAG_NUMBER'] }),
+                bc('bc_pod', 'Water rights licences (points of diversion)', 'WHSE_WATER_MANAGEMENT.WLS_WATER_RIGHTS_LICENCES_SP', { minZoom: 9, title: ['PRIMARY_LICENSEE_NAME', 'LICENCE_NUMBER'], fields: ['LICENCE_NUMBER', 'LICENCE_STATUS', 'POD_NUMBER', 'POD_SUBTYPE', 'POD_STATUS', 'PURPOSE_USE', 'SOURCE_NAME', 'QUANTITY', 'QUANTITY_UNITS', 'PRIORITY_DATE', 'EXPIRY_DATE', 'WELL_TAG_NUMBER'] }),
                 bc('bc_aquifers', 'Groundwater aquifers', 'WHSE_WATER_MANAGEMENT.GW_AQUIFERS_CLASSIFICATION_SVW', { title: ['AQUIFER_NAME', 'AQUIFER_ID'] }),
                 bc('bc_cws', 'Community watersheds', 'WHSE_WATER_MANAGEMENT.WLS_COMMUNITY_WS_PUB_SVW', { title: ['CW_NAME'] }),
                 bc('bc_fsw', 'Fisheries sensitive watersheds', 'WHSE_WILDLIFE_MANAGEMENT.WCP_FISH_SENSITIVE_WS_POLY'),
@@ -606,13 +804,10 @@
                 ab('ab_arb', 'Athabasca rainbow trout zone', 'fisheries/athabasca_rainbow_trout_zone', { minZoom: 8 }),
                 ab('ab_grayling', 'Arctic grayling zone', 'fisheries/arctic_grayling_zone_public', { minZoom: 7 }),
             ] },
-            { id: 'land', title: '🏞 Land, Access & Hazards', layers: [
+            { id: 'land', title: 'Land, access and hazards', layers: [
                 { id: 'cpcad', name: 'Protected & conserved areas (CPCAD)', region: 'CA', type: 'esri', url: `${ECCC_GIS}/CPCAD/MapServer`, sub: [0], source: 'Environment and Climate Change Canada', title: ['NAME_E'], fields: ['TYPE_E', 'IUCN_CAT', 'STATUS', 'ESTYEAR', 'O_AREA_HA', 'OWNER_E', 'MGMT_E', 'MECH_E'] },
                 bc('bc_parks', 'BC parks, ecological reserves & protected areas', 'WHSE_TANTALIS.TA_PARK_ECORES_PA_SVW', { title: ['PROTECTED_LANDS_NAME'], fields: ['PROTECTED_LANDS_DESIGNATION', 'PARK_CLASS', 'ESTABLISHMENT_DATE', 'OFFICIAL_AREA_HA'] }),
                 ab('ab_parks', 'Alberta parks & protected areas', 'boundary/parks_protected_areas_alberta'),
-                bc('bc_ir', 'First Nations reserves', 'WHSE_ADMIN_BOUNDARIES.ADM_INDIAN_RESERVES_BANDS_SP', { title: ['ENGLISH_NAME'], fields: ['BAND_NAME', 'BAND_NUMBER'] }),
-                bc('bc_treaty', 'First Nations treaty lands', 'WHSE_LEGAL_ADMIN_BOUNDARIES.FNT_TREATY_LAND_SP'),
-                ab('ab_fn', 'First Nations reserves & Métis settlements', 'boundary/first_nations_land'),
                 bc('bc_invasive', 'Invasive plant sites (IAPP)', 'WHSE_FOREST_VEGETATION.IAPP_INVASIVE_PLANT_SITE_POLY', { minZoom: 10, title: ['SITE_ID'] }),
                 bc('bc_alr', 'Agricultural Land Reserve', 'WHSE_LEGAL_ADMIN_BOUNDARIES.OATS_ALR_POLYS'),
                 bc('bc_remed', 'Environmental remediation sites', 'WHSE_WASTE.SITE_ENV_RMDTN_SITES_SVW', { minZoom: 9, title: ['COMMON_NAME'], fields: ['SITE_ID', 'GENERAL_DESCRIPTION', 'ADDRESS', 'VICTORIA_FILE_NO', 'REGIONAL_FILE_NO'] }),
@@ -621,6 +816,37 @@
                 bc('bc_fire_poly', 'Wildfires — current perimeters', 'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_CURRENT_FIRE_POLYS_SP', { title: ['FIRE_NUMBER'] }),
                 { id: 'cwfis_hot', name: 'Wildfire hotspots (last 24 h)', region: 'CA', type: 'wms', url: CWFIS_WMS, wmsLayer: 'public:hotspots_last24hrs', source: 'Natural Resources Canada (CWFIS)' },
                 { id: 'cwfis_perim', name: 'Wildfire perimeter estimates (current)', region: 'CA', type: 'wms', url: CWFIS_WMS, wmsLayer: 'public:m3_polygons_current', source: 'Natural Resources Canada (CWFIS)' },
+            ] },
+            { id: 'indigenous', title: 'Indigenous lands and treaties', layers: [
+                atris('atris_ir', 'First Nations reserve lands', [50], { title: ['NAME', 'ENGLISH_NAME', 'Name', 'NOM'] }),
+                atris('atris_hist', 'Historic treaties', [14]),
+                atris('atris_modern', 'Modern treaty areas and settlement lands', [17, 19]),
+                atris('atris_claims', 'Land claims, BC treaty negotiations and assertions', [26, 35]),
+                atris('atris_comm', 'First Nations, Inuit and Métis communities', [2, 4, 6], { note: 'Points mark the main community; they are not territory boundaries.' }),
+                { id: 'ab_metis', name: 'Métis settlements', region: 'AB', type: 'esri', url: `${AB_MIMAS}/boundaries/indigenous_land_public/MapServer`, sub: [0], source: 'Government of Alberta' },
+                ab('ab_fn', 'First Nations reserves & Métis settlements (Alberta)', 'boundary/first_nations_land'),
+                bc('bc_ir', 'First Nations reserves (BC)', 'WHSE_ADMIN_BOUNDARIES.ADM_INDIAN_RESERVES_BANDS_SP', { title: ['ENGLISH_NAME'], fields: ['BAND_NAME', 'BAND_NUMBER'] }),
+                bc('bc_treaty', 'First Nations treaty lands (BC)', 'WHSE_LEGAL_ADMIN_BOUNDARIES.FNT_TREATY_LAND_SP'),
+            ] },
+            { id: 'sask', title: 'Saskatchewan', layers: [
+                sk('sk_pipe', 'Pipelines and flowlines', 'Economy/Pipelines', { sub: [0, 1], minZoom: 9 }),
+                sk('sk_wells', 'Oil and gas wells', 'Petroleum', { sub: [0], minZoom: 12, title: ['WELL_NAME', 'WELL_ID'] }),
+                sk('sk_caribou', 'Woodland caribou range', 'Habitat', { sub: [1] }),
+                sk('sk_rare', 'Rare and endangered species (generalized)', 'RareSpeciesGeneral', { sub: [0] }),
+                sk('sk_whpa', 'Wildlife Habitat Protection Act lands', 'Planning', { sub: [14] }),
+                sk('sk_cons', 'Conservation lands (wildlife areas, bird sanctuaries, ecological reserves, refuges, Ramsar)', 'Planning', { sub: [2, 3, 6, 9, 15, 20] }),
+                sk('sk_parks', 'Provincial parks and protected areas', 'ParksAsLegislated', { sub: [4] }),
+                sk('sk_heritage', 'Heritage sensitive lands', 'ParksCultureSport/HeritageSensitivity', { sub: [0] }),
+                sk('sk_wetlands', 'Wetlands and string bogs', 'WaterSaturatedSoils', { sub: [0, 1], minZoom: 10 }),
+                sk('sk_hydro', 'Hydrography (lakes, rivers, streams)', 'Hydrography'),
+                sk('sk_gw', 'Groundwater sensitivity areas', 'Economy/GroundWater', { sub: [0] }),
+            ] },
+            { id: 'manitoba', title: 'Manitoba', layers: [
+                mb('mb_parks', 'Provincial parks', 'Manitoba_Parks/FeatureServer/0', '#15803d', { title: ['NAME_E'], fields: ['NAME_E', 'TYPE_E', 'STATUS_E', 'LEGISL_E', 'O_AREA'] }),
+                mb('mb_wma', 'Wildlife Management Areas', 'Manitoba_Wildlife_Lands/FeatureServer/2', '#b45309', { title: ['NAME_E'], fields: ['NAME_E', 'LOCATION', 'VEHICLE_RESTRICTIONS', 'HUNTING_RESTRICTIONS'] }),
+                mb('mb_refuge', 'Wildlife refuges', 'Manitoba_Wildlife_Lands/FeatureServer/0', '#7c3aed'),
+                mb('mb_sca', 'Special conservation areas', 'Manitoba_Wildlife_Lands/FeatureServer/1', '#be185d'),
+                mb('mb_waterways', 'Provincial waterways (designated drains)', 'Provincial_Waterways_Lines/FeatureServer/0', '#0369a1', { title: ['Name'], fields: ['Name', 'F_TYPE', 'Watershed', 'LengthKM'] }),
             ] },
         ];
 
@@ -645,7 +871,8 @@
             if (cfg.minZoom) opts.minZoom = cfg.minZoom;
             if (cfg.style) opts.style = cfg.style;
             if (cfg.point) opts.pointToLayer = (f, latlng) => L.circleMarker(latlng, cfg.point(f));
-            if (cfg.popup) opts.onEachFeature = (f, l) => l.bindPopup(() => cfg.popup(f.properties || {}), { maxWidth: 320 });
+            const popupFn = cfg.popup || ((p) => `<div class="info-popup">${renderHit(cfg, { attributes: p, fallbackTitle: '' }).replace('<details>', '<details open>')}<div class="popup-footer">Source: ${esc(cfg.source)}</div></div>`);
+            opts.onEachFeature = (f, l) => l.bindPopup(() => popupFn(f.properties || {}), { maxWidth: 320 });
             return L.esri.featureLayer(opts);
         }
 
@@ -661,8 +888,10 @@
             st.active = on;
             const cb = $(`ov_${id}`);
             if (cb) cb.checked = on;
+            if (on) onOverlayActivated(id); else renderLayerStatus(id);
             refreshOverlayUi();
             updateLegend();
+            scheduleHashUpdate();
         }
 
         function refreshOverlayUi() {
@@ -685,7 +914,7 @@
                     <div class="ov-list">${g.layers.map(c => `
                         <label class="ov-row" id="ovrow_${c.id}">
                             <input type="checkbox" id="ov_${c.id}" data-overlay="${c.id}">
-                            <span class="ov-name">${esc(c.name)}<span class="ov-zoom">Zoom in to see this layer</span></span>
+                            <span class="ov-name">${esc(c.name)}<span class="ov-zoom">Zoom in to see this layer</span><span class="ov-status" id="ovstat_${c.id}"></span></span>
                             <span class="ov-tag ${c.region}">${c.region}</span>
                         </label>`).join('')}
                     </div>
@@ -729,7 +958,7 @@
             else (info.layers || []).filter(l => l.defaultVisibility !== false && !(l.subLayerIds && l.subLayerIds.length)).forEach(l => out.push(l.id));
             return out;
         }
-        const isDecorationLayer = (name) => /\b(label|outline|annotation)\b/i.test(name || '');
+        const isDecorationLayer = (name) => /\b(labels?|outlines?|annotations?)\b/i.test(name || '');
 
         // ── IDENTIFY (features from active layers at the clicked point) ─────
         const SKIP_FIELD = /^(objectid|fid|shape|geometry|globalid|se_anno|feature_code|feature_area|feature_length|st_area|st_length)/i;
@@ -844,7 +1073,8 @@
             for (const r of results) for (const h of r.hits) { html += renderHit(r.cfg, h); count++; }
             const failed = results.filter(r => r.failed).map(r => r.cfg.name);
             if (!count) html = '<div class="identify-empty">No features from the active layers at this point.</div>';
-            if (failed.length) html += `<div class="msg-error">Could not query: ${esc(failed.join('; '))}</div>`;
+            if (failed.length) html += `<div class="msg-error">No answer from: ${esc(failed.join('; '))}. Features from ${failed.length === 1 ? 'this layer' : 'these layers'} could not be checked at this point — absence is not confirmed.</div>`;
+            results.filter(r => r.failed).forEach(r => setHealth(r.cfg.id, 'down', 'did not answer a point query'));
             showIdentify(`Features at clicked point (${count})`, html);
         }
 
@@ -897,13 +1127,16 @@
                     : `<div><span class="legend-dot" style="background:${e.dot}"></span>${esc(e.label)}</div>`).join('');
             } else if (cfg.type === 'wms') {
                 const q = new URLSearchParams({ service: 'WMS', version: '1.1.1', request: 'GetLegendGraphic', format: 'image/png', layer: cfg.wmsLayer });
-                body = `<img class="legend-img" src="${cfg.url}?${q}" alt="Legend for ${esc(cfg.name)}">`;
+                body = (sourceHealth[cfg.id] && sourceHealth[cfg.id].status === 'down') ? '' : `<img class="legend-img" src="${cfg.url}?${q}" alt="Legend for ${esc(cfg.name)}" onerror="this.remove()">`;
             } else if (cfg.type === 'esri') {
                 if (esriLegendCache[cfg.id] === undefined) { esriLegendCache[cfg.id] = '<div class="legend-note">Loading legend…</div>'; loadEsriLegend(cfg); }
                 body = esriLegendCache[cfg.id];
             }
             const note = cfg.note ? `<div class="legend-note">${esc(cfg.note)}</div>` : '';
-            return `<div class="legend-section"><div class="legend-title">${esc(cfg.name)} <span class="ov-tag ${cfg.region}">${cfg.region}</span></div>${body}${note}<div class="legend-note">Source: ${esc(cfg.source)}</div></div>`;
+            const h = sourceHealth[cfg.id], dd = dataDates[cfg.id];
+            const warn = h && h.status === 'down' ? `<div class="legend-warn">⚠ Source unavailable (${esc(h.reason)}) — nothing is drawn, which does not mean nothing is there.</div>` : '';
+            const dateLine = dd ? `<div class="legend-note">Data date: ${esc(dd.text)}${dd.how ? ` (${esc(dd.how)})` : ''}${dd.url ? ` · <a href="${esc(dd.url)}" target="_blank" rel="noopener">Source record ↗</a>` : ''}</div>` : '';
+            return `<div class="legend-section"><div class="legend-title">${esc(cfg.name)} <span class="ov-tag ${cfg.region}">${cfg.region}</span></div>${warn}${body}${note}<div class="legend-note">Source: ${esc(cfg.source)}</div>${dateLine}</div>`;
         }
 
         function updateLegend() {
@@ -926,42 +1159,24 @@
             $('results').innerHTML = '';
             setClearBtn('btnWaterClear', false);
             setClearBtn('btnBuildClear', false);
+            clearCheck('water'); clearCheck('building');
         }
 
-        function setTarget(lat, lon, recenter) {
+        function setTarget(lat, lon, recenter, zoom) {
             currentLat = lat; currentLon = lon;
             targetMarker.setLatLng([lat, lon]);
-            $('coordInput').value = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
-            $('coordMsg').textContent = '';
-            if (recenter) map.setView([lat, lon], map.getZoom());
+            if (recenter) map.setView([lat, lon], zoom || map.getZoom());
             clearInfraResults(); // proximity results belong to the previous target
-        }
-
-        // Accepts "lat, lon" or "lat lon" in decimal degrees. Returns null if not a valid coordinate.
-        function parseCoords(text) {
-            const parts = String(text || '').trim().split(/[\s,;]+/).filter(Boolean);
-            if (parts.length !== 2) return null;
-            const lat = Number(parts[0]), lon = Number(parts[1]);
-            if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
-            return { lat, lon };
+            updateSiteInfo();
+            scheduleHashUpdate();
         }
 
         map.on('click', (e) => {
             if (isDrawing()) return;
             setTarget(e.latlng.lat, e.latlng.lng, false);
+            setSearchMsg('');
             identifyAt(e.latlng);
         });
-
-        function goToTypedCoords() {
-            const c = parseCoords($('coordInput').value);
-            if (!c) {
-                $('coordMsg').textContent = 'Enter decimal degrees as "latitude, longitude" — for example 53.5461, -113.4938.';
-                return;
-            }
-            setTarget(c.lat, c.lon, true);
-        }
-        $('btnGo').addEventListener('click', goToTypedCoords);
-        $('coordInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') goToTypedCoords(); });
 
         $('btnRecenter').addEventListener('click', () => {
             map.setView([currentLat, currentLon], map.getZoom(), { animate: true });
@@ -1205,6 +1420,7 @@
             if (layers.sara) { map.removeLayer(layers.sara); layers.sara = null; }
             $('saraResults').innerHTML = '';
             setClearBtn('btnSaraClear', false);
+            clearCheck('sara');
             updateLegend();
         }
 
@@ -1221,6 +1437,7 @@
                 const totalAll = results.reduce((s, r) => s + r.total, 0);
 
                 if (features.length === 0) {
+                    recordCheck('sara', { status: 'none', summary: `No critical habitat within ${radius / 1000} km`, source: 'Environment and Climate Change Canada — Critical Habitat (CWS)', radius });
                     out.innerHTML = `<div class="result-card" style="background:#f0fdf4;border-color:#bbf7d0;"><b>No SARA Critical Habitat found</b><br><span style="font-size:0.78rem;">No critical habitat polygons in the ECCC national dataset within ${(radius/1000)}&nbsp;km of this point. Check DFO aquatic critical habitat under Map Layers.</span></div>`;
                     setClearBtn('btnSaraClear', false);
                 } else {
@@ -1238,13 +1455,19 @@
                         ? `<div class="msg-error">Showing ${features.length} of ${totalAll} polygons — reduce the radius to see everything.</div>` : '';
                     out.innerHTML = `<div class="result-card" style="background:#fdf2f8;border-color:#fbcfe8;"><b>${features.length} SARA CH polygon${features.length===1?'':'s'} within ${(radius/1000)}&nbsp;km</b><br><span style="font-size:0.78rem;">${finalCount} final, ${propCount} proposed<br><b>${uniqueSpecies.length} species:</b> ${esc(uniqueSpecies.slice(0, 8).join(', '))}${uniqueSpecies.length > 8 ? `, + ${uniqueSpecies.length - 8} more` : ''}</span>${truncated}</div>`;
                     setClearBtn('btnSaraClear', true);
+                    const bySpecies = {};
+                    features.forEach(f => { const k = f.properties.common_name; (bySpecies[k] = bySpecies[k] || { final: 0, proposed: 0 })[f.properties.ch_status === 'Final' ? 'final' : 'proposed']++; });
+                    recordCheck('sara', { status: 'found', summary: `${features.length} polygon${features.length === 1 ? '' : 's'} within ${radius / 1000} km — ${uniqueSpecies.length} species (${finalCount} final, ${propCount} proposed)${features.length < totalAll ? `; showing ${features.length} of ${totalAll}` : ''}`,
+                        source: 'Environment and Climate Change Canada — Critical Habitat (CWS)', radius,
+                        rows: uniqueSpecies.map(sp => ({ item: sp, value: '', detail: [bySpecies[sp].final ? `${bySpecies[sp].final} final` : '', bySpecies[sp].proposed ? `${bySpecies[sp].proposed} proposed` : ''].filter(Boolean).join(', ') })) });
                 }
                 updateLegend();
             } catch (err) {
                 console.error(err);
+                recordCheck('sara', { status: 'failed', summary: 'ECCC critical habitat service did not answer', source: 'Environment and Climate Change Canada — Critical Habitat (CWS)' });
                 out.innerHTML = `<div class="result-card" style="background:#fef2f2;border-color:#fecaca;">SARA query failed. The ECCC service may be temporarily unavailable — try again, or check the browser console.</div>`;
             }
-            btn.innerText = "Load SARA Layer"; btn.disabled = false;
+            btn.innerText = "Load SARA layer"; btn.disabled = false;
         });
         $('btnSaraClear').addEventListener('click', clearSara);
 
@@ -1310,6 +1533,7 @@
         function clearRap() {
             $('rapResults').innerHTML = '';
             setClearBtn('btnRapClear', false);
+            clearCheck('rap');
         }
 
         $('btnRap').addEventListener('click', () => {
@@ -1350,6 +1574,9 @@
             html += `<div class="rap-disclaimer"><b>⚠ Decision support only.</b> RAP windows here are APPROXIMATIONS derived from ECCC, DFO, and provincial guidance. Zone boundaries are gradients, not hard lines. Verify against the authoritative source for the specific site and watershed before field work.</div>`;
             out.innerHTML = html;
             setClearBtn('btnRapClear', true);
+            recordCheck('rap', { status: results.length ? 'found' : 'none', summary: `${region.name}, as of ${formatDate(d)}: ${summary.active} active, ${summary.upcoming} upcoming, ${summary.ended} recently ended`,
+                source: 'Approximations from ECCC, DFO and provincial guidance (verify per site)',
+                rows: results.map(r => ({ item: r.name, value: r.status, detail: `${formatDate(r.start)} to ${formatDate(r.end)}` })) });
         });
         $('btnRapClear').addEventListener('click', clearRap);
 
@@ -1358,10 +1585,13 @@
             let lastErr;
             for (const url of OVERPASS_URLS) {
                 try {
-                    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: query });
+                    const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 30000);
+                    let res; try { res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: query, signal: ctrl.signal }); } finally { clearTimeout(timer); }
                     if (!res.ok) throw new Error(`Overpass HTTP ${res.status}`);
                     const data = await res.json();
-                    return data.elements || [];
+                    if (!Array.isArray(data.elements)) throw new Error('Overpass returned no element list');
+                    if (data.remark && /runtime error/i.test(data.remark)) throw new Error('Overpass: ' + data.remark);
+                    return data.elements;
                 } catch (err) {
                     console.warn(`Overpass request to ${url} failed:`, err);
                     lastErr = err;
@@ -1434,6 +1664,7 @@
                 setClearBtn('btnBuildClear', false);
                 if (data.features.length === 0) {
                     $('results').innerHTML = `<div class="result-card">No ${type} found within ${radius / 1000} km in OpenStreetMap.</div>`;
+                    recordCheck(type, { status: 'none', summary: `None within ${radius / 1000} km`, source: 'OpenStreetMap (volunteer-mapped)', radius });
                     return;
                 }
                 const nearest = data.features[0].properties;
@@ -1458,13 +1689,16 @@
                 $('results').innerHTML = `<div class="result-card" style="border-color: ${type === 'water' ? '#bae6fd' : '#fde68a'}; background: ${type === 'water' ? '#f0f9ff' : '#fffbeb'}"><p style="margin:0 0 5px 0; font-size:0.75rem; text-transform:uppercase; color:#4b5563;">Nearest ${type}</p><b>${esc(nearest.name)}</b><br>Type: ${esc(nearest.type)}<br>Distance: ${Math.round(nearest.distance_m).toLocaleString()} m</div>`;
                 // Water and building results share one result card and marker group.
                 setClearBtn(type === 'water' ? 'btnWaterClear' : 'btnBuildClear', true);
+                recordCheck(type, { status: 'found', summary: `${nearest.name} (${nearest.type}) — ${Math.round(nearest.distance_m).toLocaleString()} m`, source: 'OpenStreetMap (volunteer-mapped)', radius,
+                    rows: data.features.slice(0, 4).map(f => ({ item: f.properties.name, value: `${Math.round(f.properties.distance_m)} m`, detail: f.properties.type })) });
             } catch (err) {
                 console.error(err);
+                recordCheck(type, { status: 'failed', summary: 'OpenStreetMap search did not answer', source: 'OpenStreetMap (volunteer-mapped)' });
                 $('results').innerHTML = `<div class="result-card" style="background:#fef2f2;border-color:#fecaca;">The ${type} search failed — OpenStreetMap's Overpass service may be busy. Try again in a minute.</div>`;
             }
         }
 
-        $('btnWater').addEventListener('click', () => fetchInfra('water'));
+        $('btnWater').addEventListener('click', () => fetchWater());
         $('btnBuild').addEventListener('click', () => fetchInfra('building'));
         $('btnWaterClear').addEventListener('click', clearInfraResults);
         $('btnBuildClear').addEventListener('click', clearInfraResults);
@@ -1474,6 +1708,7 @@
             wscMarkers.clearLayers();
             $('wscResults').innerHTML = '';
             setClearBtn('btnWscClear', false);
+            clearCheck('wsc');
         }
 
         $('btnWsc').addEventListener('click', async () => {
@@ -1515,6 +1750,7 @@
                 const features = (activeOnly ? all.filter(s => s.active) : all).sort((a, b) => a.distance_m - b.distance_m);
                 if (features.length === 0) {
                     const hidden = all.length - activeCount;
+                    recordCheck('wsc', { status: 'none', summary: `No ${activeOnly ? 'active ' : ''}stations within ${radius / 1000} km`, source: 'Water Survey of Canada (ECCC)', radius });
                     out.innerHTML = `<div class="result-card">No ${activeOnly ? 'active ' : ''}WSC stations within ${radius/1000} km.${activeOnly && hidden ? `<br><span style="font-size:0.75rem;color:#64748b;">${hidden} discontinued station${hidden === 1 ? '' : 's'} hidden — untick “Active stations only” to show.</span>` : ''}</div>`;
                 } else {
                     for (const p of features) {
@@ -1534,12 +1770,15 @@
                         : `${activeCount} active, ${all.length - activeCount} discontinued (grey)`;
                     out.innerHTML = `<div class="result-card" style="background:#ecfeff;border-color:#a5f3fc;"><b>${features.length} WSC station${features.length===1?'':'s'} within ${radius/1000} km</b><br><span style="font-size:0.78rem;">${breakdown}<br>Nearest: <b>${esc(nearest.name)}</b> — ${nearest.distance_m.toLocaleString()} m</span></div>`;
                     setClearBtn('btnWscClear', true);
+                    recordCheck('wsc', { status: 'found', summary: `${features.length} station${features.length === 1 ? '' : 's'} within ${radius / 1000} km (${breakdown}); nearest ${nearest.name} — ${nearest.distance_m.toLocaleString()} m`,
+                        source: 'Water Survey of Canada (ECCC)', radius, rows: features.slice(0, 5).map(p => ({ item: `${p.name} (${p.station_number})`, value: `${p.distance_m} m`, detail: p.status })) });
                 }
             } catch (err) {
                 console.error(err);
+                recordCheck('wsc', { status: 'failed', summary: 'Water Survey of Canada service did not answer', source: 'Water Survey of Canada (ECCC)' });
                 out.innerHTML = `<div class="result-card" style="background:#fef2f2;border-color:#fecaca;">WSC query failed. Check the browser console for details.</div>`;
             }
-            btn.innerText = "Find WSC Stations"; btn.disabled = false;
+            btn.innerText = "Find WSC stations"; btn.disabled = false;
         });
         $('btnWscClear').addEventListener('click', clearWsc);
 
@@ -1552,6 +1791,7 @@
             wellMarkers.clearLayers();
             $('wellResults').innerHTML = '';
             setClearBtn('btnWellsClear', false);
+            clearCheck('wells');
         }
 
         // GWELLS pages its results, so fetch every page before working out which well is nearest.
@@ -1615,6 +1855,7 @@
                     };
                 }).filter(Boolean).sort((a, b) => a.distance_m - b.distance_m);
                 if (wells.length === 0) {
+                    recordCheck('wells', { status: 'none', summary: `No wells within ${radius / 1000} km (BC GWELLS covers BC only)`, source: 'BC GWELLS (Province of BC)', radius });
                     out.innerHTML = `<div class="result-card">No wells found within ${radius/1000} km.<br><span style="font-size:0.75rem;color:#64748b;">Note: BC GWELLS covers British Columbia only.</span></div>`;
                 } else {
                     for (const p of wells.slice(0, WELL_MAX_MARKERS)) {
@@ -1635,14 +1876,873 @@
                     if (records.length < total) notes.push(`Only the first ${records.length.toLocaleString()} of ${total.toLocaleString()} records in the search box were loaded — reduce the radius for a complete result.`);
                     out.innerHTML = `<div class="result-card" style="background:#fef3c7;border-color:#fde68a;"><b>${wells.length.toLocaleString()} well${wells.length===1?'':'s'} within ${radius/1000} km</b><br><span style="font-size:0.78rem;">Nearest: <b>${esc(nearest.name)}</b> — ${nearest.distance_m.toLocaleString()} m${notes.length ? '<br>' + notes.join(' ') : ''}</span></div>`;
                     setClearBtn('btnWellsClear', true);
+                    recordCheck('wells', { status: 'found', summary: `${wells.length.toLocaleString()} well${wells.length === 1 ? '' : 's'} within ${radius / 1000} km; nearest ${nearest.name} — ${nearest.distance_m.toLocaleString()} m${records.length < total ? ' (partial load — reduce radius)' : ''}`,
+                        source: 'BC GWELLS (Province of BC)', radius, rows: wells.slice(0, 5).map(p => ({ item: p.name, value: `${p.distance_m} m`, detail: [p.intended_use, p.status].filter(Boolean).join(', ') })) });
                 }
             } catch (err) {
                 console.error(err);
+                recordCheck('wells', { status: 'failed', summary: 'BC GWELLS service did not answer', source: 'BC GWELLS (Province of BC)' });
                 out.innerHTML = `<div class="result-card" style="background:#fef2f2;border-color:#fecaca;">GWELLS query failed. BC coverage only — check the browser console for details.</div>`;
             }
-            btn.innerText = "Find Wells (BC)"; btn.disabled = false;
+            btn.innerText = "Find wells (BC)"; btn.disabled = false;
         });
         $('btnWellsClear').addEventListener('click', clearWells);
+
+
+        // ════════════════════════════════════════════════════════════════════
+        // FIELDSCREEN ADDITIONS — location tools, sharing, source health,
+        // data dates, government water search and the screening report.
+        // ════════════════════════════════════════════════════════════════════
+
+        // ── FETCH WITH TIMEOUT ───────────────────────────────────────────────
+        async function fetchTimeout(url, ms, opts) {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), ms || 20000);
+            try { return await fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal })); }
+            finally { clearTimeout(timer); }
+        }
+        async function fetchJson(url, ms, opts) {
+            const res = await fetchTimeout(url, ms, opts);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            if (data && data.error) throw new Error(data.error.message || 'service error');
+            return data;
+        }
+
+        // ── SCREENING RESULTS REGISTRY (feeds the report) ───────────────────
+        // key → { label, status: 'found'|'none'|'failed', summary, rows:[{item, value, detail}], source, lat, lon, time }
+        const screening = {};
+        const CHECK_ORDER = [
+            ['sara', 'SARA critical habitat (ECCC)'], ['rap', 'Restricted activity periods'], ['water', 'Nearest water'],
+            ['building', 'Nearest building'], ['wsc', 'Hydrometric stations'], ['wells', 'Groundwater wells (BC)'],
+        ];
+        function recordCheck(key, data) {
+            const label = (CHECK_ORDER.find(c => c[0] === key) || [key, key])[1];
+            screening[key] = Object.assign({ label, lat: currentLat, lon: currentLon, time: new Date(), rows: [] }, data);
+        }
+        function clearCheck(key) { delete screening[key]; }
+
+        // ── COORDINATE FORMATS ───────────────────────────────────────────────
+        const GRS80 = { a: 6378137, f: 1 / 298.257222101 };
+        function latLonToUtm(lat, lon) {
+            const { a, f } = GRS80, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2);
+            const zone = Math.floor((lon + 180) / 6) + 1;
+            const lon0 = ((zone - 1) * 6 - 180 + 3) * Math.PI / 180;
+            const phi = lat * Math.PI / 180, lam = lon * Math.PI / 180;
+            const N = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2), T = Math.tan(phi) ** 2, C = ep2 * Math.cos(phi) ** 2;
+            const A = Math.cos(phi) * (lam - lon0);
+            const M = a * ((1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256) * phi - (3 * e2 / 8 + 3 * e2 ** 2 / 32 + 45 * e2 ** 3 / 1024) * Math.sin(2 * phi)
+                + (15 * e2 ** 2 / 256 + 45 * e2 ** 3 / 1024) * Math.sin(4 * phi) - (35 * e2 ** 3 / 3072) * Math.sin(6 * phi));
+            const E = k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * A ** 5 / 120) + 500000;
+            const Nn = k0 * (M + N * Math.tan(phi) * (A * A / 2 + (5 - T + 9 * C + 4 * C * C) * A ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * A ** 6 / 720));
+            return { zone, easting: E, northing: Nn };
+        }
+        function utmToLatLon(zone, E, Nn) {
+            const { a, f } = GRS80, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2);
+            const x = E - 500000, M = Nn / k0;
+            const mu = M / (a * (1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256));
+            const e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+            const phi1 = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu) + (21 * e1 ** 2 / 16 - 55 * e1 ** 4 / 32) * Math.sin(4 * mu)
+                + (151 * e1 ** 3 / 96) * Math.sin(6 * mu) + (1097 * e1 ** 4 / 512) * Math.sin(8 * mu);
+            const s = Math.sin(phi1), c = Math.cos(phi1);
+            const N1 = a / Math.sqrt(1 - e2 * s * s), T1 = Math.tan(phi1) ** 2, C1 = ep2 * c * c;
+            const R1 = a * (1 - e2) / Math.pow(1 - e2 * s * s, 1.5), D = x / (N1 * k0);
+            const lat = phi1 - (N1 * Math.tan(phi1) / R1) * (D * D / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * ep2) * D ** 4 / 24
+                + (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * ep2 - 3 * C1 * C1) * D ** 6 / 720);
+            const lon = (D - (1 + 2 * T1 + C1) * D ** 3 / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * ep2 + 24 * T1 * T1) * D ** 5 / 120) / c;
+            return { lat: lat * 180 / Math.PI, lon: ((zone - 1) * 6 - 180 + 3) + lon * 180 / Math.PI };
+        }
+        function toDms(value, pos, neg) {
+            const h = value < 0 ? neg : pos, v = Math.abs(value);
+            let d = Math.floor(v), m = Math.floor((v - d) * 60), s = ((v - d) * 60 - m) * 60;
+            if (s >= 59.95) { s = 0; m += 1; } if (m >= 60) { m = 0; d += 1; }
+            return `${d}°${String(m).padStart(2, '0')}′${s.toFixed(1).padStart(4, '0')}″${h}`;
+        }
+        const fmtDms = (lat, lon) => `${toDms(lat, 'N', 'S')} ${toDms(lon, 'E', 'W')}`;
+        const fmtUtm = (lat, lon) => { const u = latLonToUtm(lat, lon); return `Zone ${u.zone}N ${Math.round(u.easting)} E ${Math.round(u.northing)} N`; };
+
+        // Decimal degrees: "53.5461, -113.4938" (also accepts "53.5461 N 113.4938 W").
+        function parseDecimal(text) {
+            const t = String(text || '').trim().toUpperCase();
+            let m = /^(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)$/.exec(t);
+            if (m) {
+                let lat = +m[1], lon = +m[2], note = '';
+                if (lat < 0 && lon > 0 && Math.abs(lat) <= 180 && Math.abs(lon) <= 90) [lat, lon] = [lon, lat];
+                if (lon > 0 && lat > 40) { lon = -lon; note = 'Longitude read as west (Canada).'; }
+                if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+                return { lat, lon, note };
+            }
+            m = /^(\d{1,2}(?:\.\d+)?)\s*°?\s*([NS])[\s,;]+(\d{1,3}(?:\.\d+)?)\s*°?\s*([EW])$/.exec(t);
+            if (m) return { lat: (m[2] === 'S' ? -1 : 1) * +m[1], lon: (m[4] === 'W' ? -1 : 1) * +m[3], note: '' };
+            return null;
+        }
+        // Degrees–minutes(–seconds) with or without hemisphere letters and symbols.
+        function parseDms(text) {
+            const t = String(text || '').toUpperCase().replace(/[°º˚]/g, ' ').replace(/[′’']/g, ' ').replace(/[″”"]/g, ' ').replace(/[,;]/g, ' ');
+            const tokens = t.match(/[NSEW]|\d+(?:\.\d+)?/g);
+            if (!tokens || tokens.length < 3) return null;
+            const letters = tokens.filter(x => /[NSEW]/.test(x));
+            const nums = tokens.filter(x => !/[NSEW]/.test(x)).map(Number);
+            if (nums.length < 4 || nums.length > 6) return null;
+            let groups = [];
+            if (letters.length === 2) {
+                const prefix = /[NSEW]/.test(tokens[0]);
+                let cur = [], curL = null;
+                for (const tk of tokens) {
+                    if (/[NSEW]/.test(tk)) {
+                        if (prefix) { if (curL) groups.push({ l: curL, n: cur }); curL = tk; cur = []; }
+                        else { groups.push({ l: tk, n: cur }); cur = []; }
+                    } else cur.push(+tk);
+                }
+                if (prefix && curL) groups.push({ l: curL, n: cur });
+            } else if (letters.length === 0 && nums.length % 2 === 0) {
+                const k = nums.length / 2;
+                groups = [{ l: 'N', n: nums.slice(0, k) }, { l: 'W', n: nums.slice(k) }];
+            } else return null;
+            if (groups.length !== 2 || groups.some(g => !g.n.length || g.n.length > 3)) return null;
+            const val = (g) => g.n[0] + (g.n[1] || 0) / 60 + (g.n[2] || 0) / 3600;
+            const latG = groups.find(g => g.l === 'N' || g.l === 'S'), lonG = groups.find(g => g.l === 'E' || g.l === 'W');
+            if (!latG || !lonG) return null;
+            if (latG.n.slice(1).some(v => v >= 60) || lonG.n.slice(1).some(v => v >= 60)) return null;
+            const lat = (latG.l === 'S' ? -1 : 1) * val(latG), lon = (lonG.l === 'W' ? -1 : 1) * val(lonG);
+            if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+            return { lat, lon, note: letters.length ? '' : 'Read as north latitude and west longitude.' };
+        }
+        // UTM: "12U 334000 5934000", "Zone 12 334000E 5934000N", "12 334000 5934000" (northern hemisphere, NAD83).
+        function parseUtm(text) {
+            const t = String(text || '').toUpperCase().replace(/\b(UTM|ZONE|NAD\s*83|NAD83|WGS\s*84)\b/g, ' ').replace(/[,;]/g, ' ').trim();
+            const m = /^(\d{1,2})\s*([C-HJ-NP-X])?\s+(\d{5,6}(?:\.\d+)?)\s*M?\s*E?\s+(\d{7}(?:\.\d+)?)\s*M?\s*N?$/.exec(t);
+            if (!m) return null;
+            const zone = +m[1];
+            if (zone < 1 || zone > 60) return null;
+            const p = utmToLatLon(zone, +m[3], +m[4]);
+            if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon)) return null;
+            return { lat: p.lat, lon: p.lon, note: `UTM zone ${zone}N (NAD83).` };
+        }
+
+        // ── DOMINION LAND SURVEY (legal land descriptions) ───────────────────
+        // Alberta (W4–W6): exact polygons from the Alberta Township System v4.1 service.
+        // Manitoba (E1 and W1 east of the SK border): the provincial quarter-section grid.
+        // Saskatchewan and anywhere else: a survey-grid calculator calibrated on Alberta ATS v4.1
+        // and checked against Saskatchewan well locations (median error about 100–160 m).
+        const ATS_SVC = 'https://geospatial.alberta.ca/titan/rest/services/base/alberta_township_system/MapServer';
+        const MB_QTR_SVC = 'https://maps.ducks.ca/arcgis/rest/services/Public/MB_Qtrs/MapServer/0';
+        // South-boundary latitude of townships 1–127 (median of Alberta ATS v4.1 township polygons).
+        const DLS_LAT = [49.0,49.08639,49.17373,49.26107,49.34838,49.43574,49.52342,49.61115,49.69854,49.78578,49.87314,49.96047,50.04785,50.13521,50.22254,50.30983,50.39716,50.48452,50.57191,50.65929,50.74662,50.83396,50.92129,51.00861,51.09595,51.18326,51.27052,51.35779,51.44514,51.53245,51.61977,51.70712,51.79441,51.88179,51.96868,52.0556,52.14291,52.23027,52.31899,52.40634,52.49372,52.581,52.66825,52.75596,52.84329,52.93058,53.01772,53.10496,53.19226,53.27947,53.36661,53.45387,53.54109,53.62835,53.71553,53.80283,53.89013,53.97743,54.06473,54.15206,54.23934,54.32661,54.414,54.50132,54.58859,54.67584,54.76309,54.85035,54.93764,55.02489,55.11222,55.19952,55.28678,55.37405,55.46122,55.5484,55.63569,55.72291,55.81041,55.89784,55.98511,56.07236,56.15937,56.24636,56.33365,56.42083,56.50812,56.59542,56.68267,56.76991,56.85716,56.94439,57.03164,57.11889,57.20619,57.29348,57.38072,57.46796,57.55515,57.6424,57.72965,57.81689,57.90408,57.99134,58.07859,58.16581,58.25303,58.34027,58.42749,58.51473,58.60189,58.68913,58.77636,58.86358,58.95079,59.03809,59.1253,59.21252,59.29968,59.38685,59.47406,59.56127,59.64839,59.7356,59.82281,59.91002,59.99888];
+        // Per-meridian model: meridian longitude, range width (m, along the strip base line) and latitude model.
+        const DLS_MODEL = {
+            W1sk: { mer: -97.4469828, w: 9861.35, lat: { a: 48.9997669, b: 0.0885118 }, err: '±300 m' },
+            W1:   { mer: -97.462101,  w: 9800.81, lat: { a: 49.0107586, b: 0.0872889 }, err: '±1–3 km' },
+            E1:   { mer: -97.4278236, w: 9436.45, lat: { a: 49.0080307, b: 0.0873976 }, err: '±1–3 km', east: true },
+            W2:   { mer: -102.0068057, w: 9754.33, lat: 'table', err: '±250 m' },
+            W3:   { mer: -106.0048017, w: 9754.13, lat: { a: 49.0015023, b: 0.0872761 }, err: '±250 m' },
+            W4:   { mer: -110.005738, w: 9753.5, lat: 'table', err: '±150 m' },
+            W5:   { mer: -114.002077, w: 9753.5, lat: 'table', err: '±150 m' },
+            W6:   { mer: -118.000538, w: 9753.5, lat: 'table', err: '±150 m' },
+        };
+        const SK_MB_BORDER_LON = -101.36;
+        function dlsLatS(model, t) {
+            if (model.lat === 'table') {
+                if (t >= 1 && t <= DLS_LAT.length) return DLS_LAT[t - 1];
+                const n = DLS_LAT.length; return DLS_LAT[n - 1] + (t - n) * (DLS_LAT[n - 1] - DLS_LAT[n - 2]);
+            }
+            return model.lat.a + (t - 1) * model.lat.b;
+        }
+        function dlsRangeDeg(model, t) {
+            const base = dlsLatS(model, 4 * Math.floor((t + 1) / 4) + 1);
+            return model.w / (111320 * Math.cos(base * Math.PI / 180));
+        }
+        function dlsTownshipBox(model, r, t) {
+            const wd = dlsRangeDeg(model, t);
+            let e, w;
+            if (model.east) { w = model.mer + (r - 1) * wd; e = w + wd; } else { e = model.mer - (r - 1) * wd; w = e - wd; }
+            return { s: dlsLatS(model, t), n: dlsLatS(model, t + 1), e, w };
+        }
+        // Sub-cell of a box: row 0 = south, col 0 = east, n×n grid.
+        function subBox(b, row, col, n) {
+            const dx = (b.e - b.w) / n, dy = (b.n - b.s) / n, e = b.e - col * dx, s = b.s + row * dy;
+            return { s, n: s + dy, e, w: e - dx };
+        }
+        const sectionCell = (sec) => { const row = Math.floor((sec - 1) / 6); return { row, col: row % 2 === 0 ? (sec - 1) % 6 : 5 - (sec - 1) % 6 }; };
+        const lsdCell = (l) => { const row = Math.floor((l - 1) / 4); return { row, col: row % 2 === 0 ? (l - 1) % 4 : 3 - (l - 1) % 4 }; };
+        const quarterCell = (q) => ({ row: q[0] === 'N' ? 1 : 0, col: q[1] === 'E' ? 0 : 1 });
+        const LSD_QUARTER = { 1: 'SE', 2: 'SE', 7: 'SE', 8: 'SE', 3: 'SW', 4: 'SW', 5: 'SW', 6: 'SW', 9: 'NE', 10: 'NE', 15: 'NE', 16: 'NE', 11: 'NW', 12: 'NW', 13: 'NW', 14: 'NW' };
+
+        function dlsModelFor(desc) {
+            if (desc.mer === 'E1') return DLS_MODEL.E1;
+            if (desc.mer === 'W1') {
+                const tb = dlsTownshipBox(DLS_MODEL.W1sk, desc.rge, desc.twp);
+                return (tb.e + tb.w) / 2 < SK_MB_BORDER_LON ? DLS_MODEL.W1sk : DLS_MODEL.W1;
+            }
+            return DLS_MODEL[desc.mer];
+        }
+        function dlsModelBox(desc) {
+            const model = dlsModelFor(desc);
+            let b = dlsTownshipBox(model, desc.rge, desc.twp);
+            if (desc.sec) {
+                const sc = sectionCell(desc.sec); b = subBox(b, sc.row, sc.col, 6);
+                if (desc.lsd) { const lc = lsdCell(desc.lsd); b = subBox(b, lc.row, lc.col, 4); }
+                else if (desc.qtr) { const qc = quarterCell(desc.qtr); b = subBox(b, qc.row, qc.col, 2); }
+            }
+            return { box: b, model };
+        }
+        // Inverse: point → approximate DLS description for a meridian model.
+        function dlsFromPointModel(model, merCode, lat, lon) {
+            let t = 1;
+            if (model.lat === 'table') { while (t < 200 && dlsLatS(model, t + 1) <= lat) t++; }
+            else t = Math.floor((lat - model.lat.a) / model.lat.b) + 1;
+            if (t < 1) return null;
+            const wd = dlsRangeDeg(model, t);
+            const u = model.east ? (lon - model.mer) / wd : (model.mer - lon) / wd;
+            if (u < 0) return null;
+            const r = Math.floor(u) + 1;
+            let fx = u - Math.floor(u);
+            if (model.east) fx = 1 - fx; // fraction measured from the east edge
+            const s0 = dlsLatS(model, t), fy = (lat - s0) / (dlsLatS(model, t + 1) - s0);
+            const col = Math.min(5, Math.floor(fx * 6)), row = Math.min(5, Math.floor(fy * 6));
+            const sec = row % 2 === 0 ? row * 6 + col + 1 : row * 6 + (5 - col) + 1;
+            const sx = fx * 6 - col, sy = fy * 6 - row;
+            const lcol = Math.min(3, Math.floor(sx * 4)), lrow = Math.min(3, Math.floor(sy * 4));
+            const lsd = lrow % 2 === 0 ? lrow * 4 + lcol + 1 : lrow * 4 + (3 - lcol) + 1;
+            return { lsd, sec, twp: t, rge: r, mer: merCode };
+        }
+        const fmtLegal = (d) => {
+            const tail = `${d.sec ? d.sec + '-' : ''}${d.twp}-${d.rge}-${d.mer}`;
+            if (d.lsd) return `LSD ${d.lsd}-${tail}`;
+            if (d.qtr) return `${d.qtr}-${tail}`;
+            return d.sec ? `Section ${tail}` : `Township ${tail}`;
+        };
+
+        // Parse a legal land description. Needs a meridian (W1–W6, E1, MER-5, W5M, WPM/EPM).
+        function parseLegal(text) {
+            let s = String(text || '').toUpperCase().replace(/[–—_]/g, '-').replace(/\s+/g, ' ').trim();
+            let mer = null, m;
+            if ((m = /\bMER(?:IDIAN)?\s*[-:]?\s*([1-6])\b/.exec(s))) { mer = 'W' + m[1]; s = s.replace(m[0], ' '); }
+            else if ((m = /\b(WPM|W1M|EPM|E1M)\b/.exec(s))) { mer = m[1][0] === 'E' ? 'E1' : 'W1'; s = s.replace(m[0], ' '); }
+            else if ((m = /(?:^|[\s\-])([WE])\s*-?\s*([1-6])\s*M?\b/.exec(s))) { mer = m[1] + m[2]; s = s.replace(m[0], ' '); }
+            if (!mer || (mer[0] === 'E' && mer !== 'E1')) return null;
+            const d = { mer };
+            if ((m = /\b(NE|NW|SE|SW)\b/.exec(s))) { d.qtr = m[1]; s = s.replace(m[0], ' '); }
+            const kw = (re) => { const x = re.exec(s); if (x) { s = s.replace(x[0], ' '); return +x[1]; } return null; };
+            const lsd = kw(/\bL\.?S\.?D\.?\s*-?\s*(\d{1,2})\b/), sec = kw(/\bSEC(?:TION)?\s*-?\s*(\d{1,2})\b/),
+                  twp = kw(/\b(?:TWP|TP|TOWNSHIP)\s*-?\s*(\d{1,3})\b/), rge = kw(/\b(?:RGE|RG|RANGE|R)\s*-?\s*(\d{1,3})\b/);
+            const nums = (s.match(/\d+/g) || []).map(Number);
+            if (twp != null && rge != null) { Object.assign(d, { twp, rge }); if (sec != null) d.sec = sec; if (lsd != null) d.lsd = lsd; if (sec == null && nums.length === 1) d.sec = nums[0]; }
+            else if (nums.length === 4) Object.assign(d, { lsd: nums[0], sec: nums[1], twp: nums[2], rge: nums[3] });
+            else if (nums.length === 3) Object.assign(d, { sec: nums[0], twp: nums[1], rge: nums[2] });
+            else if (nums.length === 2) Object.assign(d, { twp: nums[0], rge: nums[1] });
+            else return null;
+            if (d.lsd) delete d.qtr;
+            const ok = d.twp >= 1 && d.twp <= 130 && d.rge >= 1 && d.rge <= 34 && (!d.sec || (d.sec >= 1 && d.sec <= 36)) && (!d.lsd || (d.lsd >= 1 && d.lsd <= 16));
+            if (!ok || (d.lsd && !d.sec) || (d.qtr && !d.sec)) return null;
+            return d;
+        }
+
+        const boundsToBox = (pts) => {
+            let s = 90, n = -90, e = -180, w = 180;
+            for (const [x, y] of pts) { s = Math.min(s, y); n = Math.max(n, y); e = Math.max(e, x); w = Math.min(w, x); }
+            return { s, n, e, w };
+        };
+        async function atsLookup(d) {
+            const layer = d.lsd ? 20 : d.qtr ? 19 : d.sec ? 15 : 7;
+            const where = [`M=${d.mer[1]}`, `RGE=${d.rge}`, `TWP=${d.twp}`];
+            if (d.sec) where.push(`SEC=${d.sec}`);
+            if (d.lsd) where.push(`LS=${d.lsd}`); else if (d.qtr) where.push(`QS='${d.qtr}'`);
+            if (layer !== 7) where.push(`RA=' '`);
+            const q = new URLSearchParams({ where: where.join(' AND '), outFields: 'DESCRIPTOR', returnGeometry: 'true', outSR: '4326', geometryPrecision: '6', f: 'json' });
+            const data = await fetchJson(`${ATS_SVC}/${layer}/query?${q}`, 20000);
+            const feats = data.features || [];
+            if (!feats.length) return null;
+            const rings = feats.flatMap(f => (f.geometry && f.geometry.rings) || []);
+            return { box: boundsToBox(rings.flat()), rings, exact: true, source: 'Alberta Township System v4.1 (Government of Alberta)' };
+        }
+        async function mbQuarterLookup(d) {
+            const pad = (n) => String(n).padStart(2, '0');
+            const where = [`MERIDIAN='1'`, `HEADING='${d.mer[0]}'`, `TOWNSHIP='${pad(d.twp)}'`, `RANGE='${pad(d.rge)}'`];
+            if (d.sec) where.push(`SECTION='${pad(d.sec)}'`);
+            const qtr = d.lsd ? LSD_QUARTER[d.lsd] : d.qtr;
+            if (qtr) where.push(`QSECID='${qtr}'`);
+            const q = new URLSearchParams({ where: where.join(' AND '), outFields: 'LEGAL_DESC', returnGeometry: 'true', outSR: '4326', geometryPrecision: '6', f: 'json' });
+            const data = await fetchJson(`${MB_QTR_SVC}/query?${q}`, 20000);
+            const feats = data.features || [];
+            if (!feats.length) return null;
+            const rings = feats.flatMap(f => (f.geometry && f.geometry.rings) || []);
+            let box = boundsToBox(rings.flat());
+            if (d.lsd) { const lc = lsdCell(d.lsd); box = subBox(box, lc.row % 2, lc.col % 2, 2); }
+            return { box, rings: d.lsd ? null : rings, exact: !d.lsd, source: 'Manitoba quarter-section grid (Manitoba Land Initiative data, hosted by Ducks Unlimited Canada)' };
+        }
+        async function locateLegal(d) {
+            const notes = [];
+            try {
+                if (['W4', 'W5', 'W6'].includes(d.mer)) { const r = await atsLookup(d); if (r) return r; }
+                const { box } = dlsModelBox(d);
+                const mid = (box.e + box.w) / 2;
+                if (d.mer === 'E1' || (d.mer === 'W1' && mid > SK_MB_BORDER_LON)) { const r = await mbQuarterLookup(d); if (r) return r; }
+            } catch (err) { console.warn('Legal land lookup service failed:', err); notes.push('The survey grid service did not answer, so the position was calculated.'); }
+            const { box, model } = dlsModelBox(d);
+            return { box, rings: null, exact: false, source: `Calculated from the Dominion Land Survey grid (approximate, ${model.err})`, notes };
+        }
+        // Point → legal land description for the site panel and report.
+        async function legalFromPoint(lat, lon) {
+            if (lat < 49 || lat > 60.1) return null;
+            if (lon >= -120.01 && lon <= -109.99) {
+                const q = new URLSearchParams({ geometry: `${lon},${lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', where: `RA=' '`, outFields: 'DESCRIPTOR,M,RGE,TWP,SEC,LS', returnGeometry: 'false', f: 'json' });
+                try {
+                    let data = await fetchJson(`${ATS_SVC}/20/query?${q}`, 15000);
+                    let onRoad = false;
+                    if (!(data.features && data.features.length)) { q.set('where', '1=1'); data = await fetchJson(`${ATS_SVC}/20/query?${q}`, 15000); onRoad = true; }
+                    const a = data.features && data.features[0] && data.features[0].attributes;
+                    if (a) return { text: fmtLegal({ lsd: a.LS, sec: a.SEC, twp: a.TWP, rge: a.RGE, mer: 'W' + a.M }) + (onRoad ? ' (road allowance)' : ''), exact: true, source: 'Alberta Township System v4.1' };
+                } catch (err) { console.warn('ATS point lookup failed:', err); }
+                if (lon >= -110.006) return null;
+            }
+            if (lon > SK_MB_BORDER_LON && lon < -88.9) {
+                const q = new URLSearchParams({ geometry: `${lon},${lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: 'QSECID,SECTION,TOWNSHIP,RANGE,HEADING', returnGeometry: 'false', f: 'json' });
+                try {
+                    const data = await fetchJson(`${MB_QTR_SVC}/query?${q}`, 15000);
+                    const a = data.features && data.features[0] && data.features[0].attributes;
+                    if (a) return { text: fmtLegal({ qtr: a.QSECID, sec: +a.SECTION, twp: +a.TOWNSHIP, rge: +a.RANGE, mer: a.HEADING === 'E' ? 'E1' : 'W1' }), exact: true, source: 'Manitoba quarter-section grid' };
+                } catch (err) { console.warn('Manitoba quarter lookup failed:', err); }
+                return null;
+            }
+            if (lon <= SK_MB_BORDER_LON && lon > -110.006) {
+                const merCode = lon > DLS_MODEL.W2.mer ? 'W1' : lon > DLS_MODEL.W3.mer ? 'W2' : 'W3';
+                const model = merCode === 'W1' ? DLS_MODEL.W1sk : DLS_MODEL[merCode];
+                const d = dlsFromPointModel(model, merCode, lat, lon);
+                if (d) return { text: fmtLegal(d), exact: false, source: `calculated, ${model.err}` };
+            }
+            return null;
+        }
+
+        // ── PLACE AND ADDRESS SEARCH (federal geolocator) ───────────────────
+        const GEOLOCATOR = 'https://www.geolocator.api.geo.ca/geolocation/en/locate';
+        // Federal geolocator first (it fails intermittently, so retry); OpenStreetMap Nominatim as a labelled backup.
+        async function geolocate(q) {
+            for (let attempt = 0; attempt < 5; attempt++) {
+                try {
+                    const data = await fetchJson(`${GEOLOCATOR}?q=${encodeURIComponent(q)}`, 12000);
+                    if (Array.isArray(data)) return { hits: data, source: 'Natural Resources Canada geolocation service' };
+                    throw new Error(data && data.message ? data.message : 'unexpected answer');
+                } catch (err) { console.warn('Geolocator attempt failed:', err); await new Promise(r => setTimeout(r, 500 * (attempt + 1))); }
+            }
+            const nm = await fetchJson(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&countrycodes=ca&limit=10`, 15000);
+            return { source: 'OpenStreetMap Nominatim (backup — the federal service did not answer)',
+                hits: (nm || []).map(h => ({ title: h.display_name, geometry: { coordinates: [+h.lon, +h.lat] }, bbox: h.boundingbox ? [+h.boundingbox[2], +h.boundingbox[0], +h.boundingbox[3], +h.boundingbox[1]] : null })) };
+        }
+
+        let legalOutline = null;
+        function showLegalOutline(rings, box) {
+            if (legalOutline) { map.removeLayer(legalOutline); legalOutline = null; }
+            const latlngs = rings && rings.length ? rings.map(r => r.map(([x, y]) => [y, x])) : [[[box.s, box.w], [box.s, box.e], [box.n, box.e], [box.n, box.w]]];
+            legalOutline = L.polygon(latlngs, { color: '#af3c43', weight: 2, dashArray: rings ? null : '6,5', fill: false, interactive: false }).addTo(map);
+        }
+        function setSearchMsg(text, isError) {
+            const el = $('coordMsg');
+            el.textContent = text || '';
+            el.className = isError ? 'msg-error' : 'msg-info';
+        }
+        function hideSearchResults() { const el = $('searchResults'); el.hidden = true; el.innerHTML = ''; }
+
+        async function runSearch() {
+            const text = $('searchInput').value.trim();
+            hideSearchResults();
+            if (!text) { setSearchMsg('Type a place, address, coordinates or legal land description.', true); return; }
+            const direct = parseDecimal(text) || parseDms(text) || parseUtm(text);
+            if (direct) {
+                if (legalOutline) { map.removeLayer(legalOutline); legalOutline = null; }
+                setTarget(direct.lat, direct.lon, true, Math.max(map.getZoom(), 13));
+                setSearchMsg(`Moved to ${direct.lat.toFixed(5)}, ${direct.lon.toFixed(5)}. ${direct.note || ''}`.trim());
+                return;
+            }
+            const legal = parseLegal(text);
+            if (legal) {
+                setSearchMsg(`Looking up ${fmtLegal(legal)}…`);
+                const r = await locateLegal(legal);
+                const lat = (r.box.s + r.box.n) / 2, lon = (r.box.e + r.box.w) / 2;
+                setTarget(lat, lon, false);
+                showLegalOutline(r.rings, r.box);
+                map.fitBounds([[r.box.s, r.box.w], [r.box.n, r.box.e]], { maxZoom: legal.lsd ? 15 : legal.qtr ? 14 : legal.sec ? 14 : 11, padding: [40, 40] });
+                setSearchMsg(`${fmtLegal(legal)} — ${r.exact ? `exact position from ${r.source}` : /^Calculated/.test(r.source) ? r.source.charAt(0).toLowerCase() + r.source.slice(1) : `approximate position (LSD placed within its quarter) from ${r.source}`}.${(r.notes || []).length ? ' ' + r.notes.join(' ') : ''}`);
+                return;
+            }
+            setSearchMsg('Searching places and addresses…');
+            try {
+                const PROV = { AB: 'Alberta', BC: 'British Columbia', SK: 'Saskatchewan', MB: 'Manitoba', ON: 'Ontario', QC: 'Quebec', YT: 'Yukon', NT: 'Northwest Territories', NU: 'Nunavut' };
+                const q = text.replace(/\b(AB|BC|SK|MB|ON|QC|YT|NT|NU)\b\.?/g, (m, k) => PROV[k]);
+                const west = /\b(Alberta|British Columbia|Saskatchewan|Manitoba)\b/;
+                const found = await geolocate(q);
+                const hits = found.hits.filter(h => h.geometry && h.geometry.coordinates)
+                    .map((h, i) => ({ h, i, w: west.test(h.title || '') ? 0 : 1 })).sort((a, b) => a.w - b.w || a.i - b.i).map(x => x.h);
+                if (!hits.length) { setSearchMsg('No match. Try a town name, a street address, coordinates or a legal land description such as NW-14-52-25-W5.', true); return; }
+                const list = $('searchResults');
+                list.innerHTML = hits.slice(0, 8).map((h, i) => `<button type="button" class="search-hit" data-i="${i}">${esc(h.title)}</button>`).join('');
+                list.hidden = false;
+                list.onclick = (e) => {
+                    const btn = e.target.closest('.search-hit'); if (!btn) return;
+                    const h = hits[+btn.dataset.i]; const [lon, lat] = h.geometry.coordinates;
+                    hideSearchResults();
+                    if (legalOutline) { map.removeLayer(legalOutline); legalOutline = null; }
+                    setTarget(lat, lon, false);
+                    if (h.bbox && h.bbox.length === 4 && (h.bbox[2] - h.bbox[0]) > 0.0005) map.fitBounds([[h.bbox[1], h.bbox[0]], [h.bbox[3], h.bbox[2]]], { maxZoom: 15, padding: [30, 30] });
+                    else map.setView([lat, lon], 16);
+                    setSearchMsg(`${h.title} (${found.source}).`);
+                };
+                setSearchMsg(`${hits.length > 8 ? 'Top 8 of ' + hits.length : hits.length} match${hits.length === 1 ? '' : 'es'} — pick one:`);
+            } catch (err) {
+                console.warn('Geolocator failed:', err);
+                setSearchMsg('The place-name search services did not answer. Try again in a moment, or enter coordinates or a legal land description.', true);
+            }
+        }
+        $('btnSearch').addEventListener('click', runSearch);
+        $('searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(); if (e.key === 'Escape') hideSearchResults(); });
+
+        // ── SITE PANEL (coordinates in several formats + legal land description) ──
+        let siteSeq = 0, siteLegal = null;
+        async function updateSiteInfo() {
+            const seq = ++siteSeq, lat = currentLat, lon = currentLon;
+            siteLegal = null;
+            const base = `<div><b>Site:</b> ${lat.toFixed(5)}, ${lon.toFixed(5)}</div><div>${fmtDms(lat, lon)}</div><div>UTM ${fmtUtm(lat, lon)}</div>`;
+            $('siteInfo').innerHTML = base + '<div class="hint">Legal land description: looking up…</div>';
+            const legal = await legalFromPoint(lat, lon).catch(() => null);
+            if (seq !== siteSeq) return;
+            siteLegal = legal;
+            $('siteInfo').innerHTML = base + (legal ? `<div><b>Legal:</b> ${esc(legal.text)} <span class="hint">(${legal.exact ? esc(legal.source) : esc(legal.source)})</span></div>` : '<div class="hint">Legal land description: not available here (AB, SK and MB only).</div>');
+        }
+
+        // ── USE MY LOCATION ──────────────────────────────────────────────────
+        let gpsCircle = null;
+        $('btnMyLocation').addEventListener('click', () => {
+            if (!navigator.geolocation) { setSearchMsg('This browser cannot share its location.', true); return; }
+            setSearchMsg('Finding your location…');
+            navigator.geolocation.getCurrentPosition((pos) => {
+                const { latitude: lat, longitude: lon, accuracy } = pos.coords;
+                if (gpsCircle) map.removeLayer(gpsCircle);
+                gpsCircle = L.circle([lat, lon], { radius: accuracy, color: '#0535d2', weight: 1, fillOpacity: 0.08, interactive: false }).addTo(map);
+                setTarget(lat, lon, true, Math.max(map.getZoom(), 15));
+                setSearchMsg(`Your location (accurate to about ${Math.round(accuracy).toLocaleString()} m).`);
+            }, (err) => {
+                setSearchMsg(err.code === 1 ? 'Location permission was declined. Allow location access for this site in your browser settings to use this.' : 'Could not get your location — check that location services are on.', true);
+            }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
+        });
+
+        // ── SHAREABLE LINK (state in the URL hash) ───────────────────────────
+        const BASES = { sat: esriSatellite, s2: sentinel2, topo: openTopoMap, osm: osmStreets };
+        const currentBaseKey = () => Object.keys(BASES).find(k => map.hasLayer(BASES[k])) || 'sat';
+        let restoringState = false, hashTimer = null;
+        function stateToHash() {
+            const c = map.getCenter(), parts = [`t=${currentLat.toFixed(5)},${currentLon.toFixed(5)}`, `c=${c.lat.toFixed(5)},${c.lng.toFixed(5)},${map.getZoom()}`];
+            const on = activeOverlays().map(s => s.cfg.id);
+            if (on.length) parts.push(`l=${on.join(',')}`);
+            if (currentBaseKey() !== 'sat') parts.push(`b=${currentBaseKey()}`);
+            if ($('overlayOpacity').value !== '75') parts.push(`o=${$('overlayOpacity').value}`);
+            return '#' + parts.join('&');
+        }
+        function scheduleHashUpdate() {
+            if (restoringState) return;
+            clearTimeout(hashTimer);
+            hashTimer = setTimeout(() => { try { history.replaceState(null, '', location.pathname + location.search + stateToHash()); } catch (e) { /* ignore */ } }, 300);
+        }
+        function restoreFromHash() {
+            const h = (location.hash || '').replace(/^#/, '');
+            if (!h) return false;
+            const p = {};
+            h.split('&').forEach(kv => { const i = kv.indexOf('='); if (i > 0) p[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
+            restoringState = true;
+            try {
+                if (p.b && BASES[p.b] && p.b !== 'sat') { map.removeLayer(esriSatellite); map.addLayer(BASES[p.b]); }
+                if (p.o && /^\d+$/.test(p.o)) { $('overlayOpacity').value = p.o; $('overlayOpacityLabel').textContent = p.o + '%'; }
+                const c = (p.c || '').split(',').map(Number);
+                if (c.length === 3 && c.every(Number.isFinite)) map.setView([c[0], c[1]], c[2], { animate: false });
+                const t = (p.t || '').split(',').map(Number);
+                if (t.length === 2 && t.every(Number.isFinite)) setTarget(t[0], t[1], c.length !== 3);
+                (p.l || '').split(',').filter(id => overlayState[id]).forEach(id => setOverlay(id, true));
+            } finally { restoringState = false; }
+            return true;
+        }
+        map.on('moveend baselayerchange', scheduleHashUpdate);
+        $('overlayOpacity').addEventListener('change', scheduleHashUpdate);
+        $('btnShare').addEventListener('click', async () => {
+            clearTimeout(hashTimer);
+            try { history.replaceState(null, '', location.pathname + location.search + stateToHash()); } catch (e) { /* ignore */ }
+            const url = location.href;
+            try {
+                await navigator.clipboard.writeText(url);
+                $('shareMsg').innerHTML = 'Link copied. It opens this site, map view and layers.';
+            } catch (err) {
+                $('shareMsg').innerHTML = `Copy this link: <input type="text" readonly value="${esc(url)}" onclick="this.select()" style="width:100%;margin-top:4px;">`;
+            }
+        });
+
+        // ── SOURCE HEALTH ────────────────────────────────────────────────────
+        // A layer whose service does not answer is flagged so a blank map is not read as "nothing here".
+        const sourceHealth = {}; // id → { status: 'checking'|'ok'|'down', reason }
+        function wmsProbeUrl(cfg) {
+            const b = map.getBounds(), sw = L.CRS.EPSG3857.project(b.getSouthWest()), ne = L.CRS.EPSG3857.project(b.getNorthEast());
+            const q = new URLSearchParams({ service: 'WMS', version: '1.1.1', request: 'GetMap', layers: cfg.wmsLayer, styles: '', format: 'image/png', transparent: 'true', srs: 'EPSG:3857', bbox: [sw.x, sw.y, ne.x, ne.y].join(','), width: '64', height: '64' });
+            return `${cfg.url}?${q}`;
+        }
+        function probeImage(url, ms) {
+            return new Promise((resolve) => {
+                const img = new Image(); let done = false;
+                const finish = (ok, why) => { if (done) return; done = true; clearTimeout(timer); resolve({ ok, why }); };
+                const timer = setTimeout(() => finish(false, 'no answer within 20 s'), ms || 20000);
+                img.onload = () => finish(img.naturalWidth > 0, img.naturalWidth > 0 ? '' : 'empty image');
+                img.onerror = () => finish(false, 'the map server returned an error');
+                img.src = url;
+            });
+        }
+        async function probeSource(cfg) {
+            if (cfg.type === 'wms') return probeImage(wmsProbeUrl(cfg));
+            try { await fetchJson(`${cfg.url}?f=json`, 20000); return { ok: true }; }
+            catch (err) { return { ok: false, why: err.name === 'AbortError' ? 'no answer within 20 s' : `service error (${err.message})` }; }
+        }
+        function setHealth(id, status, reason) {
+            sourceHealth[id] = { status, reason: reason || '', at: new Date() };
+            renderLayerStatus(id);
+            updateLegend();
+        }
+        async function checkSource(id) {
+            const st = overlayState[id]; if (!st) return;
+            setHealth(id, 'checking');
+            const r = await probeSource(st.cfg);
+            if (sourceHealth[id] && sourceHealth[id].status === 'down' && r.ok) { setHealth(id, 'ok'); return; }
+            setHealth(id, r.ok ? 'ok' : 'down', r.why);
+        }
+        // Tile-level errors after the probe (e.g. a server that fails part-way through a session).
+        function watchLayerErrors(id, layer) {
+            let loads = 0, errors = 0;
+            layer.on('tileload', () => { loads++; if (sourceHealth[id] && sourceHealth[id].status === 'down' && loads > 2) setHealth(id, 'ok'); });
+            layer.on('tileerror', () => { errors++; if (errors >= 3 && loads === 0) setHealth(id, 'down', 'map tiles failed to load'); });
+            layer.on('requesterror', (e) => { errors++; if (errors >= 2) setHealth(id, 'down', (e && e.message) || 'requests failed'); });
+        }
+
+        // ── DATA DATES ───────────────────────────────────────────────────────
+        const dataDates = {}; // id → { text, how, url } or a Promise while loading
+        function layerInfoUrl(cfg) {
+            if (cfg.infoUrl) return cfg.infoUrl;
+            if (cfg.type === 'wms' && cfg.jsonp) return `https://catalogue.data.gov.bc.ca/dataset?q=${encodeURIComponent(cfg.wmsLayer.replace(/^pub:/, ''))}`;
+            return cfg.url;
+        }
+        const fmtYmd = (ms) => toInputDate(new Date(ms));
+        async function loadDataDate(cfg) {
+            if (cfg.dataDate) return { text: cfg.dataDate, how: 'stated by source', url: layerInfoUrl(cfg) };
+            try {
+                if (cfg.type === 'wms' && cfg.jsonp) {
+                    const obj = cfg.wmsLayer.replace(/^pub:/, '');
+                    const d = await fetchJson(`https://catalogue.data.gov.bc.ca/api/3/action/package_search?q=${encodeURIComponent('res_url:*' + obj + '*')}&rows=1`, 15000);
+                    const p = d.result && d.result.results && d.result.results[0];
+                    if (p && (p.record_last_modified || p.metadata_modified)) return { text: String(p.record_last_modified || p.metadata_modified).slice(0, 10), how: 'BC Data Catalogue record last modified', url: `https://catalogue.data.gov.bc.ca/dataset/${p.name}` };
+                } else if (cfg.type === 'feature' || cfg.type === 'esri') {
+                    const urls = cfg.type === 'feature' ? [cfg.url] : (await esriLeafIds(cfg)).slice(0, 3).map(i => `${cfg.url}/${i}`);
+                    let best = 0;
+                    for (const u of urls) {
+                        const info = await fetchJson(`${u}?f=json`, 15000).catch(() => null);
+                        const ei = info && info.editingInfo;
+                        const ts = ei && (ei.dataLastEditDate || ei.lastEditDate);
+                        if (ts && ts > best) best = ts;
+                    }
+                    if (best) return { text: fmtYmd(best), how: 'last edit recorded by the service', url: layerInfoUrl(cfg) };
+                }
+            } catch (err) { console.warn('Data date lookup failed for', cfg.name, err); }
+            return { text: 'not published', how: 'the service does not publish a date', url: layerInfoUrl(cfg) };
+        }
+        function ensureDataDate(cfg) {
+            if (dataDates[cfg.id]) return;
+            dataDates[cfg.id] = { text: 'checking…', how: '', url: layerInfoUrl(cfg), pending: true };
+            loadDataDate(cfg).then(r => { dataDates[cfg.id] = r; renderLayerStatus(cfg.id); updateLegend(); });
+        }
+        function renderLayerStatus(id) {
+            const el = $(`ovstat_${id}`), row = $(`ovrow_${id}`), st = overlayState[id];
+            if (!el || !st) return;
+            const h = sourceHealth[id], dd = dataDates[id];
+            row.classList.toggle('src-down', !!(st.active && h && h.status === 'down'));
+            if (!st.active) { el.innerHTML = ''; return; }
+            let html = '';
+            if (h && h.status === 'down') html += `<span class="src-badge" title="${esc(h.reason)}">Source unavailable</span> <button type="button" class="src-retry" data-retry="${id}">Retry</button>`;
+            else if (h && h.status === 'checking') html += '<span class="src-checking">Checking source…</span>';
+            if (dd) html += `<span class="data-date">Data: ${esc(dd.text)}</span>`;
+            el.innerHTML = html;
+        }
+        $('overlayGroups').addEventListener('click', (e) => {
+            const b = e.target.closest('[data-retry]');
+            if (b) { e.preventDefault(); e.stopPropagation(); checkSource(b.dataset.retry); }
+        });
+        function onOverlayActivated(id) {
+            const st = overlayState[id];
+            checkSource(id);
+            ensureDataDate(st.cfg);
+            if (st.layer && !st.layer.__watched) { watchLayerErrors(id, st.layer); st.layer.__watched = true; }
+        }
+
+        // ── NEAREST WATER FROM GOVERNMENT DATA ───────────────────────────────
+        function esriToGeoJSON(g) {
+            if (!g) return null;
+            if (g.paths) return { type: 'MultiLineString', coordinates: g.paths };
+            if (g.rings) return { type: 'Polygon', coordinates: g.rings };
+            if (g.points) return { type: 'MultiPoint', coordinates: g.points };
+            if (g.x != null) return { type: 'Point', coordinates: [g.x, g.y] };
+            return null;
+        }
+        async function esriNear(url, lat, lon, r, mapAttr) {
+            // A bounding-box query is much faster than a buffered distance query on large polygons;
+            // exact distances are measured in the browser and anything beyond r is dropped.
+            const [w, s, e, n] = radiusToBbox(lat, lon, r);
+            const q = new URLSearchParams({ geometry: `${w},${s},${e},${n}`, geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326', spatialRel: 'esriSpatialRelIntersects',
+                outFields: '*', returnGeometry: 'true', geometryPrecision: '6', maxAllowableOffset: '0.00002', resultRecordCount: '400', f: 'json' });
+            const data = await fetchJson(`${url}/query?${q}`, 25000);
+            return (data.features || []).map(f => { const m = mapAttr(f.attributes || {}); return m ? Object.assign(m, { geometry: esriToGeoJSON(f.geometry) }) : null; }).filter(f => f && f.geometry);
+        }
+        const titleWords = (s) => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+        const AB_WATER_TYPES = { 'STR-PER': 'Stream (permanent)', 'STR-INDEF': 'Stream (indefinite)', 'STR-RECUR': 'Stream (intermittent)', 'DITCH': 'Ditch', 'CANAL': 'Canal', 'CANAL-MAJ': 'Canal',
+            'OXBOW-PER': 'Oxbow (permanent)', 'OXBOW-RECUR': 'Oxbow (intermittent)', 'LAKE-PER': 'Lake', 'RIV-MAJ': 'River', 'RESERVOIR': 'Reservoir', 'DUGOUT': 'Dugout',
+            'WETLAND': 'Wetland', 'LAGOON': 'Lagoon', 'SPILLWAY': 'Spillway', 'AQUEDUCT': 'Aqueduct', 'ICEFIELD': 'Icefield', 'QUARRY': 'Flooded quarry' };
+        const NHN_DEF = { 1: 'Canal', 2: 'Conduit', 3: 'Ditch', 4: 'Lake', 5: 'Reservoir', 6: 'Watercourse', 7: 'Tidal river', 8: 'Liquid waste pond' };
+        const AB_WATER_SVC = 'https://geospatial.alberta.ca/titan/rest/services/base/base_water_feature_gcs_nad83/MapServer';
+        const SK_WATER_SVC = 'https://gis.saskatchewan.ca/arcgis/rest/services/Hydrography/MapServer';
+        const CHN_SVC = 'https://maps-cartes.services.geo.ca/server_serveur/rest/services/NRCan/chn_en/MapServer';
+        const FWA_TYPES = [
+            ['WHSE_BASEMAPPING.FWA_STREAM_NETWORKS_SP', p => ({ name: p.GNIS_NAME, type: 'Stream' + (p.STREAM_ORDER ? ` (order ${p.STREAM_ORDER})` : '') })],
+            ['WHSE_BASEMAPPING.FWA_LAKES_POLY', p => ({ name: p.GNIS_NAME_1, type: 'Lake' })],
+            ['WHSE_BASEMAPPING.FWA_RIVERS_POLY', p => ({ name: p.GNIS_NAME_1, type: 'River' })],
+            ['WHSE_BASEMAPPING.FWA_WETLANDS_POLY', p => ({ name: p.GNIS_NAME_1, type: 'Wetland' })],
+            ['WHSE_BASEMAPPING.FWA_MANMADE_WATERBODIES_POLY', p => ({ name: p.GNIS_NAME_1, type: 'Reservoir / man-made waterbody' })],
+        ];
+        const WATER_PROVIDERS = [
+            { id: 'bc', label: 'BC Freshwater Atlas (1:20,000)', covers: (lat, lon) => lat >= 48.2 && lat <= 60.05 && lon >= -139.2 && lon <= -114.0,
+              fetch: async (lat, lon, r) => {
+                  const [w, s, e, n] = radiusToBbox(lat, lon, r);
+                  const bbox = `${s},${w},${n},${e},urn:ogc:def:crs:EPSG:4326`;
+                  const out = [];
+                  await Promise.all(FWA_TYPES.map(async ([tn, mapP]) => {
+                      const cb = `__fwa_${Date.now()}_${++jsonpSeq}`;
+                      const q = new URLSearchParams({ service: 'WFS', version: '2.0.0', request: 'GetFeature', typeNames: `pub:${tn}`, outputFormat: 'text/javascript', format_options: `callback:${cb}`, srsName: 'EPSG:4326', bbox, count: '400' });
+                      const d = await jsonp(`${BC_WMS}/wfs?${q}`, cb);
+                      for (const f of (d.features || [])) if (f.geometry) out.push(Object.assign(mapP(f.properties || {}), { geometry: f.geometry }));
+                  }));
+                  return out;
+              } },
+            { id: 'ab', label: 'Alberta base hydrography (1:20,000)', covers: (lat, lon) => lat >= 48.99 && lat <= 60.05 && lon >= -120.05 && lon <= -109.99,
+              fetch: async (lat, lon, r) => {
+                  const map1 = (a) => { const t = String(a.FEATURE_TYPE || '').trim(); if (/^FLOW-ARB/.test(t)) return null; return { name: a.NAME, type: AB_WATER_TYPES[t] || titleWords(t.replace(/-/g, ' ')) || 'Water' }; };
+                  const parts = await Promise.all([104, 105, 69, 74].map(l => esriNear(`${AB_WATER_SVC}/${l}`, lat, lon, r, map1)));
+                  return parts.flat();
+              } },
+            { id: 'sk', label: 'Saskatchewan hydrography (CanVec-based)', covers: (lat, lon) => lat >= 48.99 && lat <= 60.05 && lon >= -110.01 && lon <= -101.3,
+              fetch: async (lat, lon, r) => {
+                  const parts = await Promise.all([
+                      esriNear(`${SK_WATER_SVC}/123`, lat, lon, r, a => ({ name: String(a.NAMEEN || '').trim(), type: a.PERMANENCY === 2 ? 'Watercourse (intermittent)' : 'Watercourse' })),
+                      esriNear(`${SK_WATER_SVC}/104`, lat, lon, r, a => ({ name: String(a.LAKNAMEEN || a.RIVNAMEEN || '').trim(), type: (NHN_DEF[a.DEFINITION] || 'Waterbody') + (a.PERMANENCY === 2 ? ' (intermittent)' : '') })),
+                  ]);
+                  return parts.flat();
+              } },
+            { id: 'chn', label: 'Canadian Hydrospatial Network (Natural Resources Canada)', covers: () => true, partial: true,
+              fetch: async (lat, lon, r) => {
+                  const keep = (a) => !/skeleton|connector|virtual|delimiter/i.test(a.feature_type_en || '');
+                  const parts = await Promise.all([
+                      esriNear(`${CHN_SVC}/5`, lat, lon, r, a => keep(a) ? { name: a.name_en, type: a.feature_type_en || 'Watercourse' } : null),
+                      esriNear(`${CHN_SVC}/12`, lat, lon, r, a => keep(a) ? { name: a.name_en, type: a.feature_type_en || 'Waterbody' } : null),
+                  ]);
+                  return parts.flat();
+              } },
+        ];
+        async function osmWaterNear(lat, lon, r) {
+            const c = `${lat},${lon}`;
+            const query = `[out:json][timeout:25];(way["waterway"](around:${r},${c});node["waterway"](around:${r},${c});way["natural"="water"](around:${r},${c});node["natural"="water"](around:${r},${c});way["water"](around:${r},${c});way["natural"="wetland"](around:${r},${c});way["natural"="spring"](around:${r},${c});node["natural"="spring"](around:${r},${c});way["landuse"="reservoir"](around:${r},${c}););out geom tags;`;
+            const fc = parseOverpassToGeoJSON(await fetchOverpass(query), lat, lon, null);
+            return fc.features.map(f => ({ name: f.properties.name.startsWith('Unnamed') ? '' : f.properties.name, type: f.properties.type, geometry: f.geometry }));
+        }
+
+        async function fetchWater() {
+            const out = $('results');
+            const radius = parseInt($('waterRadius').value, 10);
+            const lat = currentLat, lon = currentLon;
+            const btn = $('btnWater'); btn.disabled = true;
+            out.innerHTML = '<i>Searching official hydrography…</i>';
+            const govt = WATER_PROVIDERS.filter(p => p.covers(lat, lon));
+            const official = govt.filter(p => !p.partial);
+            const steps = [250, 1000, 2500, 5000, 10000].filter(s => s < radius).concat([radius]);
+            let found = null, failed = new Set(), answered = new Set(), usedOsm = false, osmFailed = false;
+            try {
+                for (const step of steps) {
+                    out.innerHTML = `<i>Searching official hydrography within ${step >= 1000 ? step / 1000 + ' km' : step + ' m'}…</i>`;
+                    const results = await Promise.allSettled(govt.map(p => p.fetch(lat, lon, step).then(feats => ({ p, feats }))));
+                    const cands = [];
+                    results.forEach((r, i) => {
+                        if (r.status === 'rejected') { failed.add(govt[i].label); console.warn(`Water source ${govt[i].label} failed:`, r.reason); return; }
+                        failed.delete(govt[i].label); // a later, larger search that succeeds also covers the smaller one
+                        answered.add(govt[i].label);
+                        for (const f of r.value.feats) {
+                            const near = nearestPointOnGeometry(lat, lon, f.geometry);
+                            if (near.dist <= step) cands.push(Object.assign({}, f, { dist: near.dist, near_lat: near.lat, near_lon: near.lon, source: r.value.p.label }));
+                        }
+                    });
+                    if (cands.length) { cands.sort((a, b) => a.dist - b.dist); found = { cands, step }; break; }
+                    if (official.length && official.every(p => failed.has(p.label))) break;
+                }
+                // OpenStreetMap only where no official provincial source covers the site, or where all of them failed.
+                const officialAnswered = official.some(p => answered.has(p.label));
+                if (!found && !officialAnswered) {
+                    out.innerHTML = '<i>No official hydrography covers this site here — checking OpenStreetMap…</i>';
+                    try {
+                        const feats = await osmWaterNear(lat, lon, radius);
+                        usedOsm = true;
+                        const cands = feats.map(f => { const n = nearestPointOnGeometry(lat, lon, f.geometry); return Object.assign(f, { dist: n.dist, near_lat: n.lat, near_lon: n.lon, source: 'OpenStreetMap (volunteer-mapped)' }); }).filter(f => f.dist <= radius).sort((a, b) => a.dist - b.dist);
+                        if (cands.length) found = { cands, step: radius };
+                    } catch (err) { osmFailed = true; console.warn('OSM water fallback failed:', err); }
+                }
+            } finally { btn.disabled = false; }
+
+            currentFeatureMarkers.clearLayers();
+            setClearBtn('btnWaterClear', false); setClearBtn('btnBuildClear', false);
+            const srcList = [...answered].concat(usedOsm ? ['OpenStreetMap (volunteer-mapped)'] : []);
+            const failNote = failed.size ? `<div class="msg-error">No answer from: ${esc([...failed].join('; '))}. Water mapped only in ${failed.size === 1 ? 'that source' : 'those sources'} could not be checked.</div>` : '';
+            if (!found) {
+                const status = (osmFailed || (!answered.size && !usedOsm)) ? 'failed' : 'none';
+                const msg = status === 'failed' ? 'The water search could not reach any data source. Try again in a minute.'
+                    : `No mapped water within ${radius / 1000} km in ${esc(srcList.join(', ') || 'the available sources')}.`;
+                out.innerHTML = `<div class="result-card">${msg}${failNote}</div>`;
+                recordCheck('water', { status, summary: msg.replace(/<[^>]+>/g, ''), source: srcList.join('; '), radius, failedSources: [...failed] });
+                return;
+            }
+            const nearest = found.cands[0];
+            const label = (f) => f.name ? `${f.name} (${f.type})` : f.type;
+            L.polyline([[lat, lon], [nearest.near_lat, nearest.near_lon]], { color: '#0ea5e9', dashArray: '5,5' }).bindTooltip(`Nearest water: ${Math.round(nearest.dist).toLocaleString()} m`, { sticky: true }).addTo(currentFeatureMarkers);
+            L.circleMarker([nearest.near_lat, nearest.near_lon], { radius: 5, color: '#0ea5e9', fillColor: '#fff', fillOpacity: 1, weight: 2 }).bindPopup(`<b>Nearest point on ${esc(label(nearest))}</b><br>${Math.round(nearest.dist).toLocaleString()} m from site<br><span class="hint">${esc(nearest.source)}</span>`).addTo(currentFeatureMarkers);
+            L.geoJSON({ type: 'FeatureCollection', features: found.cands.slice(0, 40).map(f => ({ type: 'Feature', properties: { label: label(f), dist: f.dist, source: f.source }, geometry: f.geometry })) }, {
+                style: () => ({ color: '#0284c7', weight: 2, fillColor: '#38bdf8', fillOpacity: 0.35 }),
+                pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 5, color: '#0284c7' }),
+                onEachFeature: (f, l) => l.bindPopup(`<b>${esc(f.properties.label)}</b><br>${Math.round(f.properties.dist).toLocaleString()} m from site<br><span class="hint">${esc(f.properties.source)}</span>`),
+            }).addTo(currentFeatureMarkers);
+            const seen = new Set(), others = [];
+            for (const f of found.cands.slice(1)) { const k = label(f); if (seen.has(k) || k === label(nearest)) continue; seen.add(k); others.push(f); if (others.length === 3) break; }
+            out.innerHTML = `<div class="result-card"><p class="result-kicker">Nearest water</p><b>${esc(nearest.name || 'Unnamed')}</b><br>Type: ${esc(nearest.type)}<br>Distance: ${Math.round(nearest.dist).toLocaleString()} m` +
+                (others.length ? `<div class="hint" style="margin-top:4px;">Also nearby: ${others.map(f => `${esc(label(f))} — ${Math.round(f.dist).toLocaleString()} m`).join('; ')}</div>` : '') +
+                `<div class="hint" style="margin-top:4px;">Source: ${esc(nearest.source)}${nearest.source.startsWith('OpenStreetMap') ? ' — no official hydrography covers this site in the app; verify on the ground.' : ''}</div>${failNote}</div>`;
+            setClearBtn('btnWaterClear', true);
+            recordCheck('water', { status: 'found', summary: `${nearest.name || 'Unnamed'} (${nearest.type}) — ${Math.round(nearest.dist).toLocaleString()} m`, source: nearest.source, radius, failedSources: [...failed],
+                rows: [nearest].concat(others).map(f => ({ item: f.name || 'Unnamed', value: `${Math.round(f.dist)} m`, detail: `${f.type}; ${f.source}` })) });
+        }
+
+        // ── FEATURES AT A POINT FOR THE REPORT (all active layers) ──────────
+        async function featuresAtPoint(lat, lon) {
+            const latlng = L.latLng(lat, lon);
+            return Promise.all(activeOverlays().filter(s => !s.cfg.noIdentify).map(async (s) => {
+                const cfg = s.cfg;
+                try {
+                    let hits;
+                    if (cfg.type === 'wms') hits = await identifyWms(cfg, latlng);
+                    else if (cfg.type === 'esri') hits = await identifyEsri(cfg, latlng);
+                    else {
+                        const q = new URLSearchParams({ geometry: `${lon},${lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', distance: '30', units: 'esriSRUnit_Meter', outFields: '*', returnGeometry: 'false', resultRecordCount: '10', f: 'json' });
+                        const d = await fetchJson(`${cfg.url}/query?${q}`, 20000);
+                        hits = (d.features || []).map(f => ({ attributes: f.attributes || {}, fallbackTitle: '' }));
+                    }
+                    return { cfg, hits, failed: false };
+                } catch (err) { return { cfg, hits: [], failed: true }; }
+            }));
+        }
+        function hitTitle(cfg, hit) {
+            const a = hit.attributes || {};
+            const k = [...(cfg.title || []), ...TITLE_FIELDS].find(x => !isBlank(a[x]));
+            const firstKey = Object.keys(a).find(x => !SKIP_FIELD.test(x) && !/_id$|^id$/i.test(x) && !isBlank(a[x]));
+            const t = k ? a[k] : (hit.fallbackTitle || (firstKey ? a[firstKey] : '') || hit.sublayer || 'Feature');
+            return hit.sublayer && hit.sublayer !== cfg.name ? `${t} (${hit.sublayer})` : String(t);
+        }
+
+        // ── SCREENING REPORT (print / save as PDF) AND SPREADSHEET EXPORT ───
+        const csvCell = (v) => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+        $('btnReport').addEventListener('click', async () => {
+            const win = window.open('', '_blank');
+            if (!win) { $('shareMsg').textContent = 'Your browser blocked the report window — allow pop-ups for this site and try again.'; return; }
+            win.document.write('<!DOCTYPE html><title>Preparing screening report…</title><p style="font-family:sans-serif;padding:24px;">Preparing the screening report — checking the active map layers at the site…</p>');
+            const lat = currentLat, lon = currentLon, now = new Date();
+            clearTimeout(hashTimer);
+            try { history.replaceState(null, '', location.pathname + location.search + stateToHash()); } catch (e) { /* ignore */ }
+            const viewUrl = location.href;
+            const [legal, layerHits] = await Promise.all([siteLegal ? Promise.resolve(siteLegal) : legalFromPoint(lat, lon).catch(() => null), featuresAtPoint(lat, lon)]);
+            const region = resolveRegion(lat, lon);
+            const csv = [['Section', 'Item', 'Result', 'Detail', 'Source', 'Data date']];
+            const sameSite = (c) => Math.abs(c.lat - lat) < 1e-6 && Math.abs(c.lon - lon) < 1e-6;
+            const fmtTime = (d) => `${toInputDate(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+            csv.push(['Site', 'Latitude, longitude', `${lat.toFixed(5)}, ${lon.toFixed(5)}`, '', 'WGS84 / NAD83', '']);
+            csv.push(['Site', 'DMS', fmtDms(lat, lon), '', '', '']);
+            csv.push(['Site', 'UTM', fmtUtm(lat, lon), '', 'NAD83', '']);
+            if (legal) csv.push(['Site', 'Legal land description', legal.text, legal.exact ? 'exact' : 'approximate', legal.source, '']);
+
+            const checkRows = CHECK_ORDER.map(([key, label]) => {
+                const c = screening[key];
+                if (!c) { csv.push(['Check', label, 'Not run', '', '', '']); return `<tr><td>${esc(label)}</td><td class="muted">Not run</td><td></td><td></td></tr>`; }
+                const stale = !sameSite(c) ? `<div class="warn">Run at a different point (${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}) — re-run at this site.</div>` : '';
+                const result = c.status === 'failed' ? '<span class="bad">Failed</span>' : c.status === 'none' ? 'None found' : 'Found';
+                const shownRows = (key === 'water' || key === 'building') && c.status === 'found' ? (c.rows || []).slice(1) : (c.rows || []);
+                const details = shownRows.slice(0, 8).map(r => `${esc(r.item)}${r.value ? ' — ' + esc(r.value) : ''}${r.detail ? ` <span class="muted">(${esc(r.detail)})</span>` : ''}`).join('<br>');
+                const detailLabel = shownRows.length && (key === 'water' || key === 'building') ? '<span class="muted">Also nearby:</span><br>' : '';
+                csv.push(['Check', label, c.status === 'failed' ? 'Failed' : c.summary, stale ? 'Run at a different point' : '', c.source || '', '']);
+                (c.rows || []).forEach(r => csv.push(['Check detail', label, r.item, [r.value, r.detail].filter(Boolean).join('; '), c.source || '', '']));
+                return `<tr><td>${esc(label)}<div class="muted small">${fmtTime(c.time)}</div></td><td>${result}</td><td>${esc(c.summary || '')}${details ? `<div class="small">${detailLabel}${details}</div>` : ''}${c.failedSources && c.failedSources.length ? `<div class="warn">No answer from: ${esc(c.failedSources.join('; '))}</div>` : ''}${stale}</td><td class="small">${esc(c.source || '')}</td></tr>`;
+            }).join('');
+
+            const layerRows = layerHits.map(({ cfg, hits, failed }) => {
+                const h = sourceHealth[cfg.id], dd = dataDates[cfg.id] || {};
+                const down = failed || (h && h.status === 'down');
+                const titles = [...new Set(hits.map(x => hitTitle(cfg, x)))];
+                const res = down ? '<span class="bad">Source unavailable — not checked</span>' : titles.length ? esc(titles.slice(0, 6).join('; ')) + (titles.length > 6 ? ` + ${titles.length - 6} more` : '') : 'No features at the site';
+                csv.push(['Map layer at site', cfg.name, down ? 'Source unavailable — not checked' : titles.length ? titles.join('; ') : 'No features at the site', cfg.region, cfg.source, dd.text || '']);
+                return `<tr><td>${esc(cfg.name)} <span class="tag">${esc(cfg.region)}</span></td><td>${res}</td><td class="small">${esc(cfg.source)}</td><td class="small">${esc(dd.text || '—')}</td></tr>`;
+            }).join('');
+            const skipped = activeOverlays().filter(s => s.cfg.noIdentify).map(s => s.cfg.name);
+
+            const sources = new Set();
+            Object.values(screening).forEach(c => c.source && c.source.split(';').forEach(s => s.trim() && sources.add(s.trim())));
+            layerHits.forEach(({ cfg }) => sources.add(cfg.source));
+            const csvText = csv.map(r => r.map(csvCell).join(',')).join('\r\n');
+            const csvHref = 'data:text/csv;charset=utf-8,' + encodeURIComponent('﻿' + csvText);
+            const fileBase = `FieldScreen_${lat.toFixed(4)}_${lon.toFixed(4)}_${toInputDate(now)}`;
+
+            const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Screening report — ${lat.toFixed(5)}, ${lon.toFixed(5)}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@700&family=Noto+Sans:wght@400;600;700&display=swap">
+<style>
+@page { size: letter; margin: 10mm; }
+body { font-family: 'Noto Sans', sans-serif; color: #333; font-size: 9pt; line-height: 1.3; margin: 0 auto; max-width: 900px; padding: 18px; }
+header { border-bottom: 4px solid #26374a; padding-bottom: 8px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+h1 { font-family: Lato, sans-serif; font-size: 15pt; margin: 0; color: #26374a; }
+h2 { font-family: Lato, sans-serif; font-size: 10.5pt; margin: 10px 0 4px; padding-bottom: 2px; border-bottom: 1px solid #dcdee1; color: #26374a; }
+.sub { color: #555; font-size: 9pt; }
+.poc { font-size: 8pt; border: 1.5px solid #26374a; color: #26374a; padding: 2px 6px; border-radius: 3px; font-weight: 700; white-space: nowrap; }
+table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+th, td { text-align: left; vertical-align: top; padding: 3px 5px; border-bottom: 1px solid #e5e7eb; }
+th { background: #f1f2f3; font-weight: 700; }
+.site td.k { width: 17%; font-weight: 600; } .site td { width: 33%; }
+.muted { color: #6b7280; } .small { font-size: 8pt; } .bad { color: #b00; font-weight: 700; }
+.warn { color: #8f4300; font-size: 8.5pt; margin-top: 2px; }
+.tag { font-size: 7pt; background: #eaebed; padding: 0 4px; border-radius: 3px; }
+.disclaimer { margin-top: 8px; background: #f9f4d4; border-left: 5px solid #ee7100; padding: 5px 8px; font-size: 8pt; }
+.actions { margin: 10px 0 14px; display: flex; gap: 8px; }
+.actions a, .actions button { font: 600 10pt 'Noto Sans', sans-serif; padding: 7px 12px; border-radius: 4px; cursor: pointer; text-decoration: none; }
+.actions button { background: #26374a; color: #fff; border: 1px solid #26374a; }
+.actions a { background: #eaebed; color: #335075; border: 1px solid #dcdee1; }
+a { color: #284162; word-break: break-all; }
+@media print { .actions { display: none; } body { padding: 0; } }
+</style></head><body>
+<header><div><h1>FieldScreen — environmental screening report</h1><div class="sub">Generated ${fmtTime(now)} · Proof of concept — not an official Government of Canada product</div></div><span class="poc">For screening only</span></header>
+<div class="actions"><button onclick="window.print()">Print or save as PDF</button><a href="${csvHref}" download="${fileBase}.csv">Download spreadsheet (CSV)</a></div>
+<h2>Site</h2>
+<table class="site">
+<tr><td class="k">Latitude, longitude</td><td>${lat.toFixed(5)}, ${lon.toFixed(5)}</td><td class="k">Legal land description</td><td>${legal ? `${esc(legal.text)} <span class="muted">(${legal.exact ? 'exact' : 'approximate'} — ${esc(legal.source)})</span>` : '<span class="muted">Not available here</span>'}</td></tr>
+<tr><td class="k">DMS</td><td>${fmtDms(lat, lon)}</td><td class="k">Timing-window region</td><td>${esc(region.name)}</td></tr>
+<tr><td class="k">UTM (NAD83)</td><td>${fmtUtm(lat, lon)}</td><td class="k">Map view</td><td><a href="${esc(viewUrl)}">Open this site, view and layers</a></td></tr>
+</table>
+<h2>Screening checks</h2>
+<table><tr><th style="width:22%">Check</th><th style="width:11%">Result</th><th>Details</th><th style="width:22%">Source</th></tr>${checkRows}</table>
+<h2>Map layers at the site (${layerHits.length} active)</h2>
+${layerHits.length ? `<table><tr><th style="width:30%">Layer</th><th>Features at the site</th><th style="width:22%">Source</th><th style="width:12%">Data date</th></tr>${layerRows}</table>` : '<p class="muted">No map layers were turned on. Turn on the layers you need before creating the report.</p>'}
+${skipped.length ? `<p class="small muted">Shown on the map only (cannot be queried at a point): ${esc(skipped.join('; '))}.</p>` : ''}
+<h2>Data sources</h2><p class="small" style="margin:2px 0;">${[...sources].map(esc).join(' · ') || '—'}</p>
+<div class="disclaimer"><b>Decision support only.</b> This report lists what the selected public data sources show at one point at the time it was generated. Data can be incomplete, generalized or out of date; a source marked unavailable was not checked. Timing windows are approximations. It does not replace field surveys, regulatory review, or consultation with Indigenous communities and authorities. Legal land descriptions marked approximate are calculated and must be confirmed against survey records.</div>
+</body></html>`;
+            win.document.open(); win.document.write(html); win.document.close();
+        });
 
         // ── GLOBAL CLEAR ALL ─────────────────────────────────────────────────
         $('btnClearAll').addEventListener('click', () => {
@@ -1655,10 +2755,13 @@
             clearWells();
             clearRap();
             drawnItems.clearLayers();
+            if (legalOutline) { map.removeLayer(legalOutline); legalOutline = null; }
             updateLegend();
+            scheduleHashUpdate();
         });
 
         refreshOverlayUi();
+        if (!restoreFromHash()) updateSiteInfo();
         updateLegend();
     </script>
 </body>
