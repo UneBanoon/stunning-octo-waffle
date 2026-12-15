@@ -911,7 +911,7 @@
         // ── ARCGIS SERVICE METADATA (cached) ─────────────────────────────────
         const esriInfoCache = {}, esriLegendCache = {};
         function esriServiceInfo(url) {
-            if (!esriInfoCache[url]) esriInfoCache[url] = fetch(`${url}?f=json`).then(r => r.json()).catch(() => ({ layers: [] }));
+            if (!esriInfoCache[url]) esriInfoCache[url] = fetchJson(`${url}?f=json`, 20000).catch(() => ({ layers: [] }));
             return esriInfoCache[url];
         }
         // Expand group-layer ids to the ids of the leaf layers beneath them.
@@ -963,10 +963,7 @@
                 tolerance: '6', mapExtent: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(','),
                 imageDisplay: `${sz.x},${sz.y},96`, returnGeometry: 'false', layers: `all:${leaves.join(',')}`,
             });
-            const res = await fetch(`${cfg.url}/identify?${params}`);
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data = await res.json();
-            if (data.error) throw new Error(data.error.message || 'identify failed');
+            const data = await fetchJson(`${cfg.url}/identify?${params}`, 20000);
             const seen = new Set(), hits = [];
             for (const r of (data.results || [])) {
                 if (isDecorationLayer(r.layerName)) continue;
@@ -1071,7 +1068,7 @@
         async function loadEsriLegend(cfg) {
             try {
                 const [leg, leaves] = await Promise.all([
-                    fetch(`${cfg.url}/legend?f=json`).then(r => r.json()),
+                    fetchJson(`${cfg.url}/legend?f=json`, 20000),
                     esriLeafIds(cfg),
                 ]);
                 const want = new Set(leaves);
@@ -1784,8 +1781,18 @@
             try { return await fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal })); }
             finally { clearTimeout(timer); }
         }
+        // Some ArcGIS servers (e.g. DFO) send no CORS headers, so the browser blocks fetch().
+        // ArcGIS REST also answers JSONP (callback=), which isn't subject to CORS: use it as a fallback.
         async function fetchJson(url, ms, opts) {
-            const res = await fetchTimeout(url, ms, opts);
+            let res;
+            try { res = await fetchTimeout(url, ms, opts); }
+            catch (err) {
+                if (err.name === 'AbortError' || !/\/rest\/services\//.test(url) || (opts && opts.method && opts.method !== 'GET')) throw err;
+                const cb = `__esri_${Date.now()}_${++jsonpSeq}`;
+                const data = await jsonp(`${url}${url.includes('?') ? '&' : '?'}callback=${cb}`, cb);
+                if (data && data.error) throw new Error(data.error.message || 'service error');
+                return data;
+            }
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
             if (data && data.error) throw new Error(data.error.message || 'service error');
