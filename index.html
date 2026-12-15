@@ -487,7 +487,7 @@
         const BC_WMS    = 'https://openmaps.gov.bc.ca/geo/pub';
         const DFO_GIS   = 'https://egisp.dfo-mpo.gc.ca/arcgis/rest/services/open_data_donnees_ouvertes';
         const ECCC_GIS  = 'https://maps-cartes.ec.gc.ca/arcgis/rest/services/CWS_SCF';
-        const CWFIS_WMS = 'https://cwfis.cfs.nrcan.gc.ca/geoserver/public/wms';
+        const CWFIF_WMS = 'https://geoserver.cwfif.nrcan.gc.ca/geoserver/wms';   // NRCan's new fire GeoServer
         const GIBS_WMTS = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
         const ATRIS     = 'https://geo.sac-isc.gc.ca/geomatics/rest/services/ATRIS_PRD/ATRIS_E/MapServer';
         const AB_MIMAS  = 'https://geospatial.alberta.ca/mimas/rest/services';
@@ -678,7 +678,7 @@
         let layers = { sara: null, sentinelHub: null, gibs: null };
 
         // ── MAP LAYER CATALOGUE ──────────────────────────────────────────────
-        // type 'wms'     — OGC WMS drawn as image tiles (BC DataBC, CWFIS).
+        // type 'wms'     — OGC WMS drawn as image tiles (BC DataBC, NRCan CWFIF).
         //                  DataBC sends no CORS headers, so identify uses JSONP (jsonp: true).
         // type 'esri'    — ArcGIS MapServer drawn server-side; `sub` limits it to given layer ids
         //                  (group ids are expanded to their sub-layers for identify and legend).
@@ -812,8 +812,9 @@
                 sk('sk_heritage', 'Heritage sensitive lands', 'ParksCultureSport/HeritageSensitivity', { sub: [0] }),
             ] },
             { id: 'fire', title: 'Wildfire', layers: [
-                { id: 'cwfis_hot', name: 'Wildfire hotspots (last 24 h)', region: 'CA', type: 'wms', url: CWFIS_WMS, wmsLayer: 'public:hotspots_last24hrs', source: 'Natural Resources Canada (CWFIS)' },
-                { id: 'cwfis_perim', name: 'Wildfire perimeter estimates (current)', region: 'CA', type: 'wms', url: CWFIS_WMS, wmsLayer: 'public:m3_polygons_current', source: 'Natural Resources Canada (CWFIS)' },
+                { id: 'cwfif_active', name: 'Active wildland fires (national)', region: 'CA', type: 'wms', url: CWFIF_WMS, wmsLayer: 'public:cwfif_national_activefires', source: 'Natural Resources Canada (CWFIF)',
+                  title: ['agency_fire_id', 'national_fire_id'], fields: ['agency_fire_id', 'agency_code', 'stage_of_control_status', 'fire_size', 'response_type', 'status_date'],
+                  note: 'Fires reported by the provincial and territorial agencies, sizes in hectares. Stage of control: OC out of control, BH being held, UC under control.' },
                 bc('bc_fire_pts', 'Wildfires — current locations', 'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_CURRENT_FIRE_PNTS_SP', { title: ['INCIDENT_NAME', 'FIRE_NUMBER'] }),
                 bc('bc_fire_poly', 'Wildfires — current perimeters', 'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_CURRENT_FIRE_POLYS_SP', { title: ['FIRE_NUMBER'] }),
             ] },
