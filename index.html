@@ -445,16 +445,6 @@
         <div id="rapResults"></div>
 
         <hr>
-        <h3>Water proximity</h3>
-        <p class="hint">Uses official hydrography: BC Freshwater Atlas, Alberta base hydrography and Saskatchewan hydrography (1:20,000–1:50,000), plus Natural Resources Canada's Canadian Hydrospatial Network where it has coverage. OpenStreetMap is used only where none of these covers the site (for example, most of Manitoba), and the result says so.</p>
-        <label for="waterRadius">Search radius</label>
-        <select id="waterRadius"><option value="1000">1 km</option><option value="5000" selected>5 km</option><option value="10000">10 km</option></select>
-        <div class="btn-row">
-            <button id="btnWater" class="secondary">Find nearest water</button>
-            <button id="btnWaterClear" class="btn-clear" title="Clear water results" disabled>×</button>
-        </div>
-
-        <hr>
         <h3>Building proximity</h3>
         <label for="buildRadius">Search radius</label>
         <select id="buildRadius"><option value="1000">1 km</option><option value="5000" selected>5 km</option><option value="10000">10 km</option></select>
@@ -753,6 +743,9 @@
                 ab('ab_plants', 'Endangered & threatened plant ranges', 'biota/wildlife_sensitivity_plants_v2'),
             ] },
             { id: 'water', title: 'Water and wetlands', layers: [
+                { id: 'water_nearest', name: 'Nearest water to the site', region: 'CA', type: 'site', source: 'BC Freshwater Atlas; Alberta and Saskatchewan hydrography; NRCan Canadian Hydrospatial Network; OpenStreetMap only where none covers the site',
+                  legend: [{ line: '#0ea5e9', label: 'Distance to nearest water' }, { line: '#0284c7', label: 'Nearby streams and waterbodies' }],
+                  note: 'Searches up to 10 km from the site and re-runs when you move the site.' },
                 bc('bc_streams', 'Freshwater Atlas streams', 'WHSE_BASEMAPPING.FWA_STREAM_NETWORKS_SP', { minZoom: 11, title: ['GNIS_NAME'], fields: ['GNIS_NAME', 'STREAM_ORDER', 'STREAM_MAGNITUDE', 'FEATURE_SOURCE', 'WATERSHED_GROUP_CODE', 'FWA_WATERSHED_CODE', 'BLUE_LINE_KEY'] }),
                 bc('bc_wetlands', 'Freshwater Atlas wetlands', 'WHSE_BASEMAPPING.FWA_WETLANDS_POLY', { minZoom: 10, title: ['GNIS_NAME_1', 'WATERBODY_TYPE'] }),
                 bc('bc_pod', 'Water rights licences (points of diversion)', 'WHSE_WATER_MANAGEMENT.WLS_WATER_RIGHTS_LICENCES_SP', { minZoom: 9, title: ['PRIMARY_LICENSEE_NAME', 'LICENCE_NUMBER'], fields: ['LICENCE_NUMBER', 'LICENCE_STATUS', 'POD_NUMBER', 'POD_SUBTYPE', 'POD_STATUS', 'PURPOSE_USE', 'SOURCE_NAME', 'QUANTITY', 'QUANTITY_UNITS', 'PRIORITY_DATE', 'EXPIRY_DATE', 'WELL_TAG_NUMBER'] }),
@@ -838,6 +831,7 @@
                 return L.esri.dynamicMapLayer(opts);
             }
             if (cfg.type === 'points') return createPointsLayer(cfg);
+            if (cfg.type === 'site') return createWaterLayer(cfg);
             // feature
             const opts = { url: cfg.url, attribution: cfg.source, simplifyFactor: 0.35, precision: 5 };
             if (cfg.fields) opts.fields = cfg.fields;
@@ -1033,7 +1027,7 @@
         }
 
         async function identifyAt(latlng) {
-            const targets = activeOverlays().filter(s => s.cfg.type !== 'feature' && s.cfg.type !== 'points' && !s.cfg.noIdentify);
+            const targets = activeOverlays().filter(s => s.cfg.type !== 'feature' && s.cfg.type !== 'points' && s.cfg.type !== 'site' && !s.cfg.noIdentify);
             if (!targets.length) { hideIdentify(); return; }
             const seq = ++identifySeq;
             showIdentify('Features at clicked point', `<div class="identify-empty">Checking ${targets.length} active layer${targets.length === 1 ? '' : 's'}…</div>`);
@@ -1105,6 +1099,7 @@
                 if (esriLegendCache[cfg.id] === undefined) { esriLegendCache[cfg.id] = '<div class="legend-note">Loading legend…</div>'; loadEsriLegend(cfg); }
                 body = esriLegendCache[cfg.id];
             }
+            if (cfg.summaryHtml) body += cfg.summaryHtml;
             const note = cfg.note ? `<div class="legend-note">${esc(cfg.note)}</div>` : '';
             const h = sourceHealth[cfg.id], dd = dataDates[cfg.id];
             const warn = h && h.status === 'down' ? `<div class="legend-warn">⚠ Source unavailable (${esc(h.reason)}) — nothing is drawn, which does not mean nothing is there.</div>` : '';
@@ -1130,9 +1125,8 @@
         function clearInfraResults() {
             currentFeatureMarkers.clearLayers();
             $('results').innerHTML = '';
-            setClearBtn('btnWaterClear', false);
             setClearBtn('btnBuildClear', false);
-            clearCheck('water'); clearCheck('building');
+            clearCheck('building');
         }
 
         function setTarget(lat, lon, recenter, zoom) {
@@ -1140,6 +1134,7 @@
             targetMarker.setLatLng([lat, lon]);
             if (recenter) map.setView([lat, lon], zoom || map.getZoom());
             clearInfraResults(); // proximity results belong to the previous target
+            const ws = overlayState.water_nearest; if (ws && ws.active && ws.layer) ws.layer.rerun();
             updateSiteInfo();
             scheduleHashUpdate();
         }
@@ -1671,9 +1666,7 @@
             }
         }
 
-        $('btnWater').addEventListener('click', () => fetchWater());
         $('btnBuild').addEventListener('click', () => fetchInfra('building'));
-        $('btnWaterClear').addEventListener('click', clearInfraResults);
         $('btnBuildClear').addEventListener('click', clearInfraResults);
 
         // ── POINT LAYERS: WSC HYDROMETRIC STATIONS AND BC GWELLS WELLS ───────
@@ -2278,6 +2271,7 @@
         }
         async function probeSource(cfg) {
             if (cfg.type === 'wms') return probeImage(wmsProbeUrl(cfg));
+            if (cfg.type === 'site') return { ok: true };
             try { await fetchJson(cfg.probeUrl || `${cfg.url}?f=json`, 20000); return { ok: true }; }
             catch (err) { return { ok: false, why: err.name === 'AbortError' ? 'no answer within 20 s' : `service error (${err.message})` }; }
         }
@@ -2437,81 +2431,98 @@
             return fc.features.map(f => ({ name: f.properties.name.startsWith('Unnamed') ? '' : f.properties.name, type: f.properties.type, geometry: f.geometry }));
         }
 
-        async function fetchWater() {
-            const out = $('results');
-            const radius = parseInt($('waterRadius').value, 10);
-            const lat = currentLat, lon = currentLon;
-            const btn = $('btnWater'); btn.disabled = true;
-            out.innerHTML = '<i>Searching official hydrography…</i>';
+        // Searches outward in steps until water is found; returns what each source said.
+        async function searchWater(lat, lon, radius, status) {
             const govt = WATER_PROVIDERS.filter(p => p.covers(lat, lon));
             const official = govt.filter(p => !p.partial);
             const steps = [250, 1000, 2500, 5000, 10000].filter(s => s < radius).concat([radius]);
             let found = null, failed = new Set(), answered = new Set(), usedOsm = false, osmFailed = false;
-            try {
-                for (const step of steps) {
-                    out.innerHTML = `<i>Searching official hydrography within ${step >= 1000 ? step / 1000 + ' km' : step + ' m'}…</i>`;
-                    const results = await Promise.allSettled(govt.map(p => p.fetch(lat, lon, step).then(feats => ({ p, feats }))));
-                    const cands = [];
-                    results.forEach((r, i) => {
-                        if (r.status === 'rejected') { failed.add(govt[i].label); console.warn(`Water source ${govt[i].label} failed:`, r.reason); return; }
-                        failed.delete(govt[i].label); // a later, larger search that succeeds also covers the smaller one
-                        answered.add(govt[i].label);
-                        for (const f of r.value.feats) {
-                            const near = nearestPointOnGeometry(lat, lon, f.geometry);
-                            if (near.dist <= step) cands.push(Object.assign({}, f, { dist: near.dist, near_lat: near.lat, near_lon: near.lon, source: r.value.p.label }));
-                        }
-                    });
-                    if (cands.length) { cands.sort((a, b) => a.dist - b.dist); found = { cands, step }; break; }
-                    if (official.length && official.every(p => failed.has(p.label))) break;
-                }
-                // OpenStreetMap only where no official provincial source covers the site, or where all of them failed.
-                const officialAnswered = official.some(p => answered.has(p.label));
-                if (!found && !officialAnswered) {
-                    out.innerHTML = '<i>No official hydrography covers this site here — checking OpenStreetMap…</i>';
-                    try {
-                        const feats = await osmWaterNear(lat, lon, radius);
-                        usedOsm = true;
-                        const cands = feats.map(f => { const n = nearestPointOnGeometry(lat, lon, f.geometry); return Object.assign(f, { dist: n.dist, near_lat: n.lat, near_lon: n.lon, source: 'OpenStreetMap (volunteer-mapped)' }); }).filter(f => f.dist <= radius).sort((a, b) => a.dist - b.dist);
-                        if (cands.length) found = { cands, step: radius };
-                    } catch (err) { osmFailed = true; console.warn('OSM water fallback failed:', err); }
-                }
-            } finally { btn.disabled = false; }
+            for (const step of steps) {
+                status(`Searching official hydrography within ${step >= 1000 ? step / 1000 + ' km' : step + ' m'}…`);
+                const results = await Promise.allSettled(govt.map(p => p.fetch(lat, lon, step).then(feats => ({ p, feats }))));
+                const cands = [];
+                results.forEach((r, i) => {
+                    if (r.status === 'rejected') { failed.add(govt[i].label); console.warn(`Water source ${govt[i].label} failed:`, r.reason); return; }
+                    failed.delete(govt[i].label); // a later, larger search that succeeds also covers the smaller one
+                    answered.add(govt[i].label);
+                    for (const f of r.value.feats) {
+                        const near = nearestPointOnGeometry(lat, lon, f.geometry);
+                        if (near.dist <= step) cands.push(Object.assign({}, f, { dist: near.dist, near_lat: near.lat, near_lon: near.lon, source: r.value.p.label }));
+                    }
+                });
+                if (cands.length) { cands.sort((a, b) => a.dist - b.dist); found = { cands, step }; break; }
+                if (official.length && official.every(p => failed.has(p.label))) break;
+            }
+            // OpenStreetMap only where no official provincial source covers the site, or where all of them failed.
+            if (!found && !official.some(p => answered.has(p.label))) {
+                status('No official hydrography covers this site — checking OpenStreetMap…');
+                try {
+                    const feats = await osmWaterNear(lat, lon, radius);
+                    usedOsm = true;
+                    const cands = feats.map(f => { const n = nearestPointOnGeometry(lat, lon, f.geometry); return Object.assign(f, { dist: n.dist, near_lat: n.lat, near_lon: n.lon, source: 'OpenStreetMap (volunteer-mapped)' }); }).filter(f => f.dist <= radius).sort((a, b) => a.dist - b.dist);
+                    if (cands.length) found = { cands, step: radius };
+                } catch (err) { osmFailed = true; console.warn('OSM water fallback failed:', err); }
+            }
+            return { found, failed, answered, usedOsm, osmFailed };
+        }
 
-            currentFeatureMarkers.clearLayers();
-            setClearBtn('btnWaterClear', false); setClearBtn('btnBuildClear', false);
+        // Draws the search result into `group` and returns the legend summary HTML.
+        function renderWater(res, lat, lon, radius, group) {
+            const { found, failed, answered, usedOsm, osmFailed } = res;
             const srcList = [...answered].concat(usedOsm ? ['OpenStreetMap (volunteer-mapped)'] : []);
-            const failNote = failed.size ? `<div class="msg-error">No answer from: ${esc([...failed].join('; '))}. Water mapped only in ${failed.size === 1 ? 'that source' : 'those sources'} could not be checked.</div>` : '';
+            const failNote = failed.size ? `<div class="legend-warn">No answer from: ${esc([...failed].join('; '))}. Water mapped only in ${failed.size === 1 ? 'that source' : 'those sources'} could not be checked.</div>` : '';
             if (!found) {
                 const status = (osmFailed || (!answered.size && !usedOsm)) ? 'failed' : 'none';
-                const msg = status === 'failed' ? 'The water search could not reach any data source. Try again in a minute.'
-                    : `No mapped water within ${radius / 1000} km in ${esc(srcList.join(', ') || 'the available sources')}.`;
-                out.innerHTML = `<div class="result-card">${msg}${failNote}</div>`;
-                recordCheck('water', { status, summary: msg.replace(/<[^>]+>/g, ''), source: srcList.join('; '), radius, failedSources: [...failed] });
-                return;
+                const msg = status === 'failed' ? 'The water search could not reach any data source. Turn the layer off and on to try again.'
+                    : `No mapped water within ${radius / 1000} km in ${srcList.join(', ') || 'the available sources'}.`;
+                recordCheck('water', { status, summary: msg, source: srcList.join('; '), radius, failedSources: [...failed] });
+                return `<div style="font-size:0.8rem;margin:4px 0;">${esc(msg)}</div>${failNote}`;
             }
             const nearest = found.cands[0];
             const label = (f) => f.name ? `${f.name} (${f.type})` : f.type;
-            L.polyline([[lat, lon], [nearest.near_lat, nearest.near_lon]], { color: '#0ea5e9', dashArray: '5,5' }).bindTooltip(`Nearest water: ${Math.round(nearest.dist).toLocaleString()} m`, { sticky: true }).addTo(currentFeatureMarkers);
-            L.circleMarker([nearest.near_lat, nearest.near_lon], { radius: 5, color: '#0ea5e9', fillColor: '#fff', fillOpacity: 1, weight: 2 }).bindPopup(`<b>Nearest point on ${esc(label(nearest))}</b><br>${Math.round(nearest.dist).toLocaleString()} m from site<br><span class="hint">${esc(nearest.source)}</span>`).addTo(currentFeatureMarkers);
             L.geoJSON({ type: 'FeatureCollection', features: found.cands.slice(0, 40).map(f => ({ type: 'Feature', properties: { label: label(f), dist: f.dist, source: f.source }, geometry: f.geometry })) }, {
                 style: () => ({ color: '#0284c7', weight: 2, fillColor: '#38bdf8', fillOpacity: 0.35 }),
                 pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 5, color: '#0284c7' }),
                 onEachFeature: (f, l) => l.bindPopup(`<b>${esc(f.properties.label)}</b><br>${Math.round(f.properties.dist).toLocaleString()} m from site<br><span class="hint">${esc(f.properties.source)}</span>`),
-            }).addTo(currentFeatureMarkers);
+            }).addTo(group);
+            L.polyline([[lat, lon], [nearest.near_lat, nearest.near_lon]], { color: '#0ea5e9', dashArray: '5,5' }).bindTooltip(`Nearest water: ${Math.round(nearest.dist).toLocaleString()} m`, { sticky: true }).addTo(group);
+            L.circleMarker([nearest.near_lat, nearest.near_lon], { radius: 5, color: '#0ea5e9', fillColor: '#fff', fillOpacity: 1, weight: 2 }).bindPopup(`<b>Nearest point on ${esc(label(nearest))}</b><br>${Math.round(nearest.dist).toLocaleString()} m from site<br><span class="hint">${esc(nearest.source)}</span>`).addTo(group);
             const seen = new Set(), others = [];
             for (const f of found.cands.slice(1)) { const k = label(f); if (seen.has(k) || k === label(nearest)) continue; seen.add(k); others.push(f); if (others.length === 3) break; }
-            out.innerHTML = `<div class="result-card"><p class="result-kicker">Nearest water</p><b>${esc(nearest.name || 'Unnamed')}</b><br>Type: ${esc(nearest.type)}<br>Distance: ${Math.round(nearest.dist).toLocaleString()} m` +
-                (others.length ? `<div class="hint" style="margin-top:4px;">Also nearby: ${others.map(f => `${esc(label(f))} — ${Math.round(f.dist).toLocaleString()} m`).join('; ')}</div>` : '') +
-                `<div class="hint" style="margin-top:4px;">Source: ${esc(nearest.source)}${nearest.source.startsWith('OpenStreetMap') ? ' — no official hydrography covers this site in the app; verify on the ground.' : ''}</div>${failNote}</div>`;
-            setClearBtn('btnWaterClear', true);
             recordCheck('water', { status: 'found', summary: `${nearest.name || 'Unnamed'} (${nearest.type}) — ${Math.round(nearest.dist).toLocaleString()} m`, source: nearest.source, radius, failedSources: [...failed],
                 rows: [nearest].concat(others).map(f => ({ item: f.name || 'Unnamed', value: `${Math.round(f.dist)} m`, detail: `${f.type}; ${f.source}` })) });
+            return `<div style="font-size:0.8rem;margin:4px 0;"><b>${esc(nearest.name || 'Unnamed')}</b> (${esc(nearest.type)}) — <b>${Math.round(nearest.dist).toLocaleString()} m</b> from the site` +
+                (others.length ? `<br>Also nearby: ${others.map(f => `${esc(label(f))} — ${Math.round(f.dist).toLocaleString()} m`).join('; ')}` : '') +
+                `</div><div class="legend-note">Source: ${esc(nearest.source)}${nearest.source.startsWith('OpenStreetMap') ? ' — no official hydrography covers this site; verify on the ground.' : ''}</div>${failNote}`;
+        }
+
+        // Map layer: finds and draws the nearest water to the site, and re-runs when the site moves.
+        const WATER_RADIUS = 10000;
+        function createWaterLayer(cfg) {
+            const group = L.layerGroup();
+            let seq = 0;
+            const setSummary = (html) => { cfg.summaryHtml = html; updateLegend(); };
+            const run = async () => {
+                if (!map.hasLayer(group)) return;
+                const my = ++seq, lat = currentLat, lon = currentLon;
+                group.clearLayers(); clearCheck('water');
+                setSummary('<div class="legend-note">Searching official hydrography…</div>');
+                let res;
+                try { res = await searchWater(lat, lon, WATER_RADIUS, (msg) => { if (my === seq) setSummary(`<div class="legend-note">${esc(msg)}</div>`); }); }
+                catch (err) { console.warn('Water search failed:', err); res = { found: null, failed: new Set(), answered: new Set(), usedOsm: false, osmFailed: true }; }
+                if (my !== seq || !map.hasLayer(group)) return;
+                setSummary(renderWater(res, lat, lon, WATER_RADIUS, group));
+            };
+            group.rerun = run;
+            group.on('add', run);
+            group.on('remove', () => { seq++; group.clearLayers(); cfg.summaryHtml = ''; clearCheck('water'); });
+            return group;
         }
 
         // ── FEATURES AT A POINT FOR THE REPORT (all active layers) ──────────
         async function featuresAtPoint(lat, lon) {
             const latlng = L.latLng(lat, lon);
-            return Promise.all(activeOverlays().filter(s => !s.cfg.noIdentify).map(async (s) => {
+            return Promise.all(activeOverlays().filter(s => !s.cfg.noIdentify && s.cfg.type !== 'site').map(async (s) => {
                 const cfg = s.cfg;
                 try {
                     let hits;
