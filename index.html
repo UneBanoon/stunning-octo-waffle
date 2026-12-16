@@ -315,7 +315,7 @@
                 <div class="brand-name">FieldScreen</div>
                 <div class="brand-sub">Environmental screening for pipeline and energy projects in BC, Alberta, Saskatchewan and Manitoba</div>
             </div>
-            <nav class="top-links" aria-label="Site"><a href="help.html">Help</a></nav>
+            <nav class="top-links" aria-label="Site"><a href="help.html">Help</a><a id="openFullLink" href="./" target="_blank" rel="noopener" hidden>Open in a new tab</a></nav>
             <span class="poc-tag">Proof of concept</span>
         </div>
     </header>
@@ -496,6 +496,13 @@
 
         // ── SMALL HELPERS ────────────────────────────────────────────────────
         const $ = (id) => document.getElementById(id);
+        // Shown inside another page's iframe (e.g. a SharePoint Embed web part), where the host page may block location, pop-ups or clipboard.
+        const IN_IFRAME = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+        if (IN_IFRAME) {
+            const full = $('openFullLink');
+            if (full) { full.hidden = false; full.addEventListener('click', () => { full.href = location.href; }); }
+        }
+        const FRAME_HINT = IN_IFRAME ? ' This page is shown inside another site, which may not allow it — use “Open in a new tab” at the top.' : '';
         function esc(v) {
             return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         }
@@ -2204,7 +2211,7 @@
                 setTarget(lat, lon, true, Math.max(map.getZoom(), 15));
                 setSearchMsg(`Your location (accurate to about ${Math.round(accuracy).toLocaleString()} m).`);
             }, (err) => {
-                setSearchMsg(err.code === 1 ? 'Location permission was declined. Allow location access for this site in your browser settings to use this.' : 'Could not get your location — check that location services are on.', true);
+                setSearchMsg((err.code === 1 ? 'Location permission was declined. Allow location access for this site in your browser settings to use this.' : 'Could not get your location — check that location services are on.') + FRAME_HINT, true);
             }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
         });
 
@@ -2555,7 +2562,7 @@
         const csvCell = (v) => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
         $('btnReport').addEventListener('click', async () => {
             const win = window.open('', '_blank');
-            if (!win) { $('shareMsg').textContent = 'Your browser blocked the report window — allow pop-ups for this site and try again.'; return; }
+            if (!win) { $('shareMsg').textContent = 'Your browser blocked the report window — allow pop-ups for this site and try again.' + FRAME_HINT; return; }
             win.document.write('<!DOCTYPE html><title>Preparing screening report…</title><p style="font-family:sans-serif;padding:24px;">Preparing the screening report — checking the active map layers at the site…</p>');
             const lat = currentLat, lon = currentLon, now = new Date();
             clearTimeout(hashTimer);
