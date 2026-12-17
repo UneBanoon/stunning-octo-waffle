@@ -293,6 +293,17 @@
         .data-date { color: #555; }
         .legend-warn { color: #a90004; font-weight: 700; font-size: 0.75rem; margin-top: 3px; }
         .report-row button { margin-bottom: 0; }
+        /* Add your own map file */
+        .upload-warning { background: #f9f4d4; border-left: 5px solid var(--gc-warning); padding: 9px 11px; font-size: 0.84rem; line-height: 1.45; color: var(--gc-text); margin: 4px 0 8px; }
+        .upload-warning strong { display: block; margin-bottom: 3px; color: #8f4300; }
+        .upload-ack { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; font-size: 0.86rem; margin: 8px 0; cursor: pointer; }
+        .upload-ack input { margin-top: 3px; flex: none; width: auto; }
+        #btnUpload:disabled { background: #f1f1f1; color: #9a9a9a; border-color: #e5e5e5; cursor: not-allowed; }
+        .upload-list { list-style: none; padding: 0; margin: 8px 0 0; }
+        .upload-list li { display: flex; align-items: center; gap: 6px; border: 1px solid var(--gc-border); border-left: 5px solid var(--swatch, var(--gc-navy)); padding: 5px 6px 5px 8px; margin-bottom: 5px; font-size: 0.84rem; background: #fff; }
+        .upload-list .u-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+        .upload-list .u-name small { display: block; color: #555; font-size: 0.74rem; }
+        .upload-list button { width: auto; margin: 0; padding: 3px 8px; font-size: 0.8rem; }
         @media (max-width: 800px) {
             body { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto; }
             #gc-header .brand { padding: 8px 14px; gap: 10px; }
@@ -364,6 +375,19 @@
         <label for="overlayOpacity">Layer opacity: <span id="overlayOpacityLabel">75%</span></label>
         <input type="range" id="overlayOpacity" min="20" max="100" value="75">
         <button id="btnOverlaysOff" class="secondary">Turn off all map layers</button>
+
+        <hr>
+        <h3>Add your own map file</h3>
+        <div class="upload-warning" role="note" id="uploadWarning">
+            <strong><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Public website: unclassified information only</strong>
+            Only add files that are <b>Unclassified</b>. Do not add Protected (A, B or C) or classified information, personal information, or anything confidential to your organization or a client. The file is read in your browser and is not sent to or saved on any server, but this public site is not approved for sensitive information.
+        </div>
+        <label class="upload-ack" for="uploadAck"><input type="checkbox" id="uploadAck" aria-describedby="uploadWarning"> I confirm this file is unclassified and contains no protected or sensitive information.</label>
+        <input type="file" id="uploadFile" accept=".zip,.shp,.dbf,.prj,.cpg,.kml,.kmz" multiple hidden>
+        <button id="btnUpload" class="secondary" type="button" disabled><i class="fa-solid fa-file-arrow-up"></i> Choose a file to show on the map</button>
+        <p class="hint">Shapefile as a <b>.zip</b>, or pick its <b>.shp</b>, <b>.dbf</b> and <b>.prj</b> files together. Google Earth <b>.kml</b> or <b>.kmz</b>. Up to 50&nbsp;MB. Your files are not saved in <b>Copy link</b> or the screening report, and they are gone when you close the page.</p>
+        <div id="uploadMsg" class="msg-info" role="status"></div>
+        <ul id="uploadList" class="upload-list"></ul>
 
         <hr>
         <h3>Recent satellite imagery</h3>
@@ -457,7 +481,7 @@
 
         <hr>
         <button id="btnClearAll" class="btn-clear-all">Clear all layers</button>
-        <p class="date-modified">Date modified: 2026-12-14</p>
+        <p class="date-modified">Date modified: 2026-12-17</p>
     </div>
 
     <div id="map"></div>
@@ -2646,6 +2670,169 @@ ${skipped.length ? `<p class="small muted">Shown on the map only (cannot be quer
             win.document.open(); win.document.write(html); win.document.close();
         });
 
+        // ── ADD YOUR OWN MAP FILE (SHP / KML / KMZ, read in the browser only) ──
+        // The readers are loaded from vendor/ the first time someone adds a file.
+        const UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
+        const UPLOAD_COLOURS = ['#7b1fa2', '#e65100', '#00838f', '#c2185b', '#2e7d32', '#1565c0'];
+        const UPLOAD_STYLE_KEYS = /^(stroke|stroke-width|stroke-opacity|fill|fill-opacity|marker-color|marker-size|marker-symbol|icon|icon-.*|label-.*|styleUrl|styleHash|styleMap|visibility)$/i;
+        const userLayers = [];
+        let userLayerSeq = 0;
+        const scriptCache = {};
+        function loadScript(src) {
+            if (!scriptCache[src]) scriptCache[src] = new Promise((resolve, reject) => {
+                const el = document.createElement('script');
+                el.src = src; el.async = true;
+                el.onload = resolve;
+                el.onerror = () => { delete scriptCache[src]; reject(new Error('Could not load the file reader. Check your connection and try again.')); };
+                document.head.appendChild(el);
+            });
+            return scriptCache[src];
+        }
+        const extOf = (name) => (name.match(/\.([^.]+)$/) || ['', ''])[1].toLowerCase();
+        const baseOf = (name) => name.replace(/\.[^.]+$/, '');
+        function setUploadMsg(text, isError) {
+            const el = $('uploadMsg');
+            el.textContent = text || '';
+            el.className = isError ? 'msg-error' : 'msg-info';
+        }
+
+        async function kmlToGeojson(text) {
+            await loadScript('vendor/togeojson-7.1.4.umd.js');
+            const dom = new DOMParser().parseFromString(text, 'text/xml');
+            if (dom.getElementsByTagName('parsererror').length) throw new Error('The KML file could not be read (it is not valid XML).');
+            return toGeoJSON.kml(dom);
+        }
+        async function readKmz(file) {
+            await loadScript('vendor/jszip-3.10.1.min.js');
+            const zip = await JSZip.loadAsync(await file.arrayBuffer());
+            const kmls = Object.values(zip.files).filter(f => !f.dir && /\.kml$/i.test(f.name));
+            if (!kmls.length) throw new Error('No .kml file was found inside the KMZ.');
+            kmls.sort((a, b) => (/(^|\/)doc\.kml$/i.test(b.name) ? 1 : 0) - (/(^|\/)doc\.kml$/i.test(a.name) ? 1 : 0));
+            const features = [];
+            for (const k of kmls) features.push(...(await kmlToGeojson(await k.async('string'))).features);
+            return { type: 'FeatureCollection', features };
+        }
+        // Coordinates far outside latitude/longitude mean the data are projected and the .prj is missing.
+        function looksProjected(fc) {
+            let bad = false;
+            const walk = (c) => { if (bad || !Array.isArray(c)) return; if (typeof c[0] === 'number') { if (Math.abs(c[0]) > 180 || Math.abs(c[1]) > 90) bad = true; } else c.forEach(walk); };
+            for (const f of fc.features) { if (f.geometry) walk(f.geometry.coordinates || (f.geometry.geometries || []).map(g => g.coordinates)); if (bad) break; }
+            return bad;
+        }
+
+        // Returns [{ name, geojson, note }] for one pick of files.
+        async function readUploadFiles(files) {
+            const out = [], loose = {}, skipped = [];
+            for (const f of files) {
+                const ext = extOf(f.name);
+                if (ext === 'kml') out.push({ name: f.name, geojson: await kmlToGeojson(await f.text()) });
+                else if (ext === 'kmz') out.push({ name: f.name, geojson: await readKmz(f) });
+                else if (ext === 'zip') {
+                    await loadScript('vendor/shp-6.2.0.min.js');
+                    let res;
+                    try { res = await shp(await f.arrayBuffer()); }
+                    catch (e) { throw new Error(`${f.name}: no shapefile could be read from this zip. It needs at least a .shp file, plus .dbf for attributes and .prj for the projection.`); }
+                    (Array.isArray(res) ? res : [res]).forEach(g => out.push({ name: g.fileName ? `${g.fileName} (${f.name})` : f.name, geojson: g }));
+                } else if (['shp', 'dbf', 'prj', 'cpg', 'shx'].includes(ext)) (loose[baseOf(f.name).toLowerCase()] = loose[baseOf(f.name).toLowerCase()] || { name: baseOf(f.name) })[ext] = f;
+                else skipped.push(f.name);
+            }
+            for (const set of Object.values(loose)) {
+                if (!set.shp) throw new Error(`${set.name}: the .shp file is missing. Pick the .shp, .dbf and .prj files together, or add the shapefile as a .zip.`);
+                await loadScript('vendor/shp-6.2.0.min.js');
+                const parts = { shp: await set.shp.arrayBuffer() };
+                if (set.dbf) parts.dbf = await set.dbf.arrayBuffer();
+                if (set.prj) parts.prj = await set.prj.text();
+                if (set.cpg) parts.cpg = await set.cpg.text();
+                const g = await shp(parts);
+                const notes = [];
+                if (!set.dbf) notes.push('no .dbf, so there are no attributes');
+                if (!set.prj) notes.push('no .prj, so latitude/longitude was assumed');
+                out.push({ name: `${set.name}.shp`, geojson: g, note: notes.join('; ') });
+            }
+            return { layers: out, skipped };
+        }
+
+        function userPopupHtml(name, raw) {
+            // KML descriptions can arrive as { "@type": "html", value }; show their text.
+            const props = {};
+            Object.entries(raw || {}).forEach(([k, v]) => { props[k] = v && typeof v === 'object' && 'value' in v ? v.value : v; });
+            const keys = Object.keys(props || {}).filter(k => !UPLOAD_STYLE_KEYS.test(k) && !isBlank(props[k]) && typeof props[k] !== 'object');
+            const titleKey = ['name', 'Name', 'NAME', ...TITLE_FIELDS].find(k => !isBlank((props || {})[k]));
+            const title = titleKey ? props[titleKey] : 'Feature';
+            const rows = keys.filter(k => k !== titleKey).slice(0, 25).map(k => {
+                let v = String(props[k]);
+                if (k === 'description') v = v.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); // KML descriptions are HTML; show them as text
+                if (v.length > 300) v = v.slice(0, 300) + '…';
+                return `<tr><td style="font-weight:600;padding-right:6px;vertical-align:top;">${esc(k)}</td><td>${esc(v)}</td></tr>`;
+            }).join('');
+            return `<div class="info-popup"><h4>${esc(title)}</h4><div class="sub">Your file: ${esc(name)}</div>${rows ? `<table style="font-size:0.78rem;">${rows}</table>` : '<span class="hint">No attributes.</span>'}</div>`;
+        }
+
+        function addUserLayer({ name, geojson, note }) {
+            const features = (geojson.features || []).filter(f => f && f.geometry);
+            if (!features.length) throw new Error(`${name}: the file has no features with a location.`);
+            const fc = { type: 'FeatureCollection', features };
+            if (looksProjected(fc)) throw new Error(`${name}: the coordinates are not latitude/longitude. Add the shapefile's .prj file too (or a .zip that includes it) so it can be placed on the map.`);
+            const colour = UPLOAD_COLOURS[userLayerSeq % UPLOAD_COLOURS.length];
+            const id = ++userLayerSeq;
+            const renderer = L.canvas({ padding: 0.5 });
+            const layer = L.geoJSON(fc, {
+                style: (f) => { const p = f.properties || {}; return { renderer, color: p.stroke || colour, weight: Number(p['stroke-width']) || 2.5, opacity: p['stroke-opacity'] != null ? Number(p['stroke-opacity']) : 0.95, fillColor: p.fill || colour, fillOpacity: p['fill-opacity'] != null ? Math.min(Number(p['fill-opacity']), 0.5) : 0.2 }; },
+                pointToLayer: (f, latlng) => L.circleMarker(latlng, { renderer, radius: 6, color: '#fff', weight: 1.5, fillColor: (f.properties || {})['marker-color'] || colour, fillOpacity: 0.95 }),
+                onEachFeature: (f, l) => l.bindPopup(() => userPopupHtml(name, f.properties), { maxWidth: 340 }),
+            }).addTo(map);
+            userLayers.push({ id, name, layer, colour, count: features.length, note });
+            renderUserLayers();
+            const b = layer.getBounds();
+            if (b.isValid()) map.fitBounds(b, { padding: [30, 30], maxZoom: 16 });
+            return features.length;
+        }
+        function removeUserLayer(id) {
+            const i = userLayers.findIndex(u => u.id === id);
+            if (i < 0) return;
+            map.removeLayer(userLayers[i].layer);
+            userLayers.splice(i, 1);
+            renderUserLayers();
+        }
+        function clearUserLayers() {
+            userLayers.forEach(u => map.removeLayer(u.layer));
+            userLayers.length = 0;
+            renderUserLayers();
+            setUploadMsg('');
+        }
+        function renderUserLayers() {
+            $('uploadList').innerHTML = userLayers.map(u => `<li style="--swatch:${u.colour}"><span class="u-name">${esc(u.name)}<small>${u.count.toLocaleString()} feature${u.count === 1 ? '' : 's'}${u.note ? ` · ${esc(u.note)}` : ''}</small></span><button type="button" class="secondary" data-uzoom="${u.id}" title="Zoom to this file">Zoom</button><button type="button" class="btn-clear" data-uremove="${u.id}" title="Remove this file from the map" aria-label="Remove ${esc(u.name)}">×</button></li>`).join('');
+        }
+        $('uploadList').addEventListener('click', (e) => {
+            const z = e.target.closest('[data-uzoom]'), r = e.target.closest('[data-uremove]');
+            if (z) { const u = userLayers.find(x => x.id === Number(z.dataset.uzoom)); if (u && u.layer.getBounds().isValid()) map.fitBounds(u.layer.getBounds(), { padding: [30, 30], maxZoom: 16 }); }
+            if (r) removeUserLayer(Number(r.dataset.uremove));
+        });
+        $('uploadAck').addEventListener('change', () => { $('btnUpload').disabled = !$('uploadAck').checked; });
+        $('btnUpload').addEventListener('click', () => { if ($('uploadAck').checked) $('uploadFile').click(); });
+        $('uploadFile').addEventListener('change', async (e) => {
+            const files = [...e.target.files];
+            e.target.value = '';
+            if (!files.length || !$('uploadAck').checked) return;
+            const tooBig = files.find(f => f.size > UPLOAD_MAX_BYTES);
+            if (tooBig) { setUploadMsg(`${tooBig.name} is larger than 50 MB. Clip or simplify it first.`, true); return; }
+            setUploadMsg('Reading your file…');
+            try {
+                const { layers: found, skipped } = await readUploadFiles(files);
+                if (!found.length) throw new Error('Choose a .zip shapefile, .shp (with .dbf and .prj), .kml or .kmz file.');
+                const errors = [];
+                let total = 0;
+                for (const item of found) { try { total += addUserLayer(item); } catch (err) { errors.push(err.message); } }
+                const ok = found.length - errors.length;
+                const parts = [];
+                if (ok) parts.push(`Added ${ok} file${ok === 1 ? '' : 's'} (${total.toLocaleString()} feature${total === 1 ? '' : 's'}). Click a feature for its attributes.`);
+                if (skipped.length) parts.push(`Skipped: ${skipped.join(', ')}.`);
+                setUploadMsg([...parts, ...errors].join(' '), !ok);
+            } catch (err) {
+                setUploadMsg(err.message || 'The file could not be read.', true);
+            }
+        });
+
         // ── GLOBAL CLEAR ALL ─────────────────────────────────────────────────
         $('btnClearAll').addEventListener('click', () => {
             allOverlaysOff();
@@ -2655,6 +2842,7 @@ ${skipped.length ? `<p class="small muted">Shown on the map only (cannot be quer
             clearInfraResults();
             clearRap();
             drawnItems.clearLayers();
+            clearUserLayers();
             if (legalOutline) { map.removeLayer(legalOutline); legalOutline = null; }
             updateLegend();
             scheduleHashUpdate();

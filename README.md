@@ -44,6 +44,13 @@ A grouped checklist of 53 toggleable overlays. Each layer is tagged **BC**, **AB
 
 To add a layer, append one entry to `OVERLAY_GROUPS` in `index.html` — the checklist, legend and identify pick it up automatically.
 
+### 📂 Add Your Own Map File
+- Show a shapefile (`.zip`, or `.shp` + `.dbf` + `.prj` picked together), `.kml` or `.kmz` on the map, up to 50 MB per file
+- Shapefiles are reprojected from their `.prj`; KML colours are kept; click a feature for its attributes
+- Read entirely in the browser (nothing is uploaded to a server) and not saved in shared links or the report
+- **Public-site warning:** users must confirm the file is Unclassified with no Protected or sensitive information before choosing a file
+- Readers (shpjs, @tmcw/togeojson, JSZip) are vendored in `vendor/` and load only when a file is added
+
 ### 🛰 Recent Satellite Imagery
 Dated imagery from NASA GIBS — free, no account or key:
 - **Sentinel-2** and **Landsat 8/9** true colour (HLS, 30 m)
