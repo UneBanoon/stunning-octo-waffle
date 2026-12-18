@@ -44,6 +44,12 @@ A grouped checklist of 53 toggleable overlays. Each layer is tagged **BC**, **AB
 
 To add a layer, append one entry to `OVERLAY_GROUPS` in `index.html` — the checklist, legend and identify pick it up automatically.
 
+### 📄 Screening Report
+- One click checks every map layer for the site's province (BC, AB, SK or MB) plus all national layers, and runs the nearest-water search; no need to turn layers on first
+- Province is decided by longitude for straight borders (both provinces checked within ~1.5 km) and by the Alberta Township System south of 53.85°N, where the BC–AB border follows the continental divide
+- Layers are identified at a fixed close-up view of the site (not the current map view), retried once, and flagged "Source unavailable" if they still fail
+- Results grouped by theme with a count of layers that have features; print/PDF or CSV export
+
 ### 📂 Add Your Own Map File
 - Show a shapefile (`.zip`, or `.shp` + `.dbf` + `.prj` picked together), `.kml` or `.kmz` on the map, up to 50 MB per file
 - Shapefiles are reprojected from their `.prj`; KML colours are kept; click a feature for its attributes
