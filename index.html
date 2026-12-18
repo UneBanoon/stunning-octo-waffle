@@ -366,7 +366,7 @@
             <button id="btnShare" class="secondary" type="button"><i class="fa-solid fa-link"></i> Copy link</button>
         </div>
         <div id="shareMsg" class="hint"></div>
-        <p class="hint">The report checks every map layer for the site's province (BC, Alberta, Saskatchewan or Manitoba) plus the national layers, and finds the nearest water. You don't need to turn layers on first. It also lists any other checks you have run. Print it or save it as a PDF, or download a spreadsheet.</p>
+        <p class="hint">The report searches every map layer for the site's province (BC, Alberta, Saskatchewan or Manitoba) plus the national layers within 1&nbsp;km, and shows whether the closest feature is at the site or within 100&nbsp;m, 500&nbsp;m or 1&nbsp;km. It also runs SARA critical habitat, restricted activity periods, nearest water and nearest building. You don't need to turn anything on first. Print it or save it as a PDF, or download a spreadsheet.</p>
 
         <hr>
         <h3>Map layers</h3>
@@ -722,13 +722,13 @@
 
         const OVERLAY_GROUPS = [
             { id: 'energy', title: 'Pipelines, wells and energy', open: true, layers: [
-                { id: 'cer_pipe', name: 'CER-regulated pipeline systems', region: 'CA', type: 'feature', source: 'Canada Energy Regulator',
+                { id: 'cer_pipe', name: 'CER-regulated pipeline systems', region: 'CA', type: 'feature', source: 'Canada Energy Regulator', title: ['Pipeline_Name'],
                   url: `${CER_AGOL}/CER_Pipeline_Systems_WGS84_view/FeatureServer/3`,
                   style: (f) => ({ color: PIPE_COLORS[String(f.properties.Commodity || '').trim()] || '#f43f5e', weight: 4, opacity: 0.95 }),
                   legend: [{ line: PIPE_COLORS.Gas, label: 'Natural gas' }, { line: PIPE_COLORS.Liquid, label: 'Liquids (oil / products)' }],
                   note: 'Major systems only; generalized routes.',
                   popup: (p) => `<div class="info-popup"><h4>${esc(p.Pipeline_Name)}</h4>${popupTable([['Company', p.Company], ['Commodity', String(p.Commodity || '').trim()]])}<div class="popup-footer">Source: Canada Energy Regulator — generalized route, not for locating pipe.</div></div>` },
-                { id: 'cer_inc', name: 'CER pipeline incidents', region: 'CA', type: 'feature', source: 'Canada Energy Regulator',
+                { id: 'cer_inc', name: 'CER pipeline incidents', region: 'CA', type: 'feature', source: 'Canada Energy Regulator', title: ['Incident_N'],
                   url: `${CER_AGOL}/Incident_Data_English_20191007_View/FeatureServer/0`,
                   point: (f) => ({ radius: 6, color: '#fff', weight: 1.5, fillColor: f.properties.Significan === 'Yes' ? '#b91c1c' : '#f97316', fillOpacity: 0.9 }),
                   legend: [{ dot: '#b91c1c', label: 'Significant incident' }, { dot: '#f97316', label: 'Other incident' }],
@@ -738,7 +738,7 @@
                 bc('bc_pipe_appl', 'BCER pipeline segments (applications)', 'WHSE_MINERAL_TENURE.OG_PIPELINE_SEGMENT_APPL_SP', { minZoom: 9, title: ['PROPONENT'] }),
                 bc('bc_row', 'BCER pipeline rights-of-way (permitted)', 'WHSE_MINERAL_TENURE.OG_PIPELINE_AREA_PERMIT_SP', { minZoom: 11, title: ['PROPONENT'] }),
                 bc('bc_fac', 'BCER oil & gas facilities (permitted)', 'WHSE_MINERAL_TENURE.OG_FACILITY_LOCATNS_PERMIT_SP', { minZoom: 9, title: ['FACILITY_NAME', 'PROPONENT'] }),
-                { id: 'aer_pipe', name: 'AER-regulated pipelines', region: 'AB', type: 'feature', source: 'Alberta Energy Regulator (hosted by CER)',
+                { id: 'aer_pipe', name: 'AER-regulated pipelines', region: 'AB', type: 'feature', source: 'Alberta Energy Regulator (hosted by CER)', title: ['COMP_NAME'],
                   url: `${CER_AGOL}/AER_Regulated_Pipelines_v1/FeatureServer/0`, minZoom: 12,
                   fields: ['OBJECTID', 'LIC_LI_NO', 'COMP_NAME', 'SEG_STATUS', 'SUBSTANCE1', 'OUT_DIAMET', 'PIPE_MAOP', 'H2S_CONT', 'PIP_MATERL', 'FROM_FAC', 'FROM_LOC', 'TO_FAC', 'TO_LOC', 'SEG_LENGTH'],
                   style: (f) => ({ color: AER_STATUS_COLORS[f.properties.SEG_STATUS] || '#fb923c', weight: 2.5, opacity: 0.95 }),
@@ -1426,7 +1426,7 @@
             updateLegend();
         }
 
-        $('btnSara').addEventListener('click', async () => {
+        async function runSara() {
             const btn = $('btnSara'); btn.innerText = "Loading…"; btn.disabled = true;
             const radius = parseInt($('saraRadius').value, 10);
             const out = $('saraResults');
@@ -1458,10 +1458,14 @@
                     out.innerHTML = `<div class="result-card" style="background:#fdf2f8;border-color:#fbcfe8;"><b>${features.length} SARA CH polygon${features.length===1?'':'s'} within ${(radius/1000)}&nbsp;km</b><br><span style="font-size:0.78rem;">${finalCount} final, ${propCount} proposed<br><b>${uniqueSpecies.length} species:</b> ${esc(uniqueSpecies.slice(0, 8).join(', '))}${uniqueSpecies.length > 8 ? `, + ${uniqueSpecies.length - 8} more` : ''}</span>${truncated}</div>`;
                     setClearBtn('btnSaraClear', true);
                     const bySpecies = {};
-                    features.forEach(f => { const k = f.properties.common_name; (bySpecies[k] = bySpecies[k] || { final: 0, proposed: 0 })[f.properties.ch_status === 'Final' ? 'final' : 'proposed']++; });
+                    features.forEach(f => {
+                        const k = f.properties.common_name, sp = bySpecies[k] = bySpecies[k] || { final: 0, proposed: 0, dist: Infinity };
+                        sp[f.properties.ch_status === 'Final' ? 'final' : 'proposed']++;
+                        sp.dist = Math.min(sp.dist, nearestPointOnGeometry(currentLat, currentLon, f.geometry).dist);
+                    });
                     recordCheck('sara', { status: 'found', summary: `${features.length} polygon${features.length === 1 ? '' : 's'} within ${radius / 1000} km — ${uniqueSpecies.length} species (${finalCount} final, ${propCount} proposed)${features.length < totalAll ? `; showing ${features.length} of ${totalAll}` : ''}`,
                         source: 'Environment and Climate Change Canada — Critical Habitat (CWS)', radius,
-                        rows: uniqueSpecies.map(sp => ({ item: sp, value: '', detail: [bySpecies[sp].final ? `${bySpecies[sp].final} final` : '', bySpecies[sp].proposed ? `${bySpecies[sp].proposed} proposed` : ''].filter(Boolean).join(', ') })) });
+                        rows: uniqueSpecies.slice().sort((x, y) => bySpecies[x].dist - bySpecies[y].dist).map(sp => ({ item: sp, value: bySpecies[sp].dist <= 0.5 ? 'at the site' : `${Math.round(bySpecies[sp].dist).toLocaleString()} m away`, detail: [bySpecies[sp].final ? `${bySpecies[sp].final} final` : '', bySpecies[sp].proposed ? `${bySpecies[sp].proposed} proposed` : ''].filter(Boolean).join(', ') })) });
                 }
                 updateLegend();
             } catch (err) {
@@ -1470,7 +1474,8 @@
                 out.innerHTML = `<div class="result-card" style="background:#fef2f2;border-color:#fecaca;">SARA query failed. The ECCC service may be temporarily unavailable — try again, or check the browser console.</div>`;
             }
             btn.innerText = "Load SARA layer"; btn.disabled = false;
-        });
+        }
+        $('btnSara').addEventListener('click', runSara);
         $('btnSaraClear').addEventListener('click', clearSara);
 
         // ── RESTRICTED ACTIVITY PERIODS (client-side) ────────────────────────
@@ -1797,7 +1802,7 @@
             const pts = await cfg.load(radiusToBbox(lat, lon, cfg.nearRadius));
             return pts.map(p => Object.assign(p, { dist: haversine(lat, lon, p.lat, p.lon) }))
                 .filter(p => p.dist <= cfg.nearRadius).sort((a, b) => a.dist - b.dist).slice(0, 10)
-                .map(p => ({ attributes: { Name: `${p.name} — ${Math.round(p.dist).toLocaleString()} m`, Details: p.detail }, fallbackTitle: '' }));
+                .map(p => ({ attributes: { Name: p.name, Details: p.detail }, fallbackTitle: '', dist: p.dist }));
         }
 
 
@@ -2590,23 +2595,84 @@
         }
         const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('no answer in time')), ms))]);
 
-        // ── FEATURES AT THE SITE FOR THE REPORT ─────────────────────────────
+        // ── FEATURES WITHIN 1 KM OF THE SITE FOR THE REPORT ─────────────────
+        // Each layer is searched in a box around the site and the distance to every feature is
+        // measured in the browser (0 m = the site is inside or on it). If a layer cannot be
+        // searched by area, it falls back to a check at the site itself and the report says so.
+        const REPORT_RADIUS = 1000;
+        const PROX_BANDS = [[0.5, 'At the site', 'b-site'], [100, 'Within 100 m', 'b-100'], [500, 'Within 500 m', 'b-500'], [1000, 'Within 1 km', 'b-1k']];
+        const proxBand = (d) => PROX_BANDS.find(([max]) => d <= max) || null;
+        const fmtProxDist = (d) => (d <= 0.5 ? 'at the site' : `${Math.round(d).toLocaleString()} m`);
+        // Browsers allow about six requests per server at once; queue the rest so their timers don't run while waiting.
+        const hostSlots = {};
+        async function limited(url, fn) {
+            const host = new URL(url).host, q = hostSlots[host] = hostSlots[host] || { busy: 0, wait: [] };
+            if (q.busy >= 6) await new Promise(r => q.wait.push(r));
+            q.busy++;
+            try { return await fn(); }
+            finally { q.busy--; const next = q.wait.shift(); if (next) next(); }
+        }
+        async function wfsNear(cfg, lat, lon, r) {
+            const [w, s, e, n] = radiusToBbox(lat, lon, r);
+            const q = new URLSearchParams({ service: 'WFS', version: '2.0.0', request: 'GetFeature', typeNames: cfg.wmsLayer, srsName: 'EPSG:4326', bbox: `${s},${w},${n},${e},urn:ogc:def:crs:EPSG:4326`, count: '300' });
+            let d;
+            if (cfg.jsonp) {
+                const cb = `__wfs_${Date.now()}_${++jsonpSeq}`;
+                q.set('outputFormat', 'text/javascript'); q.set('format_options', `callback:${cb}`);
+                d = await limited(BC_WMS, () => jsonp(`${BC_WMS}/wfs?${q}`, cb));
+            } else {
+                q.set('outputFormat', 'application/json');
+                const url = cfg.url.replace(/\/wms$/i, '/wfs');
+                d = await limited(url, () => fetchJson(`${url}?${q}`, 25000));
+            }
+            if (!d || !Array.isArray(d.features)) throw new Error('no feature list');
+            return d.features.filter(f => f.geometry).map(f => ({ attributes: f.properties || {}, geometry: f.geometry, fallbackTitle: '' }));
+        }
+        async function esriLayerNear(cfg, lat, lon, r) {
+            // Each layer's display field (its name field) gives the feature titles, as identify does.
+            const urls = cfg.type === 'feature' ? await (async () => {
+                const d = await esriDetails(cfg.url);
+                return [[cfg.url, '', d.displayField || '']];
+            })() : await (async () => {
+                const leaves = await esriLeafIds(cfg);
+                if (!leaves.length) throw new Error('service did not list its layers');
+                const all = await esriDetails(`${cfg.url}/layers`), by = {};
+                (all.layers || []).forEach(l => { by[l.id] = l; });
+                return leaves.filter(id => !isDecorationLayer((by[id] || {}).name)).map(id => [`${cfg.url}/${id}`, (by[id] || {}).name || '', (by[id] || {}).displayField || '']);
+            })();
+            const parts = await Promise.all(urls.map(([u, name, df]) => limited(u, () => esriNear(u, lat, lon, r, a => ({ attributes: a, sublayer: name, fallbackTitle: df && !isBlank(a[df]) ? String(a[df]) : name })))));
+            return parts.flat();
+        }
+        const esriDetailCache = {};
+        function esriDetails(url) {
+            if (!esriDetailCache[url]) esriDetailCache[url] = fetchJson(`${url}?f=json`, 20000).catch(() => { delete esriDetailCache[url]; return {}; });
+            return esriDetailCache[url];
+        }
+        async function layerNear(cfg, lat, lon) {
+            if (cfg.type === 'points') return { hits: await pointsNear(cfg, lat, lon), radius: cfg.nearRadius, mode: 'near' };
+            let feats;
+            if (cfg.type === 'wms') feats = await wfsNear(cfg, lat, lon, REPORT_RADIUS);
+            else feats = await esriLayerNear(cfg, lat, lon, REPORT_RADIUS);
+            const hits = feats.map(f => Object.assign(f, { dist: nearestPointOnGeometry(lat, lon, f.geometry).dist })).filter(f => f.dist <= REPORT_RADIUS);
+            hits.forEach(f => { delete f.geometry; });
+            return { hits, radius: REPORT_RADIUS, mode: 'near' };
+        }
         async function featuresAtSite(lat, lon, cfgs, onDone) {
             const latlng = L.latLng(lat, lon), view = siteView(latlng);
             return Promise.all(cfgs.filter(cfg => !cfg.noIdentify).map(async (cfg) => {
-                let res;
-                for (let attempt = 1; attempt <= 2 && !(res && !res.failed); attempt++) try {
-                    let hits;
-                    if (cfg.type === 'wms') hits = await withTimeout(identifyWms(cfg, latlng, view), 25000);
-                    else if (cfg.type === 'esri') hits = await withTimeout(identifyEsri(cfg, latlng, view), 25000);
-                    else if (cfg.type === 'points') hits = await withTimeout(pointsNear(cfg, lat, lon), 25000);
-                    else {
-                        const q = new URLSearchParams({ geometry: `${lon},${lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', distance: '30', units: 'esriSRUnit_Meter', outFields: '*', returnGeometry: 'false', resultRecordCount: '10', f: 'json' });
-                        const d = await fetchJson(`${cfg.url}/query?${q}`, 20000);
-                        hits = (d.features || []).map(f => ({ attributes: f.attributes || {}, fallbackTitle: '' }));
-                    }
-                    res = { cfg, hits, failed: false };
-                } catch (err) { console.warn(`Report check failed for ${cfg.name} (attempt ${attempt}):`, err); res = { cfg, hits: [], failed: true }; }
+                let res = null;
+                for (let attempt = 1; attempt <= 2 && !res; attempt++) {
+                    try { res = Object.assign({ cfg, failed: false }, await layerNear(cfg, lat, lon)); }
+                    catch (err) { console.warn(`1 km search failed for ${cfg.name} (attempt ${attempt}):`, err); }
+                }
+                if (!res && (cfg.type === 'wms' || cfg.type === 'esri')) {
+                    // Area search not possible: check at the site itself instead.
+                    try {
+                        const hits = await withTimeout(cfg.type === 'wms' ? identifyWms(cfg, latlng, view) : identifyEsri(cfg, latlng, view), 25000);
+                        res = { cfg, failed: false, mode: 'site', radius: 0, hits: hits.map(h => Object.assign(h, { dist: 0 })) };
+                    } catch (err) { console.warn(`Site check failed for ${cfg.name}:`, err); }
+                }
+                if (!res) res = { cfg, hits: [], failed: true };
                 if (onDone) onDone();
                 return res;
             }));
@@ -2623,6 +2689,15 @@
                 recordCheck('water', { status: 'failed', summary: 'The water search did not finish.', source: '', radius: WATER_RADIUS });
             }
         }
+        // SARA critical habitat, timing windows and nearest building, when not already run at this site.
+        async function ensureOtherChecks(lat, lon) {
+            const here = (k) => screening[k] && Math.abs(screening[k].lat - lat) < 1e-6 && Math.abs(screening[k].lon - lon) < 1e-6;
+            if (!here('rap')) { try { $('btnRap').click(); } catch (err) { console.warn('Report RAP check failed:', err); } }
+            await Promise.all([
+                here('sara') ? null : withTimeout(runSara(), 90000).catch(err => console.warn('Report SARA check failed:', err)),
+                here('building') ? null : withTimeout(fetchInfra('building'), 60000).catch(err => console.warn('Report building check failed:', err)),
+            ]);
+        }
         async function reportDataDates(cfgs) {
             await Promise.all(cfgs.map(async (cfg) => {
                 const d = dataDates[cfg.id];
@@ -2632,9 +2707,9 @@
         }
         function hitTitle(cfg, hit) {
             const a = hit.attributes || {};
-            const k = [...(cfg.title || []), ...TITLE_FIELDS].find(x => !isBlank(a[x]));
+            const k = (cfg.title || []).find(x => !isBlank(a[x])) || (hit.fallbackTitle && hit.fallbackTitle !== hit.sublayer ? null : TITLE_FIELDS.find(x => !isBlank(a[x])));
             const firstKey = Object.keys(a).find(x => !SKIP_FIELD.test(x) && !/_id$|^id$/i.test(x) && !isBlank(a[x]));
-            const t = k ? a[k] : (hit.fallbackTitle || (firstKey ? a[firstKey] : '') || hit.sublayer || 'Feature');
+            const t = k ? a[k] : (hit.fallbackTitle || (cfg.title ? 'Unnamed' : '') || (firstKey ? a[firstKey] : '') || hit.sublayer || 'Feature');
             return hit.sublayer && hit.sublayer !== cfg.name ? `${t} (${hit.sublayer})` : String(t);
         }
 
@@ -2660,6 +2735,7 @@
                 siteLegal ? Promise.resolve(siteLegal) : legalFromPoint(lat, lon).catch(() => null),
                 featuresAtSite(lat, lon, cfgs, () => { checked++; progress(); }),
                 ensureWaterCheck(lat, lon),
+                ensureOtherChecks(lat, lon),
                 reportDataDates(cfgs),
             ]);
             if (win.closed) return;
@@ -2689,17 +2765,26 @@
 
             const groupOf = (cfg) => (OVERLAY_GROUPS.find(g => g.layers.includes(cfg)) || { title: 'Other' }).title;
             let lastGroup = '';
-            const withHits = layerHits.filter(r => !r.failed && r.hits.length).length;
             const failedCount = layerHits.filter(r => r.failed || (sourceHealth[r.cfg.id] && sourceHealth[r.cfg.id].status === 'down')).length;
-            const layerRows = layerHits.map(({ cfg, hits, failed }) => {
-                const g = groupOf(cfg), groupRow = g !== lastGroup ? `<tr class="grp"><td colspan="4">${esc(g)}</td></tr>` : '';
+            const bandCounts = {};
+            const layerRows = layerHits.map(({ cfg, hits, failed, mode, radius }) => {
+                const g = groupOf(cfg), groupRow = g !== lastGroup ? `<tr class="grp"><td colspan="5">${esc(g)}</td></tr>` : '';
                 lastGroup = g;
                 const h = sourceHealth[cfg.id], dd = dataDates[cfg.id] || {};
-                const down = failed || (h && h.status === 'down');
-                const titles = [...new Set(hits.map(x => hitTitle(cfg, x)))];
-                const res = down ? '<span class="bad">Source unavailable — not checked</span>' : titles.length ? esc(titles.slice(0, 6).join('; ')) + (titles.length > 6 ? ` + ${titles.length - 6} more` : '') : (cfg.nearRadius ? `None within ${cfg.nearRadius / 1000} km` : 'No features at the site');
-                csv.push(['Map layer at site', cfg.name, down ? 'Source unavailable — not checked' : titles.length ? titles.join('; ') : (cfg.nearRadius ? `None within ${cfg.nearRadius / 1000} km` : 'No features at the site'), cfg.region, cfg.source, dd.text || '']);
-                return `${groupRow}<tr${titles.length && !down ? ' class="hit"' : ''}><td>${esc(cfg.name)} <span class="tag">${esc(cfg.region)}</span></td><td>${res}</td><td class="small">${esc(cfg.source)}</td><td class="small">${esc(dd.text || '—')}</td></tr>`;
+                const down = failed || (h && h.status === 'down' && !hits.length);
+                // One entry per feature name, at its closest distance.
+                const byTitle = new Map();
+                hits.forEach(x => { const t = hitTitle(cfg, x); if (!byTitle.has(t) || x.dist < byTitle.get(t)) byTitle.set(t, x.dist); });
+                const items = [...byTitle.entries()].sort((p, q) => p[1] - q[1]);
+                const nearest = items.length ? items[0][1] : null;
+                const band = nearest != null ? (radius > REPORT_RADIUS && nearest > REPORT_RADIUS ? [radius, `Within ${radius / 1000} km`, 'b-far'] : proxBand(nearest)) : null;
+                if (band && !down) bandCounts[band[1]] = (bandCounts[band[1]] || 0) + 1;
+                const searched = mode === 'site' ? 'at the site only (this service cannot be searched by area)' : `within ${(radius || REPORT_RADIUS) / 1000} km`;
+                const bandHtml = down ? '<span class="bad">Source unavailable — not checked</span>' : band ? `<span class="band ${band[2]}">${band[1]}</span>` : `<span class="muted">Nothing ${esc(searched)}</span>`;
+                const list = items.slice(0, 6).map(([t, d]) => `${esc(t)} <span class="muted">(${fmtProxDist(d)})</span>`).join('; ') + (items.length > 6 ? ` + ${items.length - 6} more` : '');
+                const note = mode === 'site' && !down ? '<div class="warn">Checked at the site only — this service cannot be searched by area.</div>' : '';
+                csv.push(['Map layer', cfg.name, down ? 'Source unavailable — not checked' : band ? band[1] : `Nothing ${searched}`, items.map(([t, d]) => `${t} (${fmtProxDist(d)})`).join('; '), cfg.source, dd.text || '']);
+                return `${groupRow}<tr${band && !down ? ` class="hit ${band[2]}"` : ''}><td>${esc(cfg.name)} <span class="tag">${esc(cfg.region)}</span></td><td>${bandHtml}</td><td class="small">${list}${note}</td><td class="small">${esc(cfg.source)}</td><td class="small">${esc(dd.text || '—')}</td></tr>`;
             }).join('');
             const skipped = cfgs.filter(c => c.noIdentify).map(c => c.name);
 
@@ -2728,7 +2813,10 @@ th { background: #f1f2f3; font-weight: 700; }
 .warn { color: #8f4300; font-size: 8.5pt; margin-top: 2px; }
 .tag { font-size: 7pt; background: #eaebed; padding: 0 4px; border-radius: 3px; }
 tr.grp td { background: #f8f8f8; font-weight: 700; color: #26374a; padding-top: 5px; }
-tr.hit td:nth-child(2) { font-weight: 600; }
+.band { font-weight: 700; white-space: nowrap; padding: 0 4px; border-radius: 3px; }
+.band.b-site { background: #f3e9e8; color: #a90004; } .band.b-100 { background: #fbe4d5; color: #a33f00; }
+.band.b-500 { background: #f9f4d4; color: #7a5a00; } .band.b-1k { background: #e1edf7; color: #1c578a; } .band.b-far { background: #eaebed; color: #333; }
+.bands { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 6px; } .bands .band { font-size: 8.5pt; padding: 2px 6px; }
 .disclaimer { margin-top: 8px; background: #f9f4d4; border-left: 5px solid #ee7100; padding: 5px 8px; font-size: 8pt; }
 .actions { margin: 10px 0 14px; display: flex; gap: 8px; }
 .actions a, .actions button { font: 600 10pt 'Noto Sans', sans-serif; padding: 7px 12px; border-radius: 4px; cursor: pointer; text-decoration: none; }
@@ -2748,12 +2836,13 @@ a { color: #284162; word-break: break-all; }
 </table>
 <h2>Screening checks</h2>
 <table><tr><th style="width:22%">Check</th><th style="width:11%">Result</th><th>Details</th><th style="width:22%">Source</th></tr>${checkRows}</table>
-<h2>Map layers at the site (${layerHits.length} checked)</h2>
-<p class="small" style="margin:2px 0 4px;"><b>${withHits}</b> layer${withHits === 1 ? ' has' : 's have'} features at or near the site.${failedCount ? ` <span class="bad">${failedCount} source${failedCount === 1 ? '' : 's'} did not answer and ${failedCount === 1 ? 'was' : 'were'} not checked.</span>` : ''}</p>
-<table><tr><th style="width:30%">Layer</th><th>Features at the site</th><th style="width:22%">Source</th><th style="width:12%">Data date</th></tr>${layerRows}</table>
+<h2>Map layers within 1 km of the site (${layerHits.length} checked)</h2>
+<p class="small" style="margin:2px 0 0;">Each layer was searched within 1 km of the site and is graded by its closest feature (hydrometric stations within 25 km).${failedCount ? ` <span class="bad">${failedCount} source${failedCount === 1 ? '' : 's'} did not answer and ${failedCount === 1 ? 'was' : 'were'} not checked.</span>` : ''}</p>
+<div class="bands">${[...PROX_BANDS.map(b => [b[1], b[2]]), ['Within 25 km', 'b-far']].map(([label, cls]) => `<span class="band ${cls}">${label}: ${bandCounts[label] || 0}</span>`).join('')}</div>
+<table><tr><th style="width:26%">Layer</th><th style="width:12%">Closest</th><th>Features found (distance from the site)</th><th style="width:18%">Source</th><th style="width:9%">Data date</th></tr>${layerRows}</table>
 ${skipped.length ? `<p class="small muted">Not checked (map display only, cannot be queried at a point): ${esc(skipped.join('; '))}.</p>` : ''}
 <h2>Data sources</h2><p class="small" style="margin:2px 0;">${[...sources].map(esc).join(' · ') || '—'}</p>
-<div class="disclaimer"><b>Decision support only.</b> This report lists what the selected public data sources show at one point at the time it was generated. Data can be incomplete, generalized or out of date; a source marked unavailable was not checked. Timing windows are approximations. It does not replace field surveys, regulatory review, or consultation with Indigenous communities and authorities. Legal land descriptions marked approximate are calculated and must be confirmed against survey records.</div>
+<div class="disclaimer"><b>Decision support only.</b> This report lists what the public data sources show at and within 1 km of the site at the time it was generated. Data can be incomplete, generalized or out of date; a source marked unavailable was not checked. Timing windows are approximations. It does not replace field surveys, regulatory review, or consultation with Indigenous communities and authorities. Legal land descriptions marked approximate are calculated and must be confirmed against survey records.</div>
 </body></html>`;
             win.document.open(); win.document.write(html); win.document.close();
         });
