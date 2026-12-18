@@ -49,6 +49,7 @@ To add a layer, append one entry to `OVERLAY_GROUPS` in `index.html` — the che
 - Distances are measured in the browser from features fetched by a bounding-box query (ArcGIS `query`, DataBC WFS); a layer that cannot be searched by area falls back to an identify at the site
 - Province is decided by longitude for straight borders (both provinces checked within ~1.5 km) and by the Alberta Township System south of 53.85°N, where the BC–AB border follows the continental divide
 - Each layer is retried once and flagged "Source unavailable" if it still fails
+- Two satellite images of the site (Esri World Imagery): a 1 km overview and a ~300 m close-up, with the site marked, 100 m / 500 m / 1 km rings, a scale bar and north arrow. Drawn as SVG from map tiles, so they scale to the page and print to PDF
 - Results grouped by theme with a count of layers that have features; print/PDF or CSV export
 
 ### 📂 Add Your Own Map File

@@ -368,7 +368,7 @@
             <button id="btnShare" class="secondary" type="button"><i class="fa-solid fa-link"></i> Copy link</button>
         </div>
         <div id="shareMsg" class="hint"></div>
-        <p class="hint">The report searches every map layer for the site's province (BC, Alberta, Saskatchewan or Manitoba) plus the national layers within 1&nbsp;km, and shows whether the closest feature is at the site or within 100&nbsp;m, 500&nbsp;m or 1&nbsp;km. It also runs SARA critical habitat, restricted activity periods, nearest water and buildings within 1&nbsp;km. You don't need to turn anything on first. Print it or save it as a PDF, or download a spreadsheet.</p>
+        <p class="hint">The report searches every map layer for the site's province (BC, Alberta, Saskatchewan or Manitoba) plus the national layers within 1&nbsp;km, and shows whether the closest feature is at the site or within 100&nbsp;m, 500&nbsp;m or 1&nbsp;km. It also runs SARA critical habitat, restricted activity periods, nearest water and buildings within 1&nbsp;km. It includes satellite images of the site with 100&nbsp;m, 500&nbsp;m and 1&nbsp;km rings. You don't need to turn anything on first. Print it or save it as a PDF, or download a spreadsheet.</p>
 
         <hr>
         <h3>Map layers</h3>
@@ -2913,6 +2913,55 @@
             return hit.sublayer && hit.sublayer !== cfg.name ? `${t} (${hit.sublayer})` : String(t);
         }
 
+        // ── SITE IMAGERY FOR THE REPORT (Esri World Imagery tiles + distance rings) ──
+        // Drawn as one SVG per panel so it scales to the page and prints like any image.
+        const REPORT_IMAGERY_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+        const REPORT_RINGS = [[100, '#ff8a3d', '100 m'], [500, '#ffd21f', '500 m'], [1000, '#4fc3ff', '1 km']];
+        function siteImagePanel(lat, lon, { size = 420, fitMetres, rings, maxZoom = 17, label }) {
+            const T = 256, mPerPxZ0 = 40075016.686 * Math.cos(lat * Math.PI / 180) / T;
+            // Scale the nearest tile zoom (up to ~15% enlarged) so the rings fill the panel at any latitude.
+            const want = fitMetres * 2 / size;
+            const z = Math.max(2, Math.min(maxZoom, Math.ceil(Math.log2(mPerPxZ0 / want) - 0.2)));
+            const res = Math.max(want, mPerPxZ0 / 2 ** maxZoom), k = (mPerPxZ0 / 2 ** z) / res, TS = T * k;
+            const n = 2 ** z, s = Math.sin(lat * Math.PI / 180);
+            const px = (lon + 180) / 360 * n * TS, py = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n * TS;
+            const x0 = px - size / 2, y0 = py - size / 2, c = size / 2;
+            let tiles = '';
+            for (let ty = Math.floor(y0 / TS); ty <= Math.floor((y0 + size - 1) / TS); ty++) {
+                if (ty < 0 || ty >= n) continue;
+                for (let tx = Math.floor(x0 / TS); tx <= Math.floor((x0 + size - 1) / TS); tx++) {
+                    const url = REPORT_IMAGERY_URL.replace('{z}', z).replace('{y}', ty).replace('{x}', ((tx % n) + n) % n);
+                    tiles += `<image href="${url}" x="${(tx * TS - x0).toFixed(2)}" y="${(ty * TS - y0).toFixed(2)}" width="${(TS + 0.5).toFixed(2)}" height="${(TS + 0.5).toFixed(2)}" preserveAspectRatio="none"/>`;
+                }
+            }
+            const halo = 'stroke="#000" stroke-opacity="0.55"';
+            const ringSvg = rings.map(([m, col, text]) => {
+                const r = m / res;
+                if (r > size * 0.75) return '';
+                const ty = Math.max(12, c - r - 4);
+                return `<circle cx="${c}" cy="${c}" r="${r.toFixed(1)}" fill="none" ${halo} stroke-width="4.5"/><circle cx="${c}" cy="${c}" r="${r.toFixed(1)}" fill="none" stroke="${col}" stroke-width="2"/>`
+                    + `<text x="${c}" y="${ty.toFixed(1)}" text-anchor="middle" class="rl" stroke="#000" stroke-width="3" paint-order="stroke" fill="${col}">${text}</text>`;
+            }).join('');
+            // Scale bar: a round length near a quarter of the panel width.
+            const target = size / 4 * res, p10 = 10 ** Math.floor(Math.log10(target));
+            const barM = [5, 2, 1].map(k => k * p10).find(v => v <= target) || p10, barPx = barM / res;
+            const barText = barM >= 1000 ? `${barM / 1000} km` : `${barM} m`;
+            const by = size - 14;
+            const scale = `<rect x="8" y="${by - 16}" width="${(barPx + 16).toFixed(1)}" height="24" rx="3" fill="#fff" fill-opacity="0.85"/>`
+                + `<path d="M16 ${by - 4} V${by} H${(16 + barPx).toFixed(1)} V${by - 4}" fill="none" stroke="#000" stroke-width="2"/>`
+                + `<text x="${(16 + barPx / 2).toFixed(1)}" y="${by - 6}" text-anchor="middle" class="sl">${barText}</text>`;
+            const north = `<g transform="translate(${size - 22},24)"><circle r="15" fill="#fff" fill-opacity="0.85"/><path d="M0 -10 L6 6 L0 2 L-6 6 Z" fill="#26374a"/></g><text x="${size - 22}" y="52" text-anchor="middle" class="nl" stroke="#000" stroke-width="3" paint-order="stroke" fill="#fff">N</text>`;
+            const marker = `<circle cx="${c}" cy="${c}" r="7" fill="#d3080c" stroke="#fff" stroke-width="2.5"/><circle cx="${c}" cy="${c}" r="1.8" fill="#fff"/>`;
+            return `<figure class="simg"><svg viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(label)}: satellite image of the site with distance rings" xmlns="http://www.w3.org/2000/svg">`
+                + `<rect width="${size}" height="${size}" fill="#3a3f45"/>${tiles}${ringSvg}${marker}${scale}${north}</svg>`
+                + `<figcaption>${esc(label)} <span class="muted">· about ${size * res >= 1000 ? (size * res / 1000).toFixed(1) + ' km' : Math.round(size * res) + ' m'} across</span></figcaption></figure>`;
+        }
+        function siteImageryHtml(lat, lon) {
+            return `<div class="simgs">${siteImagePanel(lat, lon, { fitMetres: 1200, rings: REPORT_RINGS, label: 'Site and 1 km search area' })}`
+                + `${siteImagePanel(lat, lon, { fitMetres: 150, rings: REPORT_RINGS, label: 'Close-up of the site' })}</div>`
+                + `<p class="small muted" style="margin:3px 0 0;">Red dot: the site. Rings: 100 m, 500 m and 1 km, the distance bands used below. Imagery: Esri World Imagery (Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community). It is a mosaic of images taken on different dates, so it may not show current conditions; no capture date is given. If the images are blank, the imagery service did not load in your browser.</p>`;
+        }
+
         // ── SCREENING REPORT (print / save as PDF) AND SPREADSHEET EXPORT ───
         const csvCell = (v) => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
         $('btnReport').addEventListener('click', async () => {
@@ -3062,6 +3111,11 @@ tr.grp td { background: #f8f8f8; font-weight: 700; color: #26374a; padding-top: 
 .actions a, .actions button { font: 600 10pt 'Noto Sans', sans-serif; padding: 7px 12px; border-radius: 4px; cursor: pointer; text-decoration: none; }
 .actions button { background: #26374a; color: #fff; border: 1px solid #26374a; }
 .actions a { background: #eaebed; color: #335075; border: 1px solid #dcdee1; }
+.simgs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.simg { margin: 0; break-inside: avoid; } .simg svg { display: block; width: 100%; height: auto; border: 1px solid #dcdee1; }
+.simg figcaption { font-size: 8pt; font-weight: 600; margin-top: 2px; }
+.simg .rl { font: 700 12px 'Noto Sans', sans-serif; } .simg .sl { font: 700 11px 'Noto Sans', sans-serif; fill: #000; } .simg .nl { font: 700 12px 'Noto Sans', sans-serif; }
+.simg, .simg * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 a { color: #284162; word-break: break-all; }
 @media print { .actions { display: none; } body { padding: 0; } }
 </style></head><body>
@@ -3074,6 +3128,8 @@ a { color: #284162; word-break: break-all; }
 <tr><td class="k">UTM (NAD83)</td><td>${fmtUtm(lat, lon)}</td><td class="k">Map view</td><td><a href="${esc(viewUrl)}">Open this site, view and layers</a></td></tr>
 <tr><td class="k">Layers checked</td><td colspan="3">${esc(provLabel)}${provNote ? ` <span class="muted">— ${esc(provNote)}</span>` : ''}</td></tr>
 </table>
+<h2>Site imagery</h2>
+${siteImageryHtml(lat, lon)}
 <h2>Screening checks</h2>
 <table><tr><th style="width:22%">Check</th><th style="width:11%">Result</th><th>Details</th><th style="width:22%">Source</th></tr>${checkRows}</table>
 <h2>Map layers within 1 km of the site (${layerHits.length} checked)</h2>
