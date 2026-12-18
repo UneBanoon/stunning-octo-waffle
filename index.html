@@ -9,6 +9,7 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
     <script src="https://unpkg.com/esri-leaflet@3.0.12/dist/esri-leaflet.js"></script>
+    <script src="vendor/canada-extent.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Noto+Sans:wght@400;600;700&display=swap">
@@ -549,12 +550,27 @@
         // Draw order: base map < dated imagery < raster overlays < vectors and markers.
         map.createPane('imagery').style.zIndex = 250;
         map.createPane('rasterOverlays').style.zIndex = 350;
+        // Grey mask over everything outside Canada (land border + 12 nmi territorial sea).
+        // A world-sized polygon with Canada's outline cut out as holes. Drawn above the base
+        // map and raster overlays, below vectors and markers, and it ignores clicks.
+        map.createPane('outsideCanada').style.zIndex = 380;
+        map.getPane('outsideCanada').style.pointerEvents = 'none';
+        const outsideCanadaMask = L.layerGroup();
+        if (Array.isArray(window.CANADA_EXTENT_RINGS)) {
+            const world = [[-89.9, -539.9], [-89.9, 539.9], [89.9, 539.9], [89.9, -539.9]];
+            const holes = window.CANADA_EXTENT_RINGS.map(r => r.map(([lon, lat]) => [lat, lon]));
+            L.polygon([world, ...holes], {
+                pane: 'outsideCanada', interactive: false, stroke: true, color: '#555', weight: 1, opacity: 0.6,
+                fillColor: '#6f6f6f', fillOpacity: 0.55, fillRule: 'evenodd', smoothFactor: 0.5,
+            }).addTo(outsideCanadaMask);
+            outsideCanadaMask.addTo(map);
+        }
         L.control.layers({
             "Satellite (Esri)": esriSatellite,
             "Sentinel-2 Cloudless (EOX)": sentinel2,
             "Terrain / Topo": openTopoMap,
             "Street Map": osmStreets,
-        }, null, { position: 'topleft' }).addTo(map);
+        }, { "Grey out outside Canada": outsideCanadaMask }, { position: 'topleft' }).addTo(map);
         L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
 
         // ── GEOMETRY HELPERS ─────────────────────────────────────────────────
