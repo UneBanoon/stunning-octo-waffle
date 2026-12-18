@@ -784,7 +784,7 @@
                   legend: [{ line: '#0ea5e9', label: 'Distance to nearest water' }, { line: '#0284c7', label: 'Nearby streams and waterbodies' }],
                   note: 'Searches up to 10 km from the site and re-runs when you move the site.' },
                 { id: 'wsc_stations', name: 'Hydrometric stations (Water Survey of Canada)', region: 'CA', type: 'points', minZoom: 7, nearRadius: 25000, title: ['Name'],
-                  source: 'Water Survey of Canada (ECCC)', load: loadWscPoints, probeUrl: `${WSC_API}?f=json&limit=1`,
+                  source: 'Water Survey of Canada (ECCC)', live: true, load: loadWscPoints, probeUrl: `${WSC_API}?f=json&limit=1`,
                   infoUrl: 'https://wateroffice.ec.gc.ca/', legend: [{ dot: '#0891b2', label: 'Active station' }, { dot: '#94a3b8', label: 'Discontinued station' }],
                   note: 'Stream-flow and water-level gauges. Click a station for its data. The report lists stations within 25 km of the site.' },
                 bc('bc_streams', 'Freshwater Atlas streams', 'WHSE_BASEMAPPING.FWA_STREAM_NETWORKS_SP', { minZoom: 11, title: ['GNIS_NAME'], fields: ['GNIS_NAME', 'STREAM_ORDER', 'STREAM_MAGNITUDE', 'FEATURE_SOURCE', 'WATERSHED_GROUP_CODE', 'FWA_WATERSHED_CODE', 'BLUE_LINE_KEY'] }),
@@ -793,15 +793,15 @@
                 bc('bc_pod', 'Water rights licences (points of diversion)', 'WHSE_WATER_MANAGEMENT.WLS_WATER_RIGHTS_LICENCES_SP', { minZoom: 9, title: ['PRIMARY_LICENSEE_NAME', 'LICENCE_NUMBER'], fields: ['LICENCE_NUMBER', 'LICENCE_STATUS', 'POD_NUMBER', 'POD_SUBTYPE', 'POD_STATUS', 'PURPOSE_USE', 'SOURCE_NAME', 'QUANTITY', 'QUANTITY_UNITS', 'PRIORITY_DATE', 'EXPIRY_DATE', 'WELL_TAG_NUMBER'] }),
                 bc('bc_aquifers', 'Groundwater aquifers', 'WHSE_WATER_MANAGEMENT.GW_AQUIFERS_CLASSIFICATION_SVW', { title: ['AQUIFER_NAME', 'AQUIFER_ID'] }),
                 { id: 'bc_gwells', name: 'Groundwater wells (GWELLS)', region: 'BC', type: 'points', minZoom: 13, nearRadius: 1000, title: ['Name'],
-                  source: 'BC GWELLS (Province of BC)', load: loadWellPoints, probeUrl: `${GWELLS_API}?format=json&limit=1`,
+                  source: 'BC GWELLS (Province of BC)', live: true, load: loadWellPoints, probeUrl: `${GWELLS_API}?format=json&limit=1`,
                   infoUrl: 'https://apps.nrs.gov.bc.ca/gwells/', legend: [{ dot: '#92400e', label: 'Registered well' }],
                   note: 'Shows up to 1,000 wells in view. Click a well for its record. The report lists wells within 1 km of the site.' },
                 ab('ab_hydro', 'Base hydrography (lakes, rivers, streams)', 'environment/base_water_feature', { noIdentify: true }),
-                ab('ab_wetlands', 'Merged wetland inventory', 'environment/alberta_merged_wetland_inventory', { minZoom: 13, sub: [3] }),
-                ab('ab_huc', 'Watersheds (HUC 8 / HUC 10)', 'environment/hydrologic_unit_code_watersheds_of_alberta_v2', { sub: [0, 1], minZoom: 7 }),
+                ab('ab_wetlands', 'Merged wetland inventory', 'environment/alberta_merged_wetland_inventory', { minZoom: 13, sub: [3], dataDate: 'Imagery 1998–2015' }),
+                ab('ab_huc', 'Watersheds (HUC 8 / HUC 10)', 'environment/hydrologic_unit_code_watersheds_of_alberta_v2', { sub: [0, 1], minZoom: 7, dataDate: 'After 2015-10-16 (replaces that release)' }),
                 sk('sk_hydro', 'Hydrography (lakes, rivers, streams)', 'Hydrography'),
                 sk('sk_wetlands', 'Wetlands and string bogs', 'WaterSaturatedSoils', { sub: [0, 1], minZoom: 10 }),
-                sk('sk_gw', 'Groundwater sensitivity areas', 'Economy/GroundWater', { sub: [0] }),
+                sk('sk_gw', 'Groundwater sensitivity areas', 'Economy/GroundWater', { sub: [0], dataDate: 'March 2022' }),
                 mb('mb_waterways', 'Provincial waterways (designated drains)', 'Provincial_Waterways_Lines/FeatureServer/0', '#0369a1', { title: ['Name'], fields: ['Name', 'F_TYPE', 'Watershed', 'LengthKM'] }),
             ] },
             { id: 'protected', title: 'Parks, protected and conservation lands', layers: [
@@ -809,7 +809,7 @@
                 bc('bc_parks', 'BC parks, ecological reserves & protected areas', 'WHSE_TANTALIS.TA_PARK_ECORES_PA_SVW', { title: ['PROTECTED_LANDS_NAME'], fields: ['PROTECTED_LANDS_DESIGNATION', 'PARK_CLASS', 'ESTABLISHMENT_DATE', 'OFFICIAL_AREA_HA'] }),
                 bc('bc_ogma', 'Old Growth Management Areas (legal)', 'WHSE_LAND_USE_PLANNING.RMP_OGMA_LEGAL_CURRENT_SVW', { minZoom: 8 }),
                 ab('ab_parks', 'Alberta parks & protected areas', 'boundary/parks_protected_areas_alberta'),
-                ab('ab_esa', 'Environmentally Significant Areas (2014)', 'boundary/environmentally_significant_areas_of_alberta', { sub: [0], minZoom: 8 }),
+                ab('ab_esa', 'Environmentally Significant Areas (2014)', 'boundary/environmentally_significant_areas_of_alberta', { sub: [0], minZoom: 8, dataDate: '2014 update' }),
                 sk('sk_parks', 'Provincial parks and protected areas', 'ParksAsLegislated', { sub: [4] }),
                 sk('sk_cons', 'Conservation lands (wildlife areas, bird sanctuaries, ecological reserves, refuges, Ramsar)', 'Planning', { sub: [2, 3, 6, 9, 15, 20] }),
                 sk('sk_whpa', 'Wildlife Habitat Protection Act lands', 'Planning', { sub: [14] }),
@@ -836,7 +836,7 @@
                 sk('sk_heritage', 'Heritage sensitive lands', 'ParksCultureSport/HeritageSensitivity', { sub: [0] }),
             ] },
             { id: 'fire', title: 'Wildfire', layers: [
-                { id: 'cwfif_active', name: 'Active wildland fires (national)', region: 'CA', type: 'wms', url: CWFIF_WMS, wmsLayer: 'public:cwfif_national_activefires', source: 'Natural Resources Canada (CWFIF)',
+                { id: 'cwfif_active', name: 'Active wildland fires (national)', region: 'CA', type: 'wms', url: CWFIF_WMS, wmsLayer: 'public:cwfif_national_activefires', source: 'Natural Resources Canada (CWFIF)', live: true,
                   title: ['agency_fire_id', 'national_fire_id'], fields: ['agency_fire_id', 'agency_code', 'stage_of_control_status', 'fire_size', 'response_type', 'status_date'],
                   note: 'Fires reported by the provincial and territorial agencies, sizes in hectares. Stage of control: OC out of control, BH being held, UC under control.' },
                 bc('bc_fire_pts', 'Wildfires — current locations', 'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_CURRENT_FIRE_PNTS_SP', { title: ['INCIDENT_NAME', 'FIRE_NUMBER'] }),
@@ -2335,39 +2335,125 @@
         }
 
         // ── DATA DATES ───────────────────────────────────────────────────────
-        const dataDates = {}; // id → { text, how, url } or a Promise while loading
+        // Each layer shows the newest date its provider publishes for the data:
+        //   BC layers      — the BC Data Catalogue record (last modified + update frequency).
+        //   ArcGIS layers  — the last edit the service records (hosted CER and Manitoba layers).
+        //   Live feeds     — 'Live': every record carries its own date.
+        //   cfg.dataDate   — a date the provider states in its description, copied by hand.
+        // 'Not published' means the provider publishes no date; 'Not checked' means the lookup failed.
+        const dataDates = {}; // id → { text, how, url, pending?, failed? }
+        // BC Data Catalogue records for each BC layer, tried in order. Each is checked against the
+        // layer's object name before it is used; if none match, the catalogue is searched instead.
+        const BC_RECORDS = {
+            'WHSE_MINERAL_TENURE.OG_PIPELINE_SEGMENT_PERMIT_SP': ['oil-and-gas-commission-pipeline-segment-permits'],
+            'WHSE_MINERAL_TENURE.OG_PIPELINE_AREA_PERMIT_SP': ['e1500359-d6a6-4a80-abe6-5130361cbac5'],
+            'WHSE_WILDLIFE_MANAGEMENT.WCP_CRITICAL_HABITAT_SP': ['076b8c98-a3f1-429b-9dae-03faed0c6aef'],
+            'WHSE_TERRESTRIAL_ECOLOGY.BIOT_OCCR_NON_SENS_AREA_SVW': ['species-and-ecosystems-at-risk-publicly-available-occurrences-cdc'],
+            'WHSE_WILDLIFE_MANAGEMENT.WCP_FISH_SENSITIVE_WS_POLY': ['1a560a12-9be1-49a4-971a-dbc80875a0d7'],
+            'WHSE_WILDLIFE_MANAGEMENT.WCP_UNGULATE_WINTER_RANGE_SP': ['ungulate-winter-range-approved'],
+            'WHSE_WILDLIFE_MANAGEMENT.WCP_WILDLIFE_HABITAT_AREA_POLY': ['wildlife-habitat-areas-approved'],
+            'WHSE_WILDLIFE_MANAGEMENT.WCP_WHA_PROPOSED_SP': ['c2fc0a99-075e-4fdc-b85d-a8a0d88af71c'],
+            'WHSE_WILDLIFE_INVENTORY.GCPB_CARIBOU_POPULATION_SP': ['caribou-herd-locations-for-bc'],
+            'WHSE_BASEMAPPING.FWA_STREAM_NETWORKS_SP': ['freshwater-atlas-stream-network', '92344413-8035-4c08-b996-65a9b3f62fca'],
+            'WHSE_BASEMAPPING.FWA_WETLANDS_POLY': ['freshwater-atlas-wetlands', '93b413d8-1840-4770-9629-641d74bd1cc6'],
+            'WHSE_WATER_MANAGEMENT.WLS_COMMUNITY_WS_PUB_SVW': ['community-watersheds-current'],
+            'WHSE_WATER_MANAGEMENT.WLS_WATER_RIGHTS_LICENCES_SP': ['water-rights-licences-public', '5549cae0-c2b1-4b96-9777-529d9720803c'],
+            'WHSE_WATER_MANAGEMENT.GW_AQUIFERS_CLASSIFICATION_SVW': ['ground-water-aquifers', '099d69c5-1401-484d-9e19-c121ccb7977c'],
+            'WHSE_TANTALIS.TA_PARK_ECORES_PA_SVW': ['bc-parks-ecological-reserves-and-protected-areas'],
+            'WHSE_LAND_USE_PLANNING.RMP_OGMA_LEGAL_CURRENT_SVW': ['old-growth-management-areas-legal-current'],
+            'WHSE_ADMIN_BOUNDARIES.ADM_INDIAN_RESERVES_BANDS_SP': ['indian-reserves-and-band-names-administrative-boundaries'],
+            'WHSE_LEGAL_ADMIN_BOUNDARIES.FNT_TREATY_LAND_SP': ['first-nations-treaty-lands'],
+            'WHSE_LEGAL_ADMIN_BOUNDARIES.OATS_ALR_POLYS': ['alc-alr-polygons', '92e17599-ac8a-47c8-877c-107768cb373c'],
+            'WHSE_WASTE.SITE_ENV_RMDTN_SITES_SVW': ['environmental-remediation-sites'],
+            'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_CURRENT_FIRE_PNTS_SP': ['bc-wildfire-fire-locations-current'],
+            'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_CURRENT_FIRE_POLYS_SP': ['bc-wildfire-fire-perimeters-current'],
+        };
+        const BC_CAT_API = 'https://catalogue.data.gov.bc.ca/api/3/action';
         function layerInfoUrl(cfg) {
             if (cfg.infoUrl) return cfg.infoUrl;
             if (cfg.type === 'wms' && cfg.jsonp) return `https://catalogue.data.gov.bc.ca/dataset?q=${encodeURIComponent(cfg.wmsLayer.replace(/^pub:/, ''))}`;
             return cfg.url;
         }
         const fmtYmd = (ms) => toInputDate(new Date(ms));
+        const notPublished = (cfg) => ({ text: 'Not published', how: `${cfg.source} does not publish a date for this data`, url: layerInfoUrl(cfg) });
+        const notChecked = (cfg) => ({ text: 'Not checked', how: 'the date lookup did not answer', url: layerInfoUrl(cfg), failed: true });
+        // Reads a catalogue record, but only if one of its resources is this layer.
+        function bcDateFromRecord(p, obj) {
+            const res = (p && p.resources || []).find(r => `${r.url || ''} ${r.object_name || ''}`.toUpperCase().includes(obj));
+            if (!res) return null;
+            const when = p.record_last_modified || res.last_modified || p.metadata_modified;
+            if (!when) return null;
+            const cycle = res.resource_update_cycle && !/unknown|not ?planned|as ?needed/i.test(res.resource_update_cycle) ? String(res.resource_update_cycle).replace(/_/g, ' ') : '';
+            return { text: String(when).slice(0, 10) + (cycle ? ` (${cycle})` : ''), how: `BC Data Catalogue record last modified${cycle ? `; updated ${cycle}` : ''}`, url: `https://catalogue.data.gov.bc.ca/dataset/${p.name}` };
+        }
+        async function bcDataDate(obj) {
+            let answered = false;
+            for (const id of BC_RECORDS[obj] || []) {
+                try {
+                    const d = await fetchJson(`${BC_CAT_API}/package_show?id=${encodeURIComponent(id)}`, 10000);
+                    answered = true;
+                    const r = bcDateFromRecord(d.result, obj);
+                    if (r) return r;
+                } catch (err) { /* try the next record, then the search */ }
+            }
+            try {
+                const d = await fetchJson(`${BC_CAT_API}/package_search?q=${encodeURIComponent('res_url:*' + obj + '*')}&rows=3`, 15000);
+                answered = true;
+                for (const p of (d.result && d.result.results) || []) { const r = bcDateFromRecord(p, obj); if (r) return r; }
+            } catch (err) { /* catalogue search failed */ }
+            return answered ? null : undefined;   // null: answered but no date; undefined: no answer
+        }
+        async function esriDataDate(cfg) {
+            const urls = cfg.type === 'feature' ? [cfg.url] : (await esriLeafIds(cfg)).slice(0, 3).map(i => `${cfg.url}/${i}`);
+            let best = 0, answered = false;
+            for (const u of urls) {
+                const info = await fetchJson(`${u}?f=json`, 15000).catch(() => null);
+                if (info) answered = true;
+                const ei = info && info.editingInfo;
+                const ts = ei && (ei.dataLastEditDate || ei.lastEditDate);
+                if (ts && ts > best) best = ts;
+            }
+            return answered ? best : undefined;   // undefined: the service did not answer
+        }
         async function loadDataDate(cfg) {
-            if (cfg.dataDate) return { text: cfg.dataDate, how: 'stated by source', url: layerInfoUrl(cfg) };
+            if (cfg.dataDate) return { text: cfg.dataDate, how: `stated by ${cfg.source}`, url: layerInfoUrl(cfg) };
+            if (cfg.live) return { text: 'Live', how: 'live feed; each record carries its own date', url: layerInfoUrl(cfg) };
             try {
                 if (cfg.type === 'wms' && cfg.jsonp) {
-                    const obj = cfg.wmsLayer.replace(/^pub:/, '');
-                    const d = await fetchJson(`https://catalogue.data.gov.bc.ca/api/3/action/package_search?q=${encodeURIComponent('res_url:*' + obj + '*')}&rows=1`, 15000);
-                    const p = d.result && d.result.results && d.result.results[0];
-                    if (p && (p.record_last_modified || p.metadata_modified)) return { text: String(p.record_last_modified || p.metadata_modified).slice(0, 10), how: 'BC Data Catalogue record last modified', url: `https://catalogue.data.gov.bc.ca/dataset/${p.name}` };
+                    const r = await bcDataDate(cfg.wmsLayer.replace(/^pub:/, ''));
+                    if (r) return r;
+                    if (r === undefined) return notChecked(cfg);
                 } else if (cfg.type === 'feature' || cfg.type === 'esri') {
-                    const urls = cfg.type === 'feature' ? [cfg.url] : (await esriLeafIds(cfg)).slice(0, 3).map(i => `${cfg.url}/${i}`);
-                    let best = 0;
-                    for (const u of urls) {
-                        const info = await fetchJson(`${u}?f=json`, 15000).catch(() => null);
-                        const ei = info && info.editingInfo;
-                        const ts = ei && (ei.dataLastEditDate || ei.lastEditDate);
-                        if (ts && ts > best) best = ts;
-                    }
+                    const best = await esriDataDate(cfg);
+                    if (best === undefined) return notChecked(cfg);
                     if (best) return { text: fmtYmd(best), how: 'last edit recorded by the service', url: layerInfoUrl(cfg) };
                 }
-            } catch (err) { console.warn('Data date lookup failed for', cfg.name, err); }
-            return { text: 'not published', how: 'the service does not publish a date', url: layerInfoUrl(cfg) };
+            } catch (err) { console.warn('Data date lookup failed for', cfg.name, err); return notChecked(cfg); }
+            return notPublished(cfg);
         }
         function ensureDataDate(cfg) {
-            if (dataDates[cfg.id]) return;
+            if (dataDates[cfg.id] && !dataDates[cfg.id].failed) return;
             dataDates[cfg.id] = { text: 'checking…', how: '', url: layerInfoUrl(cfg), pending: true };
             loadDataDate(cfg).then(r => { dataDates[cfg.id] = r; renderLayerStatus(cfg.id); updateLegend(); });
+        }
+        // Data dates for the report's own checks (SARA, timing windows, water, building).
+        // Built on first use: CHN_SVC and the water services are declared further down.
+        const checkDateCfg = (k) => ({
+            sara: { id: 'chk_sara', type: 'esri', url: SARA_SVC, sub: SARA_LAYERS.map(l => l.id), source: 'Environment and Climate Change Canada' },
+            chn: { id: 'chk_chn', type: 'esri', url: CHN_SVC, sub: [5, 12], source: 'Natural Resources Canada' },
+        })[k];
+        async function checkDataDate(key, c) {
+            const src = (c && c.source) || '';
+            if (key === 'rap') return { text: 'Built in', how: 'general windows built into FieldScreen' };
+            if (key === 'building' || /^OpenStreetMap/.test(src)) return { text: 'Live', how: 'OpenStreetMap, edited continuously by volunteers' };
+            if (key === 'sara') return loadDataDate(checkDateCfg('sara'));
+            if (key === 'water') {
+                if (/BC Freshwater Atlas/.test(src)) return loadDataDate(overlayState.bc_streams.cfg);
+                if (/Hydrospatial/.test(src)) return loadDataDate(checkDateCfg('chn'));
+                if (/Alberta/.test(src)) return notPublished({ source: 'Government of Alberta', url: AB_WATER_SVC });
+                if (/Saskatchewan/.test(src)) return notPublished({ source: 'Government of Saskatchewan', url: SK_WATER_SVC });
+            }
+            return null;
         }
         function renderLayerStatus(id) {
             const el = $(`ovstat_${id}`), row = $(`ovrow_${id}`), st = overlayState[id];
@@ -2692,7 +2778,7 @@
         async function reportDataDates(cfgs, onDone) {
             await Promise.all(cfgs.map(async (cfg) => {
                 const d = dataDates[cfg.id];
-                if (!(d && !d.pending)) { try { dataDates[cfg.id] = await withTimeout(loadDataDate(cfg), 15000); } catch (err) { /* left blank in the report */ } }
+                if (!d || d.pending || d.failed) { try { dataDates[cfg.id] = await withTimeout(loadDataDate(cfg), 30000); } catch (err) { dataDates[cfg.id] = notChecked(cfg); } }
                 if (onDone) onDone();
             }));
         }
@@ -2764,6 +2850,10 @@ ul { list-style: none; padding: 0; margin: 0; } li { padding: 7px 0; border-bott
             ]);
             clearInterval(ticker);
             try { const el = win.document.getElementById('elapsed'); if (el) el.textContent = 'Building the report…'; } catch (e) { /* window closed */ }
+            const checkDates = {};
+            await Promise.all(CHECK_ORDER.map(async ([key]) => {
+                try { checkDates[key] = await withTimeout(checkDataDate(key, screening[key]), 20000); } catch (err) { checkDates[key] = { text: 'Not checked' }; }
+            }));
             if (win.closed) return;
             const region = resolveRegion(lat, lon);
             const csv = [['Section', 'Item', 'Result', 'Detail', 'Source', 'Data date']];
@@ -2784,9 +2874,10 @@ ul { list-style: none; padding: 0; margin: 0; } li { padding: 7px 0; border-bott
                 const shownRows = (key === 'water' || key === 'building') && c.status === 'found' ? (c.rows || []).slice(1) : (c.rows || []);
                 const details = shownRows.slice(0, 8).map(r => `${esc(r.item)}${r.value ? ' — ' + esc(r.value) : ''}${r.detail ? ` <span class="muted">(${esc(r.detail)})</span>` : ''}`).join('<br>');
                 const detailLabel = shownRows.length && (key === 'water' || key === 'building') ? '<span class="muted">Also nearby:</span><br>' : '';
-                csv.push(['Check', label, c.status === 'failed' ? 'Failed' : c.summary, stale ? 'Run at a different point' : '', c.source || '', '']);
+                const cd = checkDates[key];
+                csv.push(['Check', label, c.status === 'failed' ? 'Failed' : c.summary, stale ? 'Run at a different point' : '', c.source || '', cd ? cd.text : '']);
                 (c.rows || []).forEach(r => csv.push(['Check detail', label, r.item, [r.value, r.detail].filter(Boolean).join('; '), c.source || '', '']));
-                return `<tr><td>${esc(label)}<div class="muted small">${fmtTime(c.time)}</div></td><td>${result}</td><td>${esc(c.summary || '')}${details ? `<div class="small">${detailLabel}${details}</div>` : ''}${c.failedSources && c.failedSources.length ? `<div class="warn">No answer from: ${esc(c.failedSources.join('; '))}</div>` : ''}${stale}</td><td class="small">${esc(c.source || '')}</td></tr>`;
+                return `<tr><td>${esc(label)}<div class="muted small">${fmtTime(c.time)}</div>${cd ? `<div class="muted small">Data date: ${esc(cd.text)}</div>` : ''}</td><td>${result}</td><td>${esc(c.summary || '')}${details ? `<div class="small">${detailLabel}${details}</div>` : ''}${c.failedSources && c.failedSources.length ? `<div class="warn">No answer from: ${esc(c.failedSources.join('; '))}</div>` : ''}${stale}</td><td class="small">${esc(c.source || '')}</td></tr>`;
             }).join('');
 
             const groupOf = (cfg) => (OVERLAY_GROUPS.find(g => g.layers.includes(cfg)) || { title: 'Other' }).title;
@@ -2866,6 +2957,7 @@ a { color: #284162; word-break: break-all; }
 <p class="small" style="margin:2px 0 0;">Each layer was searched within 1 km of the site and is graded by its closest feature (hydrometric stations within 25 km).${failedCount ? ` <span class="bad">${failedCount} source${failedCount === 1 ? '' : 's'} did not answer and ${failedCount === 1 ? 'was' : 'were'} not checked.</span>` : ''}</p>
 <div class="bands">${[...PROX_BANDS.map(b => [b[1], b[2]]), ['Within 25 km', 'b-far']].map(([label, cls]) => `<span class="band ${cls}">${label}: ${bandCounts[label] || 0}</span>`).join('')}</div>
 <table><tr><th style="width:26%">Layer</th><th style="width:12%">Closest</th><th>Features found (distance from the site)</th><th style="width:18%">Source</th><th style="width:9%">Data date</th></tr>${layerRows}</table>
+<p class="small muted">Data date: the newest date the provider publishes for the data (BC: catalogue record, with how often it is updated). <b>Live</b> = a live feed where each record has its own date. <b>Not published</b> = the provider publishes no date; check the source record. <b>Not checked</b> = the date lookup did not answer.</p>
 ${skipped.length ? `<p class="small muted">Not checked (map display only, cannot be queried at a point): ${esc(skipped.join('; '))}.</p>` : ''}
 <h2>Data sources</h2><p class="small" style="margin:2px 0;">${[...sources].map(esc).join(' · ') || '—'}</p>
 <div class="disclaimer"><b>Decision support only.</b> This report lists what the public data sources show at and within 1 km of the site at the time it was generated. Data can be incomplete, generalized or out of date; a source marked unavailable was not checked. Timing windows are approximations. It does not replace field surveys, regulatory review, or consultation with Indigenous communities and authorities. Legal land descriptions marked approximate are calculated and must be confirmed against survey records.</div>
