@@ -2673,7 +2673,7 @@
                     } catch (err) { console.warn(`Site check failed for ${cfg.name}:`, err); }
                 }
                 if (!res) res = { cfg, hits: [], failed: true };
-                if (onDone) onDone();
+                if (onDone) onDone(cfg);
                 return res;
             }));
         }
@@ -2689,20 +2689,11 @@
                 recordCheck('water', { status: 'failed', summary: 'The water search did not finish.', source: '', radius: WATER_RADIUS });
             }
         }
-        // SARA critical habitat, timing windows and nearest building, when not already run at this site.
-        async function ensureOtherChecks(lat, lon) {
-            const here = (k) => screening[k] && Math.abs(screening[k].lat - lat) < 1e-6 && Math.abs(screening[k].lon - lon) < 1e-6;
-            if (!here('rap')) { try { $('btnRap').click(); } catch (err) { console.warn('Report RAP check failed:', err); } }
-            await Promise.all([
-                here('sara') ? null : withTimeout(runSara(), 90000).catch(err => console.warn('Report SARA check failed:', err)),
-                here('building') ? null : withTimeout(fetchInfra('building'), 60000).catch(err => console.warn('Report building check failed:', err)),
-            ]);
-        }
-        async function reportDataDates(cfgs) {
+        async function reportDataDates(cfgs, onDone) {
             await Promise.all(cfgs.map(async (cfg) => {
                 const d = dataDates[cfg.id];
-                if (d && !d.pending) return;
-                try { dataDates[cfg.id] = await withTimeout(loadDataDate(cfg), 15000); } catch (err) { /* left blank in the report */ }
+                if (!(d && !d.pending)) { try { dataDates[cfg.id] = await withTimeout(loadDataDate(cfg), 15000); } catch (err) { /* left blank in the report */ } }
+                if (onDone) onDone();
             }));
         }
         function hitTitle(cfg, hit) {
@@ -2718,26 +2709,61 @@
         $('btnReport').addEventListener('click', async () => {
             const win = window.open('', '_blank');
             if (!win) { $('shareMsg').textContent = 'Your browser blocked the report window — allow pop-ups for this site and try again.'; return; }
-            win.document.write('<!DOCTYPE html><title>Preparing screening report…</title><p id="prep" style="font-family:sans-serif;padding:24px;">Preparing the screening report — finding which province the site is in…</p>');
+            win.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Preparing screening report…</title><style>
+body { font-family: 'Noto Sans', sans-serif; color: #333; padding: 24px; max-width: 720px; }
+h1 { font-size: 1.2rem; color: #26374a; margin: 0 0 4px; } .sub { color: #555; font-size: 0.9rem; margin-bottom: 14px; }
+ul { list-style: none; padding: 0; margin: 0; } li { padding: 7px 0; border-bottom: 1px solid #e5e7eb; display: flex; gap: 10px; }
+.ic { width: 1.4em; flex: none; text-align: center; font-weight: 700; } .run .ic { color: #1c578a; } .done .ic { color: #278400; } .fail .ic { color: #d3080c; } .wait { color: #888; }
+.d { display: block; font-size: 0.82rem; color: #555; } .spin { display: inline-block; animation: s 1s linear infinite; } @keyframes s { to { transform: rotate(360deg); } }
+</style></head><body><h1>Preparing the screening report</h1><div class="sub" id="elapsed">Starting…</div><ul id="steps"></ul></body></html>`);
             const lat = currentLat, lon = currentLon, now = new Date();
             clearTimeout(hashTimer);
             try { history.replaceState(null, '', location.pathname + location.search + stateToHash()); } catch (e) { /* ignore */ }
             const viewUrl = location.href;
-            const prep = (t) => { try { const el = win.document.getElementById('prep'); if (el) el.textContent = t; } catch (e) { /* window closed */ } };
+            // Live list of report steps, so a slow service doesn't look like a frozen page.
+            const steps = [
+                ['prov', 'Find which province the site is in'], ['layers', 'Search map layers within 1 km'], ['legal', 'Legal land description'],
+                ['water', 'Nearest water (official hydrography)'], ['sara', 'SARA critical habitat within 10 km (ECCC)'], ['rap', 'Restricted activity periods'],
+                ['building', 'Nearest building (OpenStreetMap)'], ['dates', 'Data dates for each layer'],
+            ].map(([key, label]) => ({ key, label, state: 'wait', detail: '' }));
+            const step = (key, state, detail) => { const st = steps.find(x => x.key === key); st.state = state; if (detail !== undefined) st.detail = detail; renderSteps(); };
+            const t0 = Date.now();
+            function renderSteps() {
+                try {
+                    const ul = win.document.getElementById('steps'); if (!ul) return;
+                    const icon = { wait: '○', run: '<span class="spin">◌</span>', done: '✓', fail: '!' };
+                    ul.innerHTML = steps.map(st => `<li class="${st.state}"><span class="ic">${icon[st.state]}</span><span>${esc(st.label)}${st.detail ? `<span class="d">${esc(st.detail)}</span>` : ''}</span></li>`).join('');
+                    const left = steps.filter(st => st.state === 'run').map(st => st.label);
+                    win.document.getElementById('elapsed').textContent = `${Math.round((Date.now() - t0) / 1000)} s so far${left.length ? ` — still waiting on: ${left.join('; ')}` : ''}. Some government services take up to a minute to answer.`;
+                } catch (e) { /* window closed */ }
+            }
+            const ticker = setInterval(renderSteps, 1000);
+            const tracked = (key, promise, doneText) => promise.then(r => { const c = screening[key]; step(key, c && c.status === 'failed' ? 'fail' : 'done', typeof doneText === 'function' ? doneText(r) : (c ? c.summary : doneText || '')); return r; },
+                err => { if (key !== 'water') recordCheck(key, { status: 'failed', summary: 'Did not finish in time', source: key === 'sara' ? 'Environment and Climate Change Canada — Critical Habitat (CWS)' : 'OpenStreetMap (volunteer-mapped)' }); step(key, 'fail', 'Did not finish in time — shown as failed in the report.'); throw err; });
+            step('prov', 'run');
             const { provs, note: provNote } = await siteProvinces(lat, lon);
             const cfgs = reportLayers(provs);
-            const queryable = cfgs.filter(c => !c.noIdentify).length;
+            const queryable = cfgs.filter(c => !c.noIdentify);
             const provLabel = provs.length ? `${provs.map(p => PROV_NAMES[p]).join(' and ')} and national layers` : 'National layers only';
-            let checked = 0;
-            const progress = () => prep(`Preparing the screening report — checking ${provLabel.charAt(0).toLowerCase() + provLabel.slice(1)} at the site (${checked} of ${queryable} done)…`);
-            progress();
+            step('prov', 'done', provLabel);
+            const pending = new Set(queryable.map(c => c.name));
+            const layerDetail = () => `${queryable.length - pending.size} of ${queryable.length} done` + (pending.size && pending.size <= 4 ? ` — waiting on ${[...pending].join('; ')}` : '');
+            const here = (k) => screening[k] && Math.abs(screening[k].lat - lat) < 1e-6 && Math.abs(screening[k].lon - lon) < 1e-6;
+            step('layers', 'run', layerDetail());
+            ['legal', 'water', 'sara', 'building', 'dates'].forEach(k => step(k, 'run'));
+            if (!here('rap')) { try { $('btnRap').click(); } catch (err) { console.warn('Report RAP check failed:', err); } }
+            step('rap', screening.rap ? 'done' : 'fail', screening.rap ? screening.rap.summary : 'Could not be worked out.');
+            const settle = (p) => p.catch(err => console.warn('Report step failed:', err));
             const [legal, layerHits] = await Promise.all([
-                siteLegal ? Promise.resolve(siteLegal) : legalFromPoint(lat, lon).catch(() => null),
-                featuresAtSite(lat, lon, cfgs, () => { checked++; progress(); }),
-                ensureWaterCheck(lat, lon),
-                ensureOtherChecks(lat, lon),
-                reportDataDates(cfgs),
+                (siteLegal ? Promise.resolve(siteLegal) : legalFromPoint(lat, lon).catch(() => null)).then(l => { step('legal', 'done', l ? l.text : 'Not available here'); return l; }),
+                featuresAtSite(lat, lon, cfgs, (cfg) => { pending.delete(cfg.name); step('layers', 'run', layerDetail()); }).then(r => { step('layers', 'done', `${r.length} layers searched`); return r; }),
+                settle(tracked('water', ensureWaterCheck(lat, lon))),
+                settle(tracked('sara', here('sara') ? Promise.resolve() : withTimeout(runSara(), 90000))),
+                settle(tracked('building', here('building') ? Promise.resolve() : withTimeout(fetchInfra('building'), 60000))),
+                (() => { let n = 0; return reportDataDates(cfgs, () => step('dates', 'run', `${++n} of ${cfgs.length} done`)).then(() => step('dates', 'done', `${cfgs.length} layers`)); })(),
             ]);
+            clearInterval(ticker);
+            try { const el = win.document.getElementById('elapsed'); if (el) el.textContent = 'Building the report…'; } catch (e) { /* window closed */ }
             if (win.closed) return;
             const region = resolveRegion(lat, lon);
             const csv = [['Section', 'Item', 'Result', 'Detail', 'Source', 'Data date']];
