@@ -353,6 +353,7 @@
                 <li>Degrees, minutes, seconds: <i>53°32'46"N 113°29'38"W</i></li>
                 <li>UTM (NAD83): <i>12U 334000 5934000</i></li>
                 <li>Legal land descriptions (AB, SK, MB): <i>6-14-52-25-W5</i>, <i>NW-14-52-25-W5</i>, <i>14-52-25-W5</i>, <i>TWP 52 RGE 25 W5</i></li>
+                <li>BC NTS grid: <i>d-096-H/094-A-16</i>, <i>96-H/94-A-16</i>, <i>H/94-A-16</i>, <i>094-A-16</i>, <i>094A16H096d</i></li>
             </ul>
         </details>
         <div class="btn-row loc-tools">
@@ -366,7 +367,7 @@
             <button id="btnShare" class="secondary" type="button"><i class="fa-solid fa-link"></i> Copy link</button>
         </div>
         <div id="shareMsg" class="hint"></div>
-        <p class="hint">The report searches every map layer for the site's province (BC, Alberta, Saskatchewan or Manitoba) plus the national layers within 1&nbsp;km, and shows whether the closest feature is at the site or within 100&nbsp;m, 500&nbsp;m or 1&nbsp;km. It also runs SARA critical habitat, restricted activity periods, nearest water and nearest building. You don't need to turn anything on first. Print it or save it as a PDF, or download a spreadsheet.</p>
+        <p class="hint">The report searches every map layer for the site's province (BC, Alberta, Saskatchewan or Manitoba) plus the national layers within 1&nbsp;km, and shows whether the closest feature is at the site or within 100&nbsp;m, 500&nbsp;m or 1&nbsp;km. It also runs SARA critical habitat, restricted activity periods, nearest water and buildings within 1&nbsp;km. You don't need to turn anything on first. Print it or save it as a PDF, or download a spreadsheet.</p>
 
         <hr>
         <h3>Map layers</h3>
@@ -467,17 +468,6 @@
             <button id="btnRapClear" class="btn-clear" title="Clear RAP results" disabled>×</button>
         </div>
         <div id="rapResults"></div>
-
-        <hr>
-        <h3>Building proximity</h3>
-        <label for="buildRadius">Search radius</label>
-        <select id="buildRadius"><option value="1000">1 km</option><option value="5000" selected>5 km</option><option value="10000">10 km</option></select>
-        <div class="btn-row">
-            <button id="btnBuild" class="secondary">Find nearest building</button>
-            <button id="btnBuildClear" class="btn-clear" title="Clear building results" disabled>×</button>
-        </div>
-        <div id="results"></div>
-
 
         <hr>
         <button id="btnClearAll" class="btn-clear-all">Clear all layers</button>
@@ -696,7 +686,6 @@
         const isDrawing = () => drawingActive || (Date.now() - drawingEndedAt) < 350;
 
         let targetMarker = L.marker([currentLat, currentLon], { icon: targetIcon, zIndexOffset: 1000 }).addTo(map);
-        let currentFeatureMarkers = L.layerGroup().addTo(map);
 
         // Layer references for the single-instance tools
         let layers = { sara: null, sentinelHub: null, gibs: null };
@@ -780,7 +769,7 @@
                 sk('sk_caribou', 'Woodland caribou range', 'Habitat', { sub: [1] }),
             ] },
             { id: 'water', title: 'Water, wetlands and groundwater', layers: [
-                { id: 'water_nearest', name: 'Nearest water to the site', region: 'CA', type: 'site', source: 'BC Freshwater Atlas; Alberta and Saskatchewan hydrography; NRCan Canadian Hydrospatial Network; OpenStreetMap only where none covers the site',
+                { id: 'water_nearest', name: 'Nearest water to the site', region: 'CA', type: 'site', create: createWaterLayer, source: 'BC Freshwater Atlas; Alberta and Saskatchewan hydrography; NRCan Canadian Hydrospatial Network; OpenStreetMap only where none covers the site',
                   legend: [{ line: '#0ea5e9', label: 'Distance to nearest water' }, { line: '#0284c7', label: 'Nearby streams and waterbodies' }],
                   note: 'Searches up to 10 km from the site and re-runs when you move the site.' },
                 { id: 'wsc_stations', name: 'Hydrometric stations (Water Survey of Canada)', region: 'CA', type: 'points', minZoom: 7, nearRadius: 25000, title: ['Name'],
@@ -830,6 +819,9 @@
                 { id: 'ab_metis', name: 'Métis settlements', region: 'AB', type: 'esri', url: `${AB_MIMAS}/boundaries/indigenous_land_public/MapServer`, sub: [0], source: 'Government of Alberta' },
             ] },
             { id: 'landuse', title: 'Land use, heritage and site conditions', layers: [
+                { id: 'buildings_near', name: 'Buildings within 1 km of the site', region: 'CA', type: 'site', create: createBuildingLayer, source: 'OpenStreetMap (volunteer-mapped)', live: true,
+                  legend: [{ dot: '#f59e0b', label: 'Building' }, { line: '#f59e0b', label: 'Distance to nearest building' }, { line: '#b45309', label: '1 km search area' }],
+                  note: 'Every building mapped in OpenStreetMap within 1 km of the site. Re-runs when you move the site. Rural coverage can be incomplete, so verify on the ground.' },
                 bc('bc_alr', 'Agricultural Land Reserve', 'WHSE_LEGAL_ADMIN_BOUNDARIES.OATS_ALR_POLYS'),
                 bc('bc_invasive', 'Invasive plant sites (IAPP)', 'WHSE_FOREST_VEGETATION.IAPP_INVASIVE_PLANT_SITE_POLY', { minZoom: 10, title: ['SITE_ID'] }),
                 bc('bc_remed', 'Environmental remediation sites', 'WHSE_WASTE.SITE_ENV_RMDTN_SITES_SVW', { minZoom: 9, title: ['COMMON_NAME'], fields: ['SITE_ID', 'GENERAL_DESCRIPTION', 'ADDRESS', 'VICTORIA_FILE_NO', 'REGIONAL_FILE_NO'] }),
@@ -860,7 +852,7 @@
                 return L.esri.dynamicMapLayer(opts);
             }
             if (cfg.type === 'points') return createPointsLayer(cfg);
-            if (cfg.type === 'site') return createWaterLayer(cfg);
+            if (cfg.type === 'site') return cfg.create(cfg);
             // feature
             const opts = { url: cfg.url, attribution: cfg.source, simplifyFactor: 0.35, precision: 5 };
             if (cfg.fields) opts.fields = cfg.fields;
@@ -1156,19 +1148,12 @@
         map.on('baselayerchange', updateLegend);
 
         // ── LOCATION SETTING & MAP INTERACTION ───────────────────────────────
-        function clearInfraResults() {
-            currentFeatureMarkers.clearLayers();
-            $('results').innerHTML = '';
-            setClearBtn('btnBuildClear', false);
-            clearCheck('building');
-        }
-
         function setTarget(lat, lon, recenter, zoom) {
             currentLat = lat; currentLon = lon;
             targetMarker.setLatLng([lat, lon]);
             if (recenter) map.setView([lat, lon], zoom || map.getZoom());
-            clearInfraResults(); // proximity results belong to the previous target
-            const ws = overlayState.water_nearest; if (ws && ws.active && ws.layer) ws.layer.rerun();
+            // Site-based layers (nearest water, buildings within 1 km) re-run for the new site.
+            for (const id of ['water_nearest', 'buildings_near']) { const st = overlayState[id]; if (st && st.active && st.layer) st.layer.rerun(); }
             updateSiteInfo();
             scheduleHashUpdate();
         }
@@ -1607,7 +1592,7 @@
             throw lastErr || new Error('Overpass unavailable');
         }
 
-        function parseOverpassToGeoJSON(elements, lat, lon, typeLabels) {
+        function parseOverpassToGeoJSON(elements, lat, lon, typeLabels, limit) {
             const features = [];
             for (const el of elements) {
                 const tags = el.tags || {};
@@ -1637,76 +1622,81 @@
                 features.push({ type: 'Feature', properties: { name, type: featType, distance_m: near.dist, center_lat: cLat, center_lon: cLon, near_lat: near.lat, near_lon: near.lon }, geometry });
             }
             features.sort((a, b) => a.properties.distance_m - b.properties.distance_m);
-            return { type: 'FeatureCollection', features: features.slice(0, 15) };
+            return { type: 'FeatureCollection', features: features.slice(0, limit || 15) };
         }
 
-        async function fetchInfra(type) {
-            $('results').innerHTML = "<i>Searching OpenStreetMap…</i>";
-            const radius = parseInt($(type === 'water' ? 'waterRadius' : 'buildRadius').value, 10);
-            const c = `${currentLat},${currentLon}`;
-            let query;
-            if (type === 'water') {
-                // Include rivers, streams, ditches, drains, canals (waterway=*), standing water,
-                // wetlands, reservoirs, and springs so smaller drainage features are not missed.
-                query = `[out:json][timeout:25];(` +
-                    `way["waterway"](around:${radius},${c});` +
-                    `node["waterway"](around:${radius},${c});` +
-                    `way["natural"="water"](around:${radius},${c});` +
-                    `node["natural"="water"](around:${radius},${c});` +
-                    `way["water"](around:${radius},${c});` +
-                    `way["natural"="wetland"](around:${radius},${c});` +
-                    `way["natural"="spring"](around:${radius},${c});` +
-                    `node["natural"="spring"](around:${radius},${c});` +
-                    `way["landuse"="reservoir"](around:${radius},${c});` +
-                    `);out geom tags;`;
-            } else {
-                query = `[out:json][timeout:25];(node["building"](around:${radius},${c});way["building"](around:${radius},${c});way["building:part"](around:${radius},${c});node["amenity"="shelter"](around:${radius},${c});way["abandoned:building"](around:${radius},${c}););out geom tags;`;
+        // ── BUILDINGS WITHIN 1 KM (map layer) ───────────────────────────────
+        const BUILDING_RADIUS = 1000;
+        const BUILDING_TYPES = { yes: 'Building', house: 'House', industrial: 'Industrial', farm: 'Farm building', farm_auxiliary: 'Farm building', shelter: 'Shelter' };
+        async function searchBuildings(lat, lon, radius) {
+            const c = `${lat},${lon}`, r = radius;
+            const query = `[out:json][timeout:25];(node["building"](around:${r},${c});way["building"](around:${r},${c});way["building:part"](around:${r},${c});node["amenity"="shelter"](around:${r},${c});way["abandoned:building"](around:${r},${c}););out geom tags;`;
+            const fc = parseOverpassToGeoJSON(await fetchOverpass(query), lat, lon, BUILDING_TYPES, Infinity);
+            return fc.features.filter(f => f.properties.distance_m <= radius);
+        }
+        // Draws every building into `group`, records the check and returns the legend summary HTML.
+        function renderBuildings(feats, lat, lon, group) {
+            const km = BUILDING_RADIUS / 1000;
+            if (!feats.length) {
+                recordCheck('building', { status: 'none', summary: `No buildings mapped within ${km} km`, source: 'OpenStreetMap (volunteer-mapped)', radius: BUILDING_RADIUS });
+                return `<div style="font-size:0.8rem;margin:4px 0;">No buildings mapped in OpenStreetMap within ${km} km of the site.</div>`;
             }
-            try {
-                const elements = await fetchOverpass(query);
-                const typeLabels = type === 'building' ? { yes: 'Building', house: 'House', industrial: 'Industrial', farm: 'Farm Building' } : null;
-                const data = parseOverpassToGeoJSON(elements, currentLat, currentLon, typeLabels);
-                currentFeatureMarkers.clearLayers();
-                setClearBtn('btnWaterClear', false);
-                setClearBtn('btnBuildClear', false);
-                if (data.features.length === 0) {
-                    $('results').innerHTML = `<div class="result-card">No ${type} found within ${radius / 1000} km in OpenStreetMap.</div>`;
-                    recordCheck(type, { status: 'none', summary: `None within ${radius / 1000} km`, source: 'OpenStreetMap (volunteer-mapped)', radius });
-                    return;
+            const near = feats[0].properties;
+            const popup = (p) => `<b>${esc(p.name)}</b><br>${esc(p.type)}<br>${Math.round(p.distance_m).toLocaleString()} m from site<br><span class="hint">OpenStreetMap</span>`;
+            L.circle([lat, lon], { radius: BUILDING_RADIUS, color: '#b45309', weight: 1, dashArray: '4,6', fill: false, interactive: false }).addTo(group);
+            // Clicking a building opens its popup without moving the site (which would re-run the search).
+            L.geoJSON({ type: 'FeatureCollection', features: feats }, {
+                bubblingMouseEvents: false,
+                style: () => ({ color: '#b45309', weight: 1.5, fillColor: '#f59e0b', fillOpacity: 0.55 }),
+                pointToLayer: (f, ll) => L.circleMarker(ll, { bubblingMouseEvents: false, radius: 5, color: '#b45309', weight: 1.5, fillColor: '#f59e0b', fillOpacity: 0.9 }),
+                onEachFeature: (f, l) => l.bindPopup(popup(f.properties)),
+            }).addTo(group);
+            L.polyline([[lat, lon], [near.near_lat, near.near_lon]], { color: '#f59e0b', dashArray: '5,5' }).bindTooltip(`Nearest building: ${Math.round(near.distance_m).toLocaleString()} m`, { sticky: true }).addTo(group);
+            L.marker([near.center_lat, near.center_lon], { icon: buildIcon }).bindPopup(popup(near)).addTo(group);
+            const n = feats.length, within = (m) => feats.filter(f => f.properties.distance_m <= m).length;
+            recordCheck('building', { status: 'found', summary: `${n} building${n === 1 ? '' : 's'} within ${km} km (${within(100)} within 100 m, ${within(500)} within 500 m). Nearest: ${near.name} (${near.type}), ${Math.round(near.distance_m).toLocaleString()} m.`,
+                source: 'OpenStreetMap (volunteer-mapped)', radius: BUILDING_RADIUS,
+                rows: feats.slice(0, 25).map(f => ({ item: f.properties.name, value: `${Math.round(f.properties.distance_m)} m`, detail: f.properties.type })) });
+            return `<div style="font-size:0.8rem;margin:4px 0;"><b>${n.toLocaleString()} building${n === 1 ? '' : 's'}</b> within ${km} km (${within(100)} within 100 m, ${within(500)} within 500 m).<br>Nearest: <b>${esc(near.name)}</b> (${esc(near.type)}), <b>${Math.round(near.distance_m).toLocaleString()} m</b> from the site.</div>`;
+        }
+        // Map layer: shows every building within 1 km of the site, and re-runs when the site moves.
+        function createBuildingLayer(cfg) {
+            const group = L.layerGroup();
+            let seq = 0;
+            const setSummary = (html) => { cfg.summaryHtml = html; updateLegend(); };
+            const run = async () => {
+                if (!map.hasLayer(group)) return;
+                const my = ++seq, lat = currentLat, lon = currentLon;
+                group.clearLayers(); clearCheck('building');
+                setSummary('<div class="legend-note">Searching OpenStreetMap…</div>');
+                let html;
+                try {
+                    const feats = await searchBuildings(lat, lon, BUILDING_RADIUS);
+                    if (my !== seq || !map.hasLayer(group)) return;
+                    html = renderBuildings(feats, lat, lon, group);
+                } catch (err) {
+                    console.warn('Building search failed:', err);
+                    if (my !== seq || !map.hasLayer(group)) return;
+                    recordCheck('building', { status: 'failed', summary: 'OpenStreetMap search did not answer', source: 'OpenStreetMap (volunteer-mapped)' });
+                    html = '<div class="legend-warn">The building search did not answer (OpenStreetMap\'s Overpass service may be busy). Turn the layer off and on to try again.</div>';
                 }
-                const nearest = data.features[0].properties;
-                const lineColor = type === 'water' ? '#0ea5e9' : '#f59e0b';
-                const activeIcon = type === 'water' ? waterIcon : buildIcon;
-                const nLat = nearest.near_lat != null ? nearest.near_lat : nearest.center_lat;
-                const nLon = nearest.near_lon != null ? nearest.near_lon : nearest.center_lon;
-                L.polyline([[currentLat, currentLon], [nLat, nLon]], { color: lineColor, dashArray: '5,5' })
-                    .bindTooltip(`Nearest ${type}: ${Math.round(nearest.distance_m).toLocaleString()} m`, { sticky: true })
-                    .addTo(currentFeatureMarkers);
-                L.circleMarker([nLat, nLon], { radius: 5, color: lineColor, fillColor: '#ffffff', fillOpacity: 1, weight: 2 })
-                    .bindPopup(`<b>Nearest point on ${esc(nearest.name)}</b><br>${Math.round(nearest.distance_m).toLocaleString()} m from site`)
-                    .addTo(currentFeatureMarkers);
-                L.geoJSON(data, {
-                    style: () => ({ color: lineColor, weight: 2, fillColor: type === 'water' ? '#38bdf8' : '#fbbf24', fillOpacity: 0.4 }),
-                    onEachFeature: (feature, layer) => {
-                        const label = `<b>${esc(feature.properties.name)}</b><br>${esc(feature.properties.type)}<br>${Math.round(feature.properties.distance_m).toLocaleString()} m from site`;
-                        layer.bindPopup(label);
-                        L.marker([feature.properties.center_lat, feature.properties.center_lon], { icon: activeIcon }).bindPopup(label).addTo(currentFeatureMarkers);
-                    }
-                }).addTo(currentFeatureMarkers);
-                $('results').innerHTML = `<div class="result-card" style="border-color: ${type === 'water' ? '#bae6fd' : '#fde68a'}; background: ${type === 'water' ? '#f0f9ff' : '#fffbeb'}"><p style="margin:0 0 5px 0; font-size:0.75rem; text-transform:uppercase; color:#4b5563;">Nearest ${type}</p><b>${esc(nearest.name)}</b><br>Type: ${esc(nearest.type)}<br>Distance: ${Math.round(nearest.distance_m).toLocaleString()} m</div>`;
-                // Water and building results share one result card and marker group.
-                setClearBtn(type === 'water' ? 'btnWaterClear' : 'btnBuildClear', true);
-                recordCheck(type, { status: 'found', summary: `${nearest.name} (${nearest.type}) — ${Math.round(nearest.distance_m).toLocaleString()} m`, source: 'OpenStreetMap (volunteer-mapped)', radius,
-                    rows: data.features.slice(0, 4).map(f => ({ item: f.properties.name, value: `${Math.round(f.properties.distance_m)} m`, detail: f.properties.type })) });
-            } catch (err) {
-                console.error(err);
-                recordCheck(type, { status: 'failed', summary: 'OpenStreetMap search did not answer', source: 'OpenStreetMap (volunteer-mapped)' });
-                $('results').innerHTML = `<div class="result-card" style="background:#fef2f2;border-color:#fecaca;">The ${type} search failed — OpenStreetMap's Overpass service may be busy. Try again in a minute.</div>`;
+                setSummary(html);
+            };
+            group.rerun = run;
+            group.on('add', run);
+            group.on('remove', () => { seq++; group.clearLayers(); cfg.summaryHtml = ''; clearCheck('building'); });
+            return group;
+        }
+        // Buildings for the report, when they have not been found at this site already.
+        async function ensureBuildingCheck(lat, lon) {
+            const c = screening.building;
+            if (c && c.status !== 'failed' && Math.abs(c.lat - lat) < 1e-6 && Math.abs(c.lon - lon) < 1e-6) return;
+            try { renderBuildings(await withTimeout(searchBuildings(lat, lon, BUILDING_RADIUS), 60000), lat, lon, L.layerGroup()); }
+            catch (err) {
+                console.warn('Report building search failed:', err);
+                recordCheck('building', { status: 'failed', summary: 'OpenStreetMap search did not answer', source: 'OpenStreetMap (volunteer-mapped)' });
             }
         }
-
-        $('btnBuild').addEventListener('click', () => fetchInfra('building'));
-        $('btnBuildClear').addEventListener('click', clearInfraResults);
 
         // ── POINT LAYERS: WSC HYDROMETRIC STATIONS AND BC GWELLS WELLS ───────
         // These services return points for a bounding box, so the layers reload for the
@@ -1831,7 +1821,7 @@
         const screening = {};
         const CHECK_ORDER = [
             ['sara', 'SARA critical habitat (ECCC)'], ['rap', 'Restricted activity periods'], ['water', 'Nearest water'],
-            ['building', 'Nearest building'],
+            ['building', 'Buildings within 1 km'],
         ];
         function recordCheck(key, data) {
             const label = (CHECK_ORDER.find(c => c[0] === key) || [key, key])[1];
@@ -2101,7 +2091,9 @@
         }
         // Point → legal land description for the site panel and report.
         async function legalFromPoint(lat, lon) {
-            if (lat < 49 || lat > 60.1) return null;
+            if (lat < 48.2 || lat > 60.1) return null;
+            if (lon < -120.01) return bcNtsFromPoint(lat, lon, true);
+            if (lat < 49) return null;
             if (lon >= -120.01 && lon <= -109.99) {
                 const q = new URLSearchParams({ geometry: `${lon},${lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', where: `RA=' '`, outFields: 'DESCRIPTOR,M,RGE,TWP,SEC,LS', returnGeometry: 'false', f: 'json' });
                 try {
@@ -2111,6 +2103,8 @@
                     const a = data.features && data.features[0] && data.features[0].attributes;
                     if (a) return { text: fmtLegal({ lsd: a.LS, sec: a.SEC, twp: a.TWP, rge: a.RGE, mer: 'W' + a.M }) + (onRoad ? ' (road allowance)' : ''), exact: true, source: 'Alberta Township System v4.1' };
                 } catch (err) { console.warn('ATS point lookup failed:', err); }
+                // South of 54°N the BC–Alberta border follows the continental divide; outside Alberta, try the BC grid.
+                if (lon < -114 && lat < 54) return bcNtsFromPoint(lat, lon, false);
                 if (lon >= -110.006) return null;
             }
             if (lon > SK_MB_BORDER_LON && lon < -88.9) {
@@ -2129,6 +2123,109 @@
                 if (d) return { text: fmtLegal(d), exact: false, source: `calculated, ${model.err}` };
             }
             return null;
+        }
+
+        // ── BC NATIONAL TOPOGRAPHIC SYSTEM GRID (legal land descriptions in BC) ──
+        // Written quarter unit - unit - block / series - map area - sheet, e.g. d-096-H/094-A-16.
+        // Units and blocks: exact polygons from the provincial NTS grid on DataBC (the coal grid
+        // layer shares the petroleum and natural gas grid's quarter-unit corners, NAD83 CSRS).
+        // Without the service the position is calculated from the grid definition (NAD27
+        // graticule) with a NAD27→NAD83 shift fitted on DataBC units across BC (within about 20 m).
+        const BC_NTS_UNIT = 'pub:WHSE_MINERAL_TENURE.MTA_COAL_GRID_UNIT_SP', BC_NTS_BLOCK = 'pub:WHSE_MINERAL_TENURE.MTA_COAL_GRID_BLOCK_SP';
+        const BC_NTS_SERIES = [82, 83, 92, 93, 94, 102, 103, 104, 114];
+        const NTS_QTR = { A: { row: 0, col: 0 }, B: { row: 0, col: 1 }, C: { row: 1, col: 1 }, D: { row: 1, col: 0 } };
+        const zpad = (n, w) => String(n).padStart(w, '0');
+        // Lettered/numbered cells snake from the south-east corner: row 0 runs east→west, row 1 west→east…
+        const snakeCell = (i, cols) => { const row = Math.floor(i / cols); return { row, col: row % 2 === 0 ? i % cols : cols - 1 - i % cols }; };
+        const snakeIndex = (row, col, cols) => row * cols + (row % 2 === 0 ? col : cols - 1 - col);
+        // Sub-cell of a box: nr rows × nc columns, row 0 = south, col 0 = east.
+        function subBoxRC(b, cell, nr, nc) {
+            const dx = (b.e - b.w) / nc, dy = (b.n - b.s) / nr, e = b.e - cell.col * dx, s = b.s + cell.row * dy;
+            return { s, n: s + dy, e, w: e - dx };
+        }
+        const ntsShift = (lat, lon) => ({ dlat: 0.0014483 + 1.50159e-5 * lon + 5.05336e-6 * lat, dlon: 0.00353398 + 2.76758e-5 * lon - 2.93517e-5 * lat });
+        function bcNtsCalcBox(d) {
+            const tens = Math.floor(d.series / 10), ones = d.series % 10;
+            let b = { s: 40 + 4 * ones, n: 44 + 4 * ones, e: -(48 + 8 * tens), w: -(56 + 8 * tens) };
+            b = subBoxRC(b, snakeCell(d.area.charCodeAt(0) - 65, 4), 4, 4);
+            b = subBoxRC(b, snakeCell(d.sheet - 1, 4), 4, 4);
+            if (d.block) b = subBoxRC(b, snakeCell(d.block.charCodeAt(0) - 65, 4), 3, 4);
+            if (d.unit) b = subBoxRC(b, { row: Math.floor((d.unit - 1) / 10), col: (d.unit - 1) % 10 }, 10, 10);
+            if (d.qtr) b = subBoxRC(b, NTS_QTR[d.qtr], 2, 2);
+            const sh = ntsShift((b.s + b.n) / 2, (b.e + b.w) / 2);
+            return { s: b.s + sh.dlat, n: b.n + sh.dlat, e: b.e + sh.dlon, w: b.w + sh.dlon };
+        }
+        // Point → calculated description (down to the quarter unit), or null outside the BC series.
+        function bcNtsCalcFromPoint(lat, lon) {
+            const sh = ntsShift(lat, lon), la = lat - sh.dlat, lo = -(lon - sh.dlon);
+            const tens = Math.floor((lo - 48) / 8), ones = Math.floor((la - 40) / 4), series = tens * 10 + ones;
+            if (!BC_NTS_SERIES.includes(series)) return null;
+            let fx = (lo - (48 + 8 * tens)) / 8, fy = (la - (40 + 4 * ones)) / 4; // fractions from the east and south edges
+            const step = (nr, nc) => { const row = Math.min(nr - 1, Math.floor(fy * nr)), col = Math.min(nc - 1, Math.floor(fx * nc)); fy = fy * nr - row; fx = fx * nc - col; return { row, col }; };
+            const a = step(4, 4), sht = step(4, 4), blk = step(3, 4), u = step(10, 10), q = step(2, 2);
+            return { series, area: String.fromCharCode(65 + snakeIndex(a.row, a.col, 4)), sheet: snakeIndex(sht.row, sht.col, 4) + 1,
+                block: String.fromCharCode(65 + snakeIndex(blk.row, blk.col, 4)), unit: u.row * 10 + u.col + 1,
+                qtr: Object.keys(NTS_QTR).find(k => NTS_QTR[k].row === q.row && NTS_QTR[k].col === q.col) };
+        }
+        function fmtBcNts(d) {
+            const sheet = `${zpad(d.series, 3)}-${d.area}-${zpad(d.sheet, 2)}`;
+            if (d.unit) return `${d.qtr ? d.qtr.toLowerCase() + '-' : ''}${zpad(d.unit, 3)}-${d.block}/${sheet}`;
+            return d.block ? `Block ${d.block}/${sheet}` : `NTS ${sheet}`;
+        }
+        // Parse a BC NTS grid description: d-096-H/094-A-16, 96-H/94-A-16, H/94-A-16, 094-A-16 or 094A16H096d.
+        function parseBcNts(text) {
+            const s = String(text || '').toUpperCase().replace(/[–—_]/g, '-').replace(/^(?:NTS|BLOCK)\s+/, '').replace(/\s*\/\s*/g, '/').trim().replace(/[\s,]+/g, '-').replace(/-+/g, '-');
+            let m, d = null;
+            if ((m = /^(?:(?:([A-D])-?)?(\d{1,3})-?)?([A-L])\/(\d{2,3})-?([A-P])-?(\d{1,2})$/.exec(s))) {
+                d = { qtr: m[1] || null, unit: m[2] ? +m[2] : null, block: m[3], series: +m[4], area: m[5], sheet: +m[6] };
+            } else if ((m = /^(\d{2,3})-?([A-P])-?(\d{1,2})(?:-?([A-L])(?:-?(\d{1,3})(?:-?([A-D]))?)?)?$/.exec(s))) {
+                d = { series: +m[1], area: m[2], sheet: +m[3], block: m[4] || null, unit: m[5] ? +m[5] : null, qtr: m[6] || null };
+            }
+            if (!d || !BC_NTS_SERIES.includes(d.series) || d.sheet < 1 || d.sheet > 16 || (d.unit != null && (d.unit < 1 || d.unit > 100))) return null;
+            return d;
+        }
+        async function bcNtsWfs(typeName, cql) {
+            const cb = `__nts_${Date.now()}_${++jsonpSeq}`;
+            const q = new URLSearchParams({ service: 'WFS', version: '2.0.0', request: 'GetFeature', typeNames: typeName, srsName: 'EPSG:4326', count: '5',
+                outputFormat: 'text/javascript', format_options: `callback:${cb}`, cql_filter: cql });
+            const data = await limited(BC_WMS, () => jsonp(`${BC_WMS}/wfs?${q}`, cb));
+            if (!data || !Array.isArray(data.features)) throw new Error('no feature list');
+            return data.features.filter(f => f.geometry);
+        }
+        const geoRings = (g) => g.type === 'Polygon' ? g.coordinates : g.type === 'MultiPolygon' ? g.coordinates.flat() : [];
+        const boxRing = (b) => [[b.w, b.s], [b.e, b.s], [b.e, b.n], [b.w, b.n], [b.w, b.s]];
+        const BC_NTS_SOURCE = 'BC NTS grid, Province of BC (DataBC)';
+        async function locateBcNts(d) {
+            const notes = [];
+            if (d.block) {
+                try {
+                    const id = `${zpad(d.series, 3)}${d.area}${zpad(d.sheet, 2)}${d.block}${d.unit ? zpad(d.unit, 3) : ''}`;
+                    const feats = await bcNtsWfs(d.unit ? BC_NTS_UNIT : BC_NTS_BLOCK, `GRID_ID='${id}'`);
+                    if (feats.length) {
+                        let rings = feats.flatMap(f => geoRings(f.geometry)), box = boundsToBox(rings.flat());
+                        if (d.qtr) { box = subBoxRC(box, NTS_QTR[d.qtr], 2, 2); rings = [boxRing(box)]; }
+                        return { box, rings, exact: true, source: d.qtr ? `${BC_NTS_SOURCE}; quarter unit split from its unit` : BC_NTS_SOURCE };
+                    }
+                    notes.push('The BC grid service has no such unit (it may be outside BC), so the position was calculated.');
+                } catch (err) { console.warn('BC NTS grid lookup failed:', err); notes.push('The BC grid service did not answer, so the position was calculated.'); }
+            }
+            const box = bcNtsCalcBox(d);
+            return { box, rings: null, exact: false, source: 'Calculated from the NTS grid definition (within about 20 m)', notes };
+        }
+        // Point → BC NTS description. sureBC: the point is certainly in BC, so calculate if the service fails.
+        async function bcNtsFromPoint(lat, lon, sureBC) {
+            try {
+                const feats = await bcNtsWfs(BC_NTS_UNIT, `INTERSECTS(GEOMETRY,SRID=4326;POINT(${lon} ${lat}))`);
+                const f = feats[0], m = f && /^(\d{3})([A-P])(\d{2})([A-L])(\d{3})$/.exec(f.properties.GRID_ID || '');
+                if (!m) return null;
+                const b = boundsToBox(geoRings(f.geometry).flat());
+                const fx = (b.e - lon) / (b.e - b.w), fy = (lat - b.s) / (b.n - b.s);
+                const q = Object.keys(NTS_QTR).find(k => NTS_QTR[k].row === (fy >= 0.5 ? 1 : 0) && NTS_QTR[k].col === (fx >= 0.5 ? 1 : 0));
+                return { text: fmtBcNts({ series: +m[1], area: m[2], sheet: +m[3], block: m[4], unit: +m[5], qtr: q }), exact: true, source: BC_NTS_SOURCE };
+            } catch (err) { console.warn('BC NTS point lookup failed:', err); }
+            if (!sureBC) return null;
+            const d = bcNtsCalcFromPoint(lat, lon);
+            return d ? { text: fmtBcNts(d), exact: false, source: 'BC NTS grid, calculated, within about 20 m' } : null;
         }
 
         // ── PLACE AND ADDRESS SEARCH (federal geolocator) ───────────────────
@@ -2171,6 +2268,16 @@
                 setSearchMsg(`Moved to ${direct.lat.toFixed(5)}, ${direct.lon.toFixed(5)}. ${direct.note || ''}`.trim());
                 return;
             }
+            const nts = parseBcNts(text);
+            if (nts) {
+                setSearchMsg(`Looking up ${fmtBcNts(nts)}…`);
+                const r = await locateBcNts(nts);
+                setTarget((r.box.s + r.box.n) / 2, (r.box.e + r.box.w) / 2, false);
+                showLegalOutline(r.rings, r.box);
+                map.fitBounds([[r.box.s, r.box.w], [r.box.n, r.box.e]], { maxZoom: nts.qtr ? 16 : nts.unit ? 15 : nts.block ? 13 : 11, padding: [40, 40] });
+                setSearchMsg(`${fmtBcNts(nts)} — ${r.exact ? `exact position from ${r.source}` : r.source.charAt(0).toLowerCase() + r.source.slice(1)}.${(r.notes || []).length ? ' ' + r.notes.join(' ') : ''}`);
+                return;
+            }
             const legal = parseLegal(text);
             if (legal) {
                 setSearchMsg(`Looking up ${fmtLegal(legal)}…`);
@@ -2190,7 +2297,7 @@
                 const found = await geolocate(q);
                 const hits = found.hits.filter(h => h.geometry && h.geometry.coordinates)
                     .map((h, i) => ({ h, i, w: west.test(h.title || '') ? 0 : 1 })).sort((a, b) => a.w - b.w || a.i - b.i).map(x => x.h);
-                if (!hits.length) { setSearchMsg('No match. Try a town name, a street address, coordinates or a legal land description such as NW-14-52-25-W5.', true); return; }
+                if (!hits.length) { setSearchMsg('No match. Try a town name, a street address, coordinates or a legal land description such as NW-14-52-25-W5 or d-096-H/094-A-16.', true); return; }
                 const list = $('searchResults');
                 list.innerHTML = hits.slice(0, 8).map((h, i) => `<button type="button" class="search-hit" data-i="${i}">${esc(h.title)}</button>`).join('');
                 list.hidden = false;
@@ -2223,7 +2330,7 @@
             const legal = await legalFromPoint(lat, lon).catch(() => null);
             if (seq !== siteSeq) return;
             siteLegal = legal;
-            $('siteInfo').innerHTML = base + (legal ? `<div><b>Legal:</b> ${esc(legal.text)} <span class="hint">(${legal.exact ? esc(legal.source) : esc(legal.source)})</span></div>` : '<div class="hint">Legal land description: not available here (AB, SK and MB only).</div>');
+            $('siteInfo').innerHTML = base + (legal ? `<div><b>Legal:</b> ${esc(legal.text)} <span class="hint">(${legal.exact ? esc(legal.source) : esc(legal.source)})</span></div>` : '<div class="hint">Legal land description: not available here (BC, AB, SK and MB only).</div>');
         }
 
         // ── USE MY LOCATION ──────────────────────────────────────────────────
@@ -2810,7 +2917,7 @@ ul { list-style: none; padding: 0; margin: 0; } li { padding: 7px 0; border-bott
             const steps = [
                 ['prov', 'Find which province the site is in'], ['layers', 'Search map layers within 1 km'], ['legal', 'Legal land description'],
                 ['water', 'Nearest water (official hydrography)'], ['sara', 'SARA critical habitat within 10 km (ECCC)'], ['rap', 'Restricted activity periods'],
-                ['building', 'Nearest building (OpenStreetMap)'], ['dates', 'Data dates for each layer'],
+                ['building', 'Buildings within 1 km (OpenStreetMap)'], ['dates', 'Data dates for each layer'],
             ].map(([key, label]) => ({ key, label, state: 'wait', detail: '' }));
             const step = (key, state, detail) => { const st = steps.find(x => x.key === key); st.state = state; if (detail !== undefined) st.detail = detail; renderSteps(); };
             const t0 = Date.now();
@@ -2845,7 +2952,7 @@ ul { list-style: none; padding: 0; margin: 0; } li { padding: 7px 0; border-bott
                 featuresAtSite(lat, lon, cfgs, (cfg) => { pending.delete(cfg.name); step('layers', 'run', layerDetail()); }).then(r => { step('layers', 'done', `${r.length} layers searched`); return r; }),
                 settle(tracked('water', ensureWaterCheck(lat, lon))),
                 settle(tracked('sara', here('sara') ? Promise.resolve() : withTimeout(runSara(), 90000))),
-                settle(tracked('building', here('building') ? Promise.resolve() : withTimeout(fetchInfra('building'), 60000))),
+                settle(tracked('building', ensureBuildingCheck(lat, lon))),
                 (() => { let n = 0; return reportDataDates(cfgs, () => step('dates', 'run', `${++n} of ${cfgs.length} done`)).then(() => step('dates', 'done', `${cfgs.length} layers`)); })(),
             ]);
             clearInterval(ticker);
@@ -3134,7 +3241,6 @@ ${skipped.length ? `<p class="small muted">Not checked (map display only, cannot
             clearSara();
             clearGibs();
             clearSentinelHub();
-            clearInfraResults();
             clearRap();
             drawnItems.clearLayers();
             clearUserLayers();
