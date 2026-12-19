@@ -21,7 +21,7 @@
         h1, h3 { margin-top: 0; color: #0f172a; }
         hr { border: 0; border-top: 1px solid #cbd5e1; margin: 15px 0; }
         label { font-size: 0.8rem; font-weight: bold; text-transform: uppercase; color: #4b5563; display: block; margin-top: 10px; margin-bottom: 5px;}
-        input[type="text"], input[type="number"], input[type="date"], select, button { width: 100%; padding: 8px; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 4px; margin-bottom: 10px; }
+        input[type="text"], input[type="search"], input[type="number"], input[type="date"], select, button { width: 100%; padding: 8px; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 4px; margin-bottom: 10px; }
         input[type="range"] { width: 100%; margin-bottom: 10px; }
         button { background: #0284c7; color: white; border: none; cursor: pointer; font-weight: bold; border-radius: 6px; padding: 10px;}
         button:hover { background: #0369a1; }
@@ -202,7 +202,7 @@
         hr { border-top: 1px solid var(--gc-border); margin: 22px 0; }
 
         label { font-size: 0.95rem; font-weight: 700; text-transform: none; color: var(--gc-text); margin-top: 12px; }
-        input[type="text"], input[type="number"], input[type="date"], select {
+        input[type="text"], input[type="search"], input[type="number"], input[type="date"], select {
             border: 1px solid #6f6f6f; border-radius: 4px; padding: 7px 9px; font-family: inherit; font-size: 0.95rem; color: var(--gc-text); background: #fff;
         }
         button { font-family: inherit; font-size: 0.95rem; border-radius: 4px; }
@@ -316,6 +316,24 @@
             #sidebar { width: min(380px, 90vw); }
             #sidebarToggle { background: var(--gc-navy); bottom: 48px; }
         }
+        /* Fold-away tool sections and layer filter */
+        details.tool-section { border-top: 1px solid var(--gc-border); margin: 0; padding: 0; }
+        details.tool-section:first-of-type { margin-top: 18px; }
+        details.tool-section:last-of-type { border-bottom: 1px solid var(--gc-border); }
+        details.tool-section > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; padding: 14px 2px; }
+        details.tool-section > summary::-webkit-details-marker { display: none; }
+        details.tool-section > summary::before { content: ""; flex: none; width: 0.5em; height: 0.5em; border-right: 2px solid var(--gc-navy); border-bottom: 2px solid var(--gc-navy); transform: rotate(-45deg); transition: transform 0.15s ease; margin-right: 4px; }
+        details.tool-section[open] > summary::before { transform: rotate(45deg); }
+        details.tool-section > summary h3 { margin: 0 !important; flex: 1; }
+        details.tool-section > summary:hover h3 { text-decoration: underline; }
+        details.tool-section[open] { padding-bottom: 16px; }
+        .sec-badge { flex: none; font-size: 0.72rem; font-weight: bold; padding: 1px 8px; border-radius: 10px; background: var(--gc-navy); color: #fff; }
+        .sec-badge:empty { display: none; }
+        .tool-section-actions { font-size: 0.8rem; margin: 10px 0 14px; color: #555; }
+        .link-btn { background: none !important; border: 0 !important; padding: 0 !important; margin: 0 !important; width: auto !important; color: var(--gc-link) !important; text-decoration: underline; font-size: inherit; font-weight: normal; cursor: pointer; display: inline; }
+        #layerFilter { margin-bottom: 4px; }
+        #layerFilterMsg:empty { display: none; }
+        .ov-row[hidden], .ov-group[hidden] { display: none !important; }
     </style>
 </head>
 <body>
@@ -370,16 +388,20 @@
         <div id="shareMsg" class="hint"></div>
         <p class="hint">The report searches every map layer for the site's province (BC, Alberta, Saskatchewan or Manitoba) plus the national layers within 1&nbsp;km, and shows whether the closest feature is at the site or within 100&nbsp;m, 500&nbsp;m or 1&nbsp;km. It also runs SARA critical habitat, restricted activity periods, nearest water and buildings within 1&nbsp;km. It includes satellite images of the site with 100&nbsp;m, 500&nbsp;m and 1&nbsp;km rings. You don't need to turn anything on first. Print it or save it as a PDF, or download a spreadsheet.</p>
 
-        <hr>
-        <h3>Map layers</h3>
+        <details class="tool-section" id="sec_layers" open>
+            <summary><h3>Map layers</h3><span class="sec-badge" id="secbadge_layers"></span></summary>
         <p class="hint">Tick layers to overlay them. <span class="ov-tag BC">BC</span> <span class="ov-tag AB">AB</span> <span class="ov-tag SK">SK</span> <span class="ov-tag MB">MB</span> <span class="ov-tag CA">CA</span> show coverage. A red “Source unavailable” flag means the data service did not answer — a blank map there does not mean nothing is present. Some layers only draw when zoomed in.</p>
+        <label for="layerFilter">Filter layers</label>
+        <input type="search" id="layerFilter" placeholder="e.g. caribou, wetland, AB, Alberta" autocomplete="off" aria-describedby="layerFilterMsg">
+        <div id="layerFilterMsg" class="hint" role="status" aria-live="polite"></div>
         <div id="overlayGroups"></div>
         <label for="overlayOpacity">Layer opacity: <span id="overlayOpacityLabel">75%</span></label>
         <input type="range" id="overlayOpacity" min="20" max="100" value="75">
         <button id="btnOverlaysOff" class="secondary">Turn off all map layers</button>
 
-        <hr>
-        <h3>Add your own map file</h3>
+        </details>
+        <details class="tool-section" id="sec_upload">
+            <summary><h3>Add your own map file</h3><span class="sec-badge" id="secbadge_upload"></span></summary>
         <div class="upload-warning" role="note" id="uploadWarning">
             <strong><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Public website: unclassified information only</strong>
             Only add files that are <b>Unclassified</b>. Do not add Protected (A, B or C) or classified information, personal information, or anything confidential to your organization or a client. The file is read in your browser and is not sent to or saved on any server, but this public site is not approved for sensitive information.
@@ -391,8 +413,9 @@
         <div id="uploadMsg" class="msg-info" role="status"></div>
         <ul id="uploadList" class="upload-list"></ul>
 
-        <hr>
-        <h3>Recent satellite imagery</h3>
+        </details>
+        <details class="tool-section" id="sec_imagery">
+            <summary><h3>Recent satellite imagery</h3><span class="sec-badge" id="secbadge_imagery"></span></summary>
         <p class="hint">Dated imagery from NASA GIBS — free, no account. Sentinel-2 and Landsat scenes are 30&nbsp;m, pass every few days and can be cloudy, so step through dates if a day is blank.</p>
         <label for="gibsProduct">Product</label>
         <select id="gibsProduct"></select>
@@ -434,8 +457,9 @@
             <div id="shStatus" class="hint"></div>
         </details>
 
-        <hr>
-        <h3>SARA critical habitat</h3>
+        </details>
+        <details class="tool-section" id="sec_sara">
+            <summary><h3>SARA critical habitat</h3><span class="sec-badge" id="secbadge_sara"></span></summary>
         <p class="hint">ECCC national critical habitat polygons near the target — final and proposed. For DFO aquatic critical habitat, tick it under Map Layers.</p>
         <label for="saraRadius">Search radius</label>
         <select id="saraRadius">
@@ -450,8 +474,9 @@
         </div>
         <div id="saraResults"></div>
 
-        <hr>
-        <h3>Restricted activity periods</h3>
+        </details>
+        <details class="tool-section" id="sec_rap">
+            <summary><h3>Restricted activity periods</h3><span class="sec-badge" id="secbadge_rap"></span></summary>
         <label for="rapDateInput">Query date</label>
         <input type="date" id="rapDateInput">
         <div style="display: flex; gap: 8px;">
@@ -470,9 +495,11 @@
         </div>
         <div id="rapResults"></div>
 
-        <hr>
+        </details>
+
+        <div class="tool-section-actions"><button type="button" class="link-btn" id="btnSectionsOpen">Open all sections</button> · <button type="button" class="link-btn" id="btnSectionsClose">Close all sections</button></div>
         <button id="btnClearAll" class="btn-clear-all">Clear all layers</button>
-        <p class="date-modified">Date modified: 2026-12-18</p>
+        <p class="date-modified">Date modified: 2026-12-19</p>
     </div>
 
     <div id="map"></div>
@@ -3321,8 +3348,74 @@ ${skipped.length ? `<p class="small muted">Not checked (map display only, cannot
             scheduleHashUpdate();
         });
 
+        // ── FOLD-AWAY TOOL SECTIONS ──────────────────────────────────────────
+        // Each tool below the report is a <details> section. Which ones are open is remembered
+        // in this browser; the badge on each heading shows what is on, even when it is closed.
+        const SECTION_KEY = 'fieldscreen.sections';
+        const toolSections = [...document.querySelectorAll('details.tool-section')];
+        try {
+            const saved = JSON.parse(localStorage.getItem(SECTION_KEY) || 'null');
+            if (saved && typeof saved === 'object') toolSections.forEach(d => { if (d.id in saved) d.open = !!saved[d.id]; });
+        } catch (e) { /* storage blocked or corrupt: keep the defaults */ }
+        function saveSections() {
+            try { localStorage.setItem(SECTION_KEY, JSON.stringify(Object.fromEntries(toolSections.map(d => [d.id, d.open])))); } catch (e) { /* ignore */ }
+        }
+        toolSections.forEach(d => d.addEventListener('toggle', saveSections));
+        $('btnSectionsOpen').addEventListener('click', () => toolSections.forEach(d => { d.open = true; }));
+        $('btnSectionsClose').addEventListener('click', () => toolSections.forEach(d => { d.open = false; }));
+        function setSectionBadge(id, text) { const b = $(`secbadge_${id}`); if (b && b.textContent !== text) b.textContent = text; }
+        let badgeFrame = 0;
+        function updateSectionBadges() {
+            if (badgeFrame) return;
+            badgeFrame = requestAnimationFrame(() => {
+                badgeFrame = 0;
+                const n = activeOverlays().length;
+                setSectionBadge('layers', n ? `${n} on` : '');
+                setSectionBadge('upload', userLayers.length ? `${userLayers.length} file${userLayers.length === 1 ? '' : 's'}` : '');
+                setSectionBadge('imagery', layers.gibs || layers.sentinelHub ? 'On' : '');
+                setSectionBadge('sara', layers.sara ? 'Loaded' : '');
+                setSectionBadge('rap', screening.rap ? 'Checked' : '');
+            });
+        }
+        map.on('layeradd layerremove', updateSectionBadges);
+        document.addEventListener('click', updateSectionBadges);
+
+        // ── LAYER FILTER ─────────────────────────────────────────────────────
+        // Matches every word typed against the layer name, its coverage tag and province name,
+        // its source and its group title. Groups with a match open; the rest hide until cleared.
+        const PROV_WORDS = { BC: 'british columbia', AB: 'alberta', SK: 'saskatchewan', MB: 'manitoba', CA: 'canada national federal' };
+        const fold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const layerHaystack = {};
+        OVERLAY_GROUPS.forEach(g => g.layers.forEach(c => {
+            layerHaystack[c.id] = fold([c.name, c.region, PROV_WORDS[c.region], c.source, g.title.replace(/<[^>]*>/g, ' ')].join(' '));
+        }));
+        function applyLayerFilter() {
+            const words = fold($('layerFilter').value).split(/\s+/).filter(Boolean);
+            let shown = 0;
+            document.querySelectorAll('#overlayGroups .ov-group').forEach((det, i) => {
+                const g = OVERLAY_GROUPS[i];
+                if (!('openBefore' in det.dataset)) det.dataset.openBefore = det.open ? '1' : '';
+                let n = 0;
+                g.layers.forEach(c => {
+                    const row = $(`ovrow_${c.id}`);
+                    const hit = !words.length || words.every(w => layerHaystack[c.id].includes(w));
+                    row.hidden = !hit;
+                    if (hit) n++;
+                });
+                shown += n;
+                det.hidden = words.length > 0 && n === 0;
+                if (words.length) det.open = n > 0;
+                else { det.open = !!det.dataset.openBefore; delete det.dataset.openBefore; }
+            });
+            const total = Object.keys(overlayState).length;
+            $('layerFilterMsg').textContent = !words.length ? '' : shown ? `${shown} of ${total} layers match.` : 'No layers match. Try another word, such as a species, a province or a data provider.';
+        }
+        $('layerFilter').addEventListener('input', applyLayerFilter);
+        $('layerFilter').addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('layerFilter').value) { e.preventDefault(); $('layerFilter').value = ''; applyLayerFilter(); } });
+
         refreshOverlayUi();
         if (!restoreFromHash()) updateSiteInfo();
+        updateSectionBadges();
         updateLegend();
     </script>
 </body>
