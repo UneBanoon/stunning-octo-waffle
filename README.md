@@ -44,6 +44,21 @@ A grouped checklist of 53 toggleable overlays. Each layer is tagged **BC**, **AB
 
 To add a layer, append one entry to `OVERLAY_GROUPS` in `index.html` — the checklist, legend and identify pick it up automatically.
 
+### 📄 Screening Report
+- One click searches every map layer for the site's province (BC, AB, SK or MB) plus all national layers within 1 km, grading each by its closest feature (at the site / 100 m / 500 m / 1 km), and runs SARA critical habitat, restricted activity periods, nearest water and nearest building; no need to turn anything on first
+- Distances are measured in the browser from features fetched by a bounding-box query (ArcGIS `query`, DataBC WFS); a layer that cannot be searched by area falls back to an identify at the site
+- Province is decided by longitude for straight borders (both provinces checked within ~1.5 km) and by the Alberta Township System south of 53.85°N, where the BC–AB border follows the continental divide
+- Each layer is retried once and flagged "Source unavailable" if it still fails
+- Two satellite images of the site (Esri World Imagery): a 1 km overview and a ~300 m close-up, with the site marked, 100 m / 500 m / 1 km rings, a scale bar and north arrow. Drawn as SVG from map tiles, so they scale to the page and print to PDF
+- Results grouped by theme with a count of layers that have features; print/PDF or CSV export
+
+### 📂 Add Your Own Map File
+- Show a shapefile (`.zip`, or `.shp` + `.dbf` + `.prj` picked together), `.kml` or `.kmz` on the map, up to 50 MB per file
+- Shapefiles are reprojected from their `.prj`; KML colours are kept; click a feature for its attributes
+- Read entirely in the browser (nothing is uploaded to a server) and not saved in shared links or the report
+- **Public-site warning:** users must confirm the file is Unclassified with no Protected or sensitive information before choosing a file
+- Readers (shpjs, @tmcw/togeojson, JSZip) are vendored in `vendor/` and load only when a file is added
+
 ### 🛰 Recent Satellite Imagery
 Dated imagery from NASA GIBS — free, no account or key:
 - **Sentinel-2** and **Landsat 8/9** true colour (HLS, 30 m)
@@ -83,8 +98,11 @@ Queries OpenStreetMap (Overpass API, with two fallback mirrors) for the nearest 
 
 Distance is measured to the closest point on each feature's geometry — not its centroid — so a creek or ditch that runs close to the site is reported at its true distance. (Earlier centroid-based measurement could over-report the distance to long linear watercourses, e.g. reporting ~551 m when the watercourse actually passed within ~135 m.)
 
-### 🏡 Building Proximity
-Queries OpenStreetMap for the nearest structures (buildings, houses, industrial, shelters) within 1, 5, or 10 km.
+### 🏡 Buildings within 1 km
+A map layer under **Land use, heritage and site conditions**. Turn it on to draw every building, shelter and structure mapped in OpenStreetMap within 1 km of the site, with a dashed line to the nearest one. The legend gives the count within 100 m, 500 m and 1 km. It re-runs when you move the site, and the screening report runs it automatically.
+
+### 📐 BC NTS grid (legal land descriptions in BC)
+Search a BC National Topographic System grid description, such as `d-096-H/094-A-16`, `96-H/94-A-16`, `H/94-A-16`, `094-A-16` or `094A16H096d`. Units and blocks are outlined from the provincial grid on DataBC (`WHSE_MINERAL_TENURE.MTA_COAL_GRID_UNIT_SP` / `_BLOCK_SP`, which share the petroleum and natural gas grid's corners); quarter units are split from their unit. The site panel and report show the BC description (down to the quarter unit) for any site in BC. If DataBC doesn't answer, the position is calculated from the grid definition with a fitted NAD27→NAD83 shift (within about 20 m).
 
 ### 📡 Hydrometric Stations (Water Survey of Canada)
 Queries the ECCC MSC GeoMet OGC API for WSC stream-flow and water-level gauges within 10 / 25 / 50 km. Shows active stations by default; untick **Active stations only** to include discontinued ones (grey). Popup shows station number, province, status, drainage area, real-time availability, and a link to the ECCC Water Office data page.
