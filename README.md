@@ -29,7 +29,7 @@ Draw and measure with the Leaflet Draw toolbar. Each finished shape keeps a perm
 Labels update automatically when a shape is edited, supporting independent verification of company-reported distances.
 
 ### 🗂 Map Layers (BC / Alberta / Federal overlays)
-A grouped checklist of 53 toggleable overlays. Each layer is tagged **BC**, **AB** or **CA** (national) for coverage. Active layers get a legend entry (top-right), one opacity slider controls them all, and a hint appears when a layer needs a closer zoom.
+A grouped checklist of 79 toggleable overlays. Each layer name ends with a **source** link to the publisher's page for its data (`BC_RECORDS`, `SOURCE_PAGES` or `infoUrl` in `index.html`). Each layer is tagged **BC**, **AB** or **CA** (national) for coverage. Active layers get a legend entry (top-right), one opacity slider controls them all, and a hint appears when a layer needs a closer zoom.
 
 **Click the map** to list the features from every active layer at that point (bottom-left panel) — species, permit holder, licence number, protected-area name, and so on.
 
@@ -72,7 +72,7 @@ Pick a product and date, and step day by day with ◀ ▶. The 30 m products are
 Sentinel Hub (10 m, NDVI/EVI) is still available in a collapsed section for anyone with their own instance ID.
 
 ### 🌳 SARA Critical Habitat
-Queries the ECCC national critical habitat dataset directly from the browser for polygons within a configurable radius (5 / 10 / 25 / 50 km). Final and proposed CH are styled differently. All matching polygons are loaded (paged, up to 1,000 per status); if a search exceeds that, the result card says how many are missing.
+A layer under **Species at risk and critical habitat**. It queries the ECCC national critical habitat dataset (land species and birds) directly from the browser for polygons within 10 km of the site, and re-runs when the site moves. Final and proposed CH are styled differently. All matching polygons are loaded (paged, up to 1,000 per status); if a search exceeds that, the legend says how many are missing.
 
 The popup shows: species common and scientific name, CH status badge, SARA listing, taxon group, population, site name, province, lead agency, polygon area, the recovery document and its status, a SARA Public Registry search link, and a collapsible raw-fields inspector.
 

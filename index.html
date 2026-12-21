@@ -292,6 +292,7 @@
         .site-info { margin-top: 10px; background: #fff; border: 1px solid var(--gc-border); border-left: 5px solid var(--gc-navy); padding: 8px 10px; font-size: 0.84rem; line-height: 1.5; }
         .site-info .hint { font-size: 0.78rem; }
         .result-kicker { margin: 0 0 5px 0; font-size: 0.75rem; text-transform: uppercase; color: #4b5563; }
+        .ov-source { font-size: 0.76rem; white-space: nowrap; }
         .ov-status { display: block; font-size: 0.72rem; margin-top: 2px; }
         .ov-status:empty { display: none; }
         .ov-row.src-down .ov-name { color: #a90004; }
@@ -434,7 +435,7 @@
 
         <details class="tool-section" id="sec_layers" open>
             <summary><h3>Map layers</h3><span class="sec-badge" id="secbadge_layers"></span></summary>
-        <p class="hint">Tick layers to overlay them. <span class="ov-tag BC">BC</span> <span class="ov-tag AB">AB</span> <span class="ov-tag SK">SK</span> <span class="ov-tag MB">MB</span> <span class="ov-tag CA">CA</span> show coverage. A red “Source unavailable” flag means the data service did not answer — a blank map there does not mean nothing is present. Some layers only draw when zoomed in.</p>
+        <p class="hint">Tick layers to overlay them. <span class="ov-tag BC">BC</span> <span class="ov-tag AB">AB</span> <span class="ov-tag SK">SK</span> <span class="ov-tag MB">MB</span> <span class="ov-tag CA">CA</span> show coverage. A red “Source unavailable” flag means the data service did not answer — a blank map there does not mean nothing is present. Some layers only draw when zoomed in. Click <b>source</b> beside a layer to open the page its data comes from.</p>
         <label for="layerFilter">Filter layers</label>
         <input type="search" id="layerFilter" placeholder="e.g. caribou, wetland, AB, Alberta" autocomplete="off" aria-describedby="layerFilterMsg">
         <div id="layerFilterMsg" class="hint" role="status" aria-live="polite"></div>
@@ -502,23 +503,6 @@
         </details>
 
         </details>
-        <details class="tool-section" id="sec_sara">
-            <summary><h3>SARA critical habitat</h3><span class="sec-badge" id="secbadge_sara"></span></summary>
-        <p class="hint">ECCC national critical habitat polygons near the target — final and proposed. For DFO aquatic critical habitat, tick it under Map Layers.</p>
-        <label for="saraRadius">Search radius</label>
-        <select id="saraRadius">
-            <option value="5000">5 km</option>
-            <option value="10000" selected>10 km</option>
-            <option value="25000">25 km</option>
-            <option value="50000">50 km</option>
-        </select>
-        <div class="btn-row">
-            <button id="btnSara" class="secondary">Load SARA layer</button>
-            <button id="btnSaraClear" class="btn-clear" title="Remove SARA layer" disabled>×</button>
-        </div>
-        <div id="saraResults"></div>
-
-        </details>
         <details class="tool-section" id="sec_rap">
             <summary><h3>Restricted activity periods</h3><span class="sec-badge" id="secbadge_rap"></span></summary>
         <label for="rapDateInput">Query date</label>
@@ -576,7 +560,7 @@
             <h3>Where the data comes from</h3>
             <div class="welcome-source">
                 <div>
-                    <p>Every layer names its source. Turn a layer on and look at the legend on the map: it shows who publishes the data, how current it is when the publisher says so, and a link to the source record where there is one.</p>
+                    <p>Every layer in the list has a <b>source</b> link that opens the publisher’s page for its data in a new tab. Turn a layer on and the legend on the map also shows who publishes it and how current it is, when the publisher says so.</p>
                     <p>A red <b>Source unavailable</b> flag means the data service did not answer. A blank map there does not mean nothing is present.</p>
                 </div>
                 <figure>
@@ -846,7 +830,7 @@
         let targetMarker = L.marker([currentLat, currentLon], { icon: targetIcon, zIndexOffset: 1000 }).addTo(map);
 
         // Layer references for the single-instance tools
-        let layers = { sara: null, sentinelHub: null, gibs: null };
+        let layers = { sentinelHub: null, gibs: null };
 
         // ── MAP LAYER CATALOGUE ──────────────────────────────────────────────
         // type 'wms'     — OGC WMS drawn as image tiles (BC DataBC, NRCan CWFIF).
@@ -896,6 +880,10 @@
                 sk('sk_wells', 'Oil and gas wells', 'Petroleum', { sub: [0], minZoom: 12, title: ['WELL_NAME', 'WELL_ID'] }),
             ] },
             { id: 'sar', title: 'Species at risk and critical habitat', layers: [
+                { id: 'sara_ch', name: 'SARA critical habitat within 10 km of the site', region: 'CA', type: 'site', create: createSaraLayer, source: 'Environment and Climate Change Canada',
+                  infoUrl: 'https://open.canada.ca/data/en/dataset/47caa405-be2b-4e9e-8f53-c478ade2ca74',
+                  legend: [{ fill: '#ec4899', line: '#9d174d', label: 'Final' }, { fill: '#c4b5fd', line: '#5b21b6', dashed: true, label: 'Proposed' }],
+                  note: 'Land species and birds. For fish, mussels and other aquatic species, use “DFO aquatic critical habitat (SARA)” under Fish and aquatic habitat. Re-runs when you move the site.' },
                 bc('bc_ch', 'Federal critical habitat posted in BC', 'WHSE_WILDLIFE_MANAGEMENT.WCP_CRITICAL_HABITAT_SP', { title: ['COMMON_NAME_ENGLISH', 'SCIENTIFIC_NAME'] }),
                 bc('bc_cdc', 'Species & ecosystems at risk occurrences (CDC)', 'WHSE_TERRESTRIAL_ECOLOGY.BIOT_OCCR_NON_SENS_AREA_SVW', { title: ['ENG_NAME', 'SCI_NAME'], fields: ['SCI_NAME', 'EL_TYPE', 'TAX_CLASS', 'GLOB_RANK', 'PROV_RANK', 'BC_LIST', 'COSEWIC', 'SARA_SCHED', 'LAST_OBS', 'OCCR_ID'] }),
                 ab('ab_birds', 'Sensitive birds (sage-grouse, plover, swan, raptors, colonial nesters)', 'biota/wildlife_sensitivity_birds_10tm_nad83_aep', { minZoom: 7 }),
@@ -994,6 +982,77 @@
             ] },
         ];
 
+        // BC Data Catalogue records for each BC layer, tried in order. Each is checked against the
+        // layer's object name before it is used; if none match, the catalogue is searched instead. The first is also the layer's "source" link.
+        const BC_RECORDS = {
+            'WHSE_MINERAL_TENURE.OG_PIPELINE_SEGMENT_PERMIT_SP': ['oil-and-gas-commission-pipeline-segment-permits'],
+            'WHSE_MINERAL_TENURE.OG_PIPELINE_SEGMENT_APPL_SP': ['oil-and-gas-pipeline-segment-applications'],
+            'WHSE_MINERAL_TENURE.OG_FACILITY_LOCATNS_PERMIT_SP': ['oil-and-gas-commission-facility-location-permits'],
+            'WHSE_MINERAL_TENURE.OG_PIPELINE_AREA_PERMIT_SP': ['e1500359-d6a6-4a80-abe6-5130361cbac5'],
+            'WHSE_WILDLIFE_MANAGEMENT.WCP_CRITICAL_HABITAT_SP': ['076b8c98-a3f1-429b-9dae-03faed0c6aef'],
+            'WHSE_TERRESTRIAL_ECOLOGY.BIOT_OCCR_NON_SENS_AREA_SVW': ['species-and-ecosystems-at-risk-publicly-available-occurrences-cdc'],
+            'WHSE_WILDLIFE_MANAGEMENT.WCP_FISH_SENSITIVE_WS_POLY': ['1a560a12-9be1-49a4-971a-dbc80875a0d7'],
+            'WHSE_WILDLIFE_MANAGEMENT.WCP_UNGULATE_WINTER_RANGE_SP': ['ungulate-winter-range-approved'],
+            'WHSE_WILDLIFE_MANAGEMENT.WCP_WILDLIFE_HABITAT_AREA_POLY': ['wildlife-habitat-areas-approved'],
+            'WHSE_WILDLIFE_MANAGEMENT.WCP_WHA_PROPOSED_SP': ['c2fc0a99-075e-4fdc-b85d-a8a0d88af71c'],
+            'WHSE_WILDLIFE_MANAGEMENT.WCP_BOREAL_CARIBOU_HABITAT_SP': ['boreal-caribou-core-matrix-habitat'],
+            'WHSE_WILDLIFE_INVENTORY.GCPB_CARIBOU_POPULATION_SP': ['caribou-herd-locations-for-bc'],
+            'WHSE_BASEMAPPING.FWA_STREAM_NETWORKS_SP': ['freshwater-atlas-stream-network', '92344413-8035-4c08-b996-65a9b3f62fca'],
+            'WHSE_BASEMAPPING.FWA_WETLANDS_POLY': ['freshwater-atlas-wetlands', '93b413d8-1840-4770-9629-641d74bd1cc6'],
+            'WHSE_WATER_MANAGEMENT.WLS_COMMUNITY_WS_PUB_SVW': ['community-watersheds-current'],
+            'WHSE_WATER_MANAGEMENT.WLS_WATER_RIGHTS_LICENCES_SP': ['water-rights-licences'],
+            'WHSE_WATER_MANAGEMENT.GW_AQUIFERS_CLASSIFICATION_SVW': ['ground-water-aquifers', '099d69c5-1401-484d-9e19-c121ccb7977c'],
+            'WHSE_TANTALIS.TA_PARK_ECORES_PA_SVW': ['bc-parks-ecological-reserves-and-protected-areas'],
+            'WHSE_LAND_USE_PLANNING.RMP_OGMA_LEGAL_CURRENT_SVW': ['old-growth-management-areas-legal-current'],
+            'WHSE_ADMIN_BOUNDARIES.ADM_INDIAN_RESERVES_BANDS_SP': ['indian-reserves-and-band-names-administrative-boundaries'],
+            'WHSE_LEGAL_ADMIN_BOUNDARIES.FNT_TREATY_LAND_SP': ['first-nations-treaty-lands'],
+            'WHSE_LEGAL_ADMIN_BOUNDARIES.OATS_ALR_POLYS': ['alc-agricultural-land-reserve-polygons'],
+            'WHSE_FOREST_VEGETATION.IAPP_INVASIVE_PLANT_SITE_POLY': ['invasive-alien-plant-site'],
+            'WHSE_WASTE.SITE_ENV_RMDTN_SITES_SVW': ['environmental-remediation-sites'],
+            'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_CURRENT_FIRE_PNTS_SP': ['bc-wildfire-fire-locations-current'],
+            'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_CURRENT_FIRE_POLYS_SP': ['bc-wildfire-fire-perimeters-current'],
+        };
+
+        // Public page for each layer's data, opened by its "source" link. BC layers use BC_RECORDS and a
+        // few layers set infoUrl above. A layer in neither has no public catalogue page that we could
+        // find, so its link opens the publisher's own page for the map service.
+        const SOURCE_PAGES = {
+            cer_pipe: 'https://www.cer-rec.gc.ca/en/safety-environment/industry-performance/interactive-pipeline/',
+            cer_inc: 'https://open.canada.ca/data/en/dataset/7dffedc4-23fa-440c-a36d-adf5a6cc09f1',
+            aer_pipe: 'https://www1.aer.ca/productcatalogue/557.html',
+            dfo_ch: 'https://open.canada.ca/data/en/dataset/db177a8c-5d7d-49eb-8290-31e6a45d786c',
+            dfo_dist: 'https://open.canada.ca/data/en/dataset/e0fabad5-9379-4077-87b9-5705f28c490b',
+            cpcad: 'https://www.canada.ca/en/environment-climate-change/services/national-wildlife-areas/protected-conserved-areas-database.html',
+            atris_hist: 'https://open.canada.ca/data/en/dataset/f281b150-0645-48e4-9c30-01f55f93f78e',
+            atris_modern: 'https://open.canada.ca/data/en/dataset/be54680b-ea62-46f3-aaa9-7644ed970aef',
+            cwfif_active: 'https://cwfis.cfs.nrcan.gc.ca/datamart/metadata/activefires',
+            buildings_near: 'https://www.openstreetmap.org/copyright',
+            water_nearest: 'help.html#nearest-water-sources',
+            ab_hydro: 'https://open.canada.ca/data/en/dataset/994ff4ae-ab81-4439-80a3-ed5816d37a1d',
+            ab_parks: 'https://open.canada.ca/data/en/dataset/936b1a57-c7de-4f42-b032-5d97bc541fe6',
+            ab_esa: 'https://www.albertaparks.ca/albertaparksca/library/environmentally-significant-areas-report',
+            ab_metis: 'https://open.canada.ca/data/en/dataset/0a469551-8e68-41b8-8a00-20d708d5d3a2',
+            sk_rare: 'https://gisappl.saskatchewan.ca/metadata/RareSpeciesGeneral.htm',
+            sk_gw: 'https://gisappl.saskatchewan.ca/WebDocs/Geo_Atlas/MetaData/Groundwater_Sensitivity_Area.html',
+            sk_heritage: 'https://www.saskatchewan.ca/residents/parks-culture-heritage-and-sport/heritage-conservation-and-commemoration/archaeology/developers-online-screening-tool',
+            sk_parks: 'https://geohub.saskatchewan.ca/datasets/2dcf3ee92e2c4d25a109eeac74f085af_4',
+            sk_whpa: 'https://geohub.saskatchewan.ca/datasets/1ffa27744fd04ee6986de4bee7ad4052_0',
+            sk_caribou: 'https://geohub.saskatchewan.ca/datasets/61c26278ee28415abc9bce5018e6ec10_0',
+            mb_parks: 'https://geoportal.gov.mb.ca/datasets/0b8e5b5280904fa4aeba7baf78154e59_0',
+            mb_waterways: 'https://geoportal.gov.mb.ca/datasets/3e8c29bc50964c948a95054dd54963ed_0',
+            mb_wma: 'https://open.canada.ca/data/en/dataset/40c5bcb8-ff4e-2a3b-d0ef-16a0d471902f',
+            mb_refuge: 'https://open.canada.ca/data/en/dataset/40c5bcb8-ff4e-2a3b-d0ef-16a0d471902f',
+            mb_sca: 'https://open.canada.ca/data/en/dataset/40c5bcb8-ff4e-2a3b-d0ef-16a0d471902f',
+            ab_birds: 'https://www.alberta.ca/wildlife-sensitivity-maps',
+            ab_herps: 'https://www.alberta.ca/wildlife-sensitivity-maps',
+            ab_mammals_other: 'https://www.alberta.ca/wildlife-sensitivity-maps',
+            ab_plants: 'https://www.alberta.ca/wildlife-sensitivity-maps',
+            ab_aq_ch: 'https://www.alberta.ca/wildlife-sensitivity-maps',
+            ab_caribou: 'https://www.alberta.ca/wildlife-sensitivity-maps',
+            ab_grizzly: 'https://www.alberta.ca/wildlife-sensitivity-maps',
+            ab_goat: 'https://www.alberta.ca/wildlife-sensitivity-maps',
+            ab_kwbz: 'https://www.alberta.ca/wildlife-sensitivity-maps',
+        };
         const overlayState = {};   // id → { cfg, layer, active }
         OVERLAY_GROUPS.forEach(g => g.layers.forEach(cfg => { overlayState[cfg.id] = { cfg, group: g.id, layer: null, active: false }; }));
         const overlayOpacity = () => parseInt($('overlayOpacity').value, 10) / 100;
@@ -1059,8 +1118,8 @@
                     <summary>${g.title}<span class="ov-count" id="ovcount_${g.id}">${g.layers.length}</span></summary>
                     <div class="ov-list">${g.layers.map(c => `
                         <label class="ov-row" id="ovrow_${c.id}">
-                            <input type="checkbox" id="ov_${c.id}" data-overlay="${c.id}">
-                            <span class="ov-name">${esc(c.name)}<span class="ov-zoom">Zoom in to see this layer</span><span class="ov-status" id="ovstat_${c.id}"></span></span>
+                            <input type="checkbox" id="ov_${c.id}" data-overlay="${c.id}" aria-label="${esc(c.name)}">
+                            <span class="ov-name">${esc(c.name)} <a class="ov-source" href="${esc(layerInfoUrl(c))}" target="_blank" rel="noopener" title="${esc(c.source)}" aria-label="Source of ${esc(c.name)} (opens in a new tab)">source</a><span class="ov-zoom">Zoom in to see this layer</span><span class="ov-status" id="ovstat_${c.id}"></span></span>
                             <span class="ov-tag ${c.region}">${c.region}</span>
                         </label>`).join('')}
                     </div>
@@ -1273,7 +1332,8 @@
         function overlayLegendHtml(cfg) {
             let body = '';
             if (cfg.legend) {
-                body = cfg.legend.map(e => e.line
+                body = cfg.legend.map(e => e.fill
+                    ? `<div><span class="legend-swatch" style="background:${e.fill}; border:${e.dashed ? '2px dashed' : '1px solid'} ${e.line}"></span>${esc(e.label)}</div>` : e.line
                     ? `<div><span class="legend-line" style="border-color:${e.line}"></span>${esc(e.label)}</div>`
                     : `<div><span class="legend-dot" style="background:${e.dot}"></span>${esc(e.label)}</div>`).join('');
             } else if (cfg.type === 'wms') {
@@ -1294,7 +1354,6 @@
         function updateLegend() {
             let html = '';
             if (map.hasLayer(openTopoMap)) html += terrainLegendHtml();
-            if (layers.sara && map.hasLayer(layers.sara)) html += `<div class="legend-section"><div class="legend-title">SARA Critical Habitat</div><div><span class="legend-swatch" style="background:#ec4899; border-color:#9d174d"></span>Final</div><div><span class="legend-swatch" style="background:#c4b5fd; border:2px dashed #5b21b6"></span>Proposed</div><div class="legend-note">Source: ECCC CWS</div></div>`;
             for (const st of activeOverlays()) html += overlayLegendHtml(st.cfg);
             if (layers.gibs && map.hasLayer(layers.gibs)) html += `<div class="legend-section"><div class="legend-title">Satellite Imagery</div><div style="font-size:0.78rem;">${esc(layers.gibs.options.label)}</div><div class="legend-note">${esc(layers.gibs.options.legendNote || '')} Source: NASA GIBS</div></div>`;
             if (layers.sentinelHub && map.hasLayer(layers.sentinelHub)) { const lbl = SH_LAYER_LABELS[layers.sentinelHub.options.layers] || layers.sentinelHub.options.layers; html += `<div class="legend-section"><div class="legend-title">Sentinel Hub</div><div style="font-size:0.78rem;">${esc(lbl)}</div></div>`; }
@@ -1311,7 +1370,7 @@
             targetMarker.setLatLng([lat, lon]);
             if (recenter) map.setView([lat, lon], zoom || map.getZoom());
             // Site-based layers (nearest water, buildings within 1 km) re-run for the new site.
-            for (const id of ['water_nearest', 'buildings_near']) { const st = overlayState[id]; if (st && st.active && st.layer) st.layer.rerun(); }
+            for (const id of ['water_nearest', 'buildings_near', 'sara_ch']) { const st = overlayState[id]; if (st && st.active && st.layer) st.layer.rerun(); }
             updateSiteInfo();
             scheduleHashUpdate();
         }
@@ -1454,7 +1513,8 @@
 
         // ── SARA CRITICAL HABITAT ────────────────────────────────────────────
         const SARA_LAYERS = [{ id: 3, tag: 'Final' }, { id: 4, tag: 'Proposed' }];
-        const SARA_PAGE = 200, SARA_MAX = 1000;
+        const SARA_PAGE = 200, SARA_MAX = 1000, SARA_RADIUS = 10000;
+        const SARA_SOURCE = 'Environment and Climate Change Canada — Critical Habitat (CWS)';
         // Coded values published by the ECCC service.
         const SARA_STATUS = { 1: 'Extirpated', 2: 'Endangered', 3: 'Threatened', 4: 'Special Concern', 5: 'No Status', 6: 'Not at Risk' };
         const SARA_AGENCY = { 1: 'Environment and Climate Change Canada', 2: 'Parks Canada', 3: 'Fisheries and Oceans Canada' };
@@ -1561,65 +1621,75 @@
                 </div>`;
         }
 
-        function clearSara() {
-            if (layers.sara) { map.removeLayer(layers.sara); layers.sara = null; }
-            $('saraResults').innerHTML = '';
-            setClearBtn('btnSaraClear', false);
-            clearCheck('sara');
-            updateLegend();
+        async function searchSara(lat, lon) {
+            const results = await Promise.all(SARA_LAYERS.map(l => fetchSaraLayer(l.id, lat, lon, SARA_RADIUS)));
+            return {
+                features: results.flatMap((r, i) => r.features.map(f => normalizeSaraFeature(f, SARA_LAYERS[i].tag))),
+                total: results.reduce((s, r) => s + r.total, 0),
+            };
         }
-
-        async function runSara() {
-            const btn = $('btnSara'); btn.innerText = "Loading…"; btn.disabled = true;
-            const radius = parseInt($('saraRadius').value, 10);
-            const out = $('saraResults');
-            out.innerHTML = "<i style='font-size:0.8rem;color:#64748b;'>Querying ECCC Critical Habitat… large areas can take 20–30 seconds.</i>";
-            try {
-                if (layers.sara) { map.removeLayer(layers.sara); layers.sara = null; }
-                const results = await Promise.all(SARA_LAYERS.map(l => fetchSaraLayer(l.id, currentLat, currentLon, radius)));
-                const features = [];
-                results.forEach((r, i) => r.features.forEach(f => features.push(normalizeSaraFeature(f, SARA_LAYERS[i].tag))));
-                const totalAll = results.reduce((s, r) => s + r.total, 0);
-
-                if (features.length === 0) {
-                    recordCheck('sara', { status: 'none', summary: `No critical habitat within ${radius / 1000} km`, source: 'Environment and Climate Change Canada — Critical Habitat (CWS)', radius });
-                    out.innerHTML = `<div class="result-card" style="background:#f0fdf4;border-color:#bbf7d0;"><b>No SARA Critical Habitat found</b><br><span style="font-size:0.78rem;">No critical habitat polygons in the ECCC national dataset within ${(radius/1000)}&nbsp;km of this point. Check DFO aquatic critical habitat under Map Layers.</span></div>`;
-                    setClearBtn('btnSaraClear', false);
-                } else {
-                    layers.sara = L.geoJSON({ type: 'FeatureCollection', features }, {
-                        style: (feature) => (feature.properties.ch_status === 'Final'
-                            ? { color: '#9d174d', weight: 2, fillColor: '#ec4899', fillOpacity: 0.25 }
-                            : { color: '#5b21b6', weight: 2, dashArray: '5, 6', fillColor: '#c4b5fd', fillOpacity: 0.20 }),
-                        onEachFeature: (f, l) => l.bindPopup(() => saraPopupHtml(f.properties || {}), { maxWidth: 340 }),
-                    }).addTo(map);
-
-                    const uniqueSpecies = [...new Set(features.map(f => f.properties.common_name))].sort();
-                    const finalCount = features.filter(f => f.properties.ch_status === 'Final').length;
-                    const propCount  = features.length - finalCount;
-                    const truncated = features.length < totalAll
-                        ? `<div class="msg-error">Showing ${features.length} of ${totalAll} polygons — reduce the radius to see everything.</div>` : '';
-                    out.innerHTML = `<div class="result-card" style="background:#fdf2f8;border-color:#fbcfe8;"><b>${features.length} SARA CH polygon${features.length===1?'':'s'} within ${(radius/1000)}&nbsp;km</b><br><span style="font-size:0.78rem;">${finalCount} final, ${propCount} proposed<br><b>${uniqueSpecies.length} species:</b> ${esc(uniqueSpecies.slice(0, 8).join(', '))}${uniqueSpecies.length > 8 ? `, + ${uniqueSpecies.length - 8} more` : ''}</span>${truncated}</div>`;
-                    setClearBtn('btnSaraClear', true);
-                    const bySpecies = {};
-                    features.forEach(f => {
-                        const k = f.properties.common_name, sp = bySpecies[k] = bySpecies[k] || { final: 0, proposed: 0, dist: Infinity };
-                        sp[f.properties.ch_status === 'Final' ? 'final' : 'proposed']++;
-                        sp.dist = Math.min(sp.dist, nearestPointOnGeometry(currentLat, currentLon, f.geometry).dist);
-                    });
-                    recordCheck('sara', { status: 'found', summary: `${features.length} polygon${features.length === 1 ? '' : 's'} within ${radius / 1000} km — ${uniqueSpecies.length} species (${finalCount} final, ${propCount} proposed)${features.length < totalAll ? `; showing ${features.length} of ${totalAll}` : ''}`,
-                        source: 'Environment and Climate Change Canada — Critical Habitat (CWS)', radius,
-                        rows: uniqueSpecies.slice().sort((x, y) => bySpecies[x].dist - bySpecies[y].dist).map(sp => ({ item: sp, value: bySpecies[sp].dist <= 0.5 ? 'at the site' : `${Math.round(bySpecies[sp].dist).toLocaleString()} m away`, detail: [bySpecies[sp].final ? `${bySpecies[sp].final} final` : '', bySpecies[sp].proposed ? `${bySpecies[sp].proposed} proposed` : ''].filter(Boolean).join(', ') })) });
-                }
-                updateLegend();
-            } catch (err) {
-                console.error(err);
-                recordCheck('sara', { status: 'failed', summary: 'ECCC critical habitat service did not answer', source: 'Environment and Climate Change Canada — Critical Habitat (CWS)' });
-                out.innerHTML = `<div class="result-card" style="background:#fef2f2;border-color:#fecaca;">SARA query failed. The ECCC service may be temporarily unavailable — try again, or check the browser console.</div>`;
+        // Draws the polygons into `group`, records the check and returns the legend summary HTML.
+        function renderSara({ features, total }, lat, lon, group) {
+            const km = SARA_RADIUS / 1000;
+            if (!features.length) {
+                recordCheck('sara', { status: 'none', summary: `No critical habitat within ${km} km`, source: SARA_SOURCE, radius: SARA_RADIUS });
+                return `<div style="font-size:0.8rem;margin:4px 0;">No critical habitat in the ECCC national dataset within ${km} km of the site.</div>`;
             }
-            btn.innerText = "Load SARA layer"; btn.disabled = false;
+            L.geoJSON({ type: 'FeatureCollection', features }, {
+                style: (feature) => (feature.properties.ch_status === 'Final'
+                    ? { color: '#9d174d', weight: 2, fillColor: '#ec4899', fillOpacity: 0.25 }
+                    : { color: '#5b21b6', weight: 2, dashArray: '5, 6', fillColor: '#c4b5fd', fillOpacity: 0.20 }),
+                onEachFeature: (f, l) => l.bindPopup(() => saraPopupHtml(f.properties || {}), { maxWidth: 340 }),
+            }).addTo(group);
+            const bySpecies = {};
+            features.forEach(f => {
+                const k = f.properties.common_name, sp = bySpecies[k] = bySpecies[k] || { final: 0, proposed: 0, dist: Infinity };
+                sp[f.properties.ch_status === 'Final' ? 'final' : 'proposed']++;
+                sp.dist = Math.min(sp.dist, nearestPointOnGeometry(lat, lon, f.geometry).dist);
+            });
+            const species = Object.keys(bySpecies).sort((x, y) => bySpecies[x].dist - bySpecies[y].dist);
+            const finalCount = features.filter(f => f.properties.ch_status === 'Final').length, propCount = features.length - finalCount;
+            const away = (sp) => (bySpecies[sp].dist <= 0.5 ? 'at the site' : `${Math.round(bySpecies[sp].dist).toLocaleString()} m away`);
+            recordCheck('sara', { status: 'found', summary: `${features.length} polygon${features.length === 1 ? '' : 's'} within ${km} km — ${species.length} species (${finalCount} final, ${propCount} proposed)${features.length < total ? `; showing ${features.length} of ${total}` : ''}`,
+                source: SARA_SOURCE, radius: SARA_RADIUS,
+                rows: species.map(sp => ({ item: sp, value: away(sp), detail: [bySpecies[sp].final ? `${bySpecies[sp].final} final` : '', bySpecies[sp].proposed ? `${bySpecies[sp].proposed} proposed` : ''].filter(Boolean).join(', ') })) });
+            return `<div style="font-size:0.8rem;margin:4px 0;"><b>${features.length} polygon${features.length === 1 ? '' : 's'}</b> within ${km} km (${finalCount} final, ${propCount} proposed)<br>${species.slice(0, 8).map(sp => `${esc(sp)}, <b>${away(sp)}</b>`).join('<br>')}${species.length > 8 ? `<br>+ ${species.length - 8} more species` : ''}</div>`
+                + (features.length < total ? `<div class="legend-warn">Showing ${features.length} of ${total} polygons.</div>` : '');
         }
-        $('btnSara').addEventListener('click', runSara);
-        $('btnSaraClear').addEventListener('click', clearSara);
+        // Map layer: critical habitat around the site. Drawn from the data itself because ECCC's
+        // map images stop drawing polygons at close zoom, which would look like "nothing here".
+        function createSaraLayer(cfg) {
+            const group = L.layerGroup();
+            let seq = 0;
+            const setSummary = (html) => { cfg.summaryHtml = html; updateLegend(); };
+            const run = async () => {
+                if (!map.hasLayer(group)) return;
+                const my = ++seq, lat = currentLat, lon = currentLon;
+                group.clearLayers(); clearCheck('sara');
+                setSummary('<div class="legend-note">Searching ECCC critical habitat… this can take 20–30 seconds.</div>');
+                let res = null;
+                try { res = await searchSara(lat, lon); } catch (err) { console.warn('SARA search failed:', err); }
+                if (my !== seq || !map.hasLayer(group)) return;
+                if (res) { setSummary(renderSara(res, lat, lon, group)); setHealth(cfg.id, 'ok'); return; }
+                recordCheck('sara', { status: 'failed', summary: 'ECCC critical habitat service did not answer', source: SARA_SOURCE });
+                setSummary('');
+                setHealth(cfg.id, 'down', 'ECCC’s critical habitat service did not answer');
+            };
+            group.rerun = run;
+            group.on('add', run);
+            group.on('remove', () => { seq++; group.clearLayers(); cfg.summaryHtml = ''; clearCheck('sara'); });
+            return group;
+        }
+        // Critical habitat for the report, when it has not been found at this site already.
+        async function ensureSaraCheck(lat, lon) {
+            const c = screening.sara;
+            if (c && c.status !== 'failed' && Math.abs(c.lat - lat) < 1e-6 && Math.abs(c.lon - lon) < 1e-6) return;
+            try { renderSara(await withTimeout(searchSara(lat, lon), 90000), lat, lon, L.layerGroup()); }
+            catch (err) {
+                console.warn('Report SARA search failed:', err);
+                recordCheck('sara', { status: 'failed', summary: 'ECCC critical habitat service did not answer', source: SARA_SOURCE });
+            }
+        }
 
         // ── RESTRICTED ACTIVITY PERIODS (client-side) ────────────────────────
         const RAP_REGIONS = [
@@ -2607,36 +2677,14 @@
         //   cfg.dataDate   — a date the provider states in its description, copied by hand.
         // 'Not published' means the provider publishes no date; 'Not checked' means the lookup failed.
         const dataDates = {}; // id → { text, how, url, pending?, failed? }
-        // BC Data Catalogue records for each BC layer, tried in order. Each is checked against the
-        // layer's object name before it is used; if none match, the catalogue is searched instead.
-        const BC_RECORDS = {
-            'WHSE_MINERAL_TENURE.OG_PIPELINE_SEGMENT_PERMIT_SP': ['oil-and-gas-commission-pipeline-segment-permits'],
-            'WHSE_MINERAL_TENURE.OG_PIPELINE_AREA_PERMIT_SP': ['e1500359-d6a6-4a80-abe6-5130361cbac5'],
-            'WHSE_WILDLIFE_MANAGEMENT.WCP_CRITICAL_HABITAT_SP': ['076b8c98-a3f1-429b-9dae-03faed0c6aef'],
-            'WHSE_TERRESTRIAL_ECOLOGY.BIOT_OCCR_NON_SENS_AREA_SVW': ['species-and-ecosystems-at-risk-publicly-available-occurrences-cdc'],
-            'WHSE_WILDLIFE_MANAGEMENT.WCP_FISH_SENSITIVE_WS_POLY': ['1a560a12-9be1-49a4-971a-dbc80875a0d7'],
-            'WHSE_WILDLIFE_MANAGEMENT.WCP_UNGULATE_WINTER_RANGE_SP': ['ungulate-winter-range-approved'],
-            'WHSE_WILDLIFE_MANAGEMENT.WCP_WILDLIFE_HABITAT_AREA_POLY': ['wildlife-habitat-areas-approved'],
-            'WHSE_WILDLIFE_MANAGEMENT.WCP_WHA_PROPOSED_SP': ['c2fc0a99-075e-4fdc-b85d-a8a0d88af71c'],
-            'WHSE_WILDLIFE_INVENTORY.GCPB_CARIBOU_POPULATION_SP': ['caribou-herd-locations-for-bc'],
-            'WHSE_BASEMAPPING.FWA_STREAM_NETWORKS_SP': ['freshwater-atlas-stream-network', '92344413-8035-4c08-b996-65a9b3f62fca'],
-            'WHSE_BASEMAPPING.FWA_WETLANDS_POLY': ['freshwater-atlas-wetlands', '93b413d8-1840-4770-9629-641d74bd1cc6'],
-            'WHSE_WATER_MANAGEMENT.WLS_COMMUNITY_WS_PUB_SVW': ['community-watersheds-current'],
-            'WHSE_WATER_MANAGEMENT.WLS_WATER_RIGHTS_LICENCES_SP': ['water-rights-licences-public', '5549cae0-c2b1-4b96-9777-529d9720803c'],
-            'WHSE_WATER_MANAGEMENT.GW_AQUIFERS_CLASSIFICATION_SVW': ['ground-water-aquifers', '099d69c5-1401-484d-9e19-c121ccb7977c'],
-            'WHSE_TANTALIS.TA_PARK_ECORES_PA_SVW': ['bc-parks-ecological-reserves-and-protected-areas'],
-            'WHSE_LAND_USE_PLANNING.RMP_OGMA_LEGAL_CURRENT_SVW': ['old-growth-management-areas-legal-current'],
-            'WHSE_ADMIN_BOUNDARIES.ADM_INDIAN_RESERVES_BANDS_SP': ['indian-reserves-and-band-names-administrative-boundaries'],
-            'WHSE_LEGAL_ADMIN_BOUNDARIES.FNT_TREATY_LAND_SP': ['first-nations-treaty-lands'],
-            'WHSE_LEGAL_ADMIN_BOUNDARIES.OATS_ALR_POLYS': ['alc-alr-polygons', '92e17599-ac8a-47c8-877c-107768cb373c'],
-            'WHSE_WASTE.SITE_ENV_RMDTN_SITES_SVW': ['environmental-remediation-sites'],
-            'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_CURRENT_FIRE_PNTS_SP': ['bc-wildfire-fire-locations-current'],
-            'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_CURRENT_FIRE_POLYS_SP': ['bc-wildfire-fire-perimeters-current'],
-        };
         const BC_CAT_API = 'https://catalogue.data.gov.bc.ca/api/3/action';
+        // Public page for a layer's data: the "source" link in the layer list and "Source record" in the legend.
         function layerInfoUrl(cfg) {
-            if (cfg.infoUrl) return cfg.infoUrl;
-            if (cfg.type === 'wms' && cfg.jsonp) return `https://catalogue.data.gov.bc.ca/dataset?q=${encodeURIComponent(cfg.wmsLayer.replace(/^pub:/, ''))}`;
+            if (SOURCE_PAGES[cfg.id] || cfg.infoUrl) return SOURCE_PAGES[cfg.id] || cfg.infoUrl;
+            if (cfg.type === 'wms' && cfg.jsonp) {
+                const obj = cfg.wmsLayer.replace(/^pub:/, ''), rec = (BC_RECORDS[obj] || [])[0];
+                return `https://catalogue.data.gov.bc.ca/dataset${rec ? `/${rec}` : `?q=${encodeURIComponent(obj)}`}`;
+            }
             return cfg.url;
         }
         const fmtYmd = (ms) => toInputDate(new Date(ms));
@@ -2734,7 +2782,11 @@
         }
         $('overlayGroups').addEventListener('click', (e) => {
             const b = e.target.closest('[data-retry]');
-            if (b) { e.preventDefault(); e.stopPropagation(); checkSource(b.dataset.retry); }
+            if (b) {
+                e.preventDefault(); e.stopPropagation();
+                const st = overlayState[b.dataset.retry];
+                if (st && st.layer && st.layer.rerun) { setHealth(st.cfg.id, 'checking'); st.layer.rerun(); } else checkSource(b.dataset.retry);
+            }
         });
         function onOverlayActivated(id) {
             const st = overlayState[id];
@@ -3158,7 +3210,7 @@ ul { list-style: none; padding: 0; margin: 0; } li { padding: 7px 0; border-bott
                 (siteLegal ? Promise.resolve(siteLegal) : legalFromPoint(lat, lon).catch(() => null)).then(l => { step('legal', 'done', l ? l.text : 'Not available here'); return l; }),
                 featuresAtSite(lat, lon, cfgs, (cfg) => { pending.delete(cfg.name); step('layers', 'run', layerDetail()); }).then(r => { step('layers', 'done', `${r.length} layers searched`); return r; }),
                 settle(tracked('water', ensureWaterCheck(lat, lon))),
-                settle(tracked('sara', here('sara') ? Promise.resolve() : withTimeout(runSara(), 90000))),
+                settle(tracked('sara', ensureSaraCheck(lat, lon))),
                 settle(tracked('building', ensureBuildingCheck(lat, lon))),
                 (() => { let n = 0; return reportDataDates(cfgs, () => step('dates', 'run', `${++n} of ${cfgs.length} done`)).then(() => step('dates', 'done', `${cfgs.length} layers`)); })(),
             ]);
@@ -3452,7 +3504,6 @@ ${skipped.length ? `<p class="small muted">Not checked (map display only, cannot
         // ── GLOBAL CLEAR ALL ─────────────────────────────────────────────────
         $('btnClearAll').addEventListener('click', () => {
             allOverlaysOff();
-            clearSara();
             clearGibs();
             clearSentinelHub();
             clearRap();
@@ -3488,7 +3539,6 @@ ${skipped.length ? `<p class="small muted">Not checked (map display only, cannot
                 setSectionBadge('layers', n ? `${n} on` : '');
                 setSectionBadge('upload', userLayers.length ? `${userLayers.length} file${userLayers.length === 1 ? '' : 's'}` : '');
                 setSectionBadge('imagery', layers.gibs || layers.sentinelHub ? 'On' : '');
-                setSectionBadge('sara', layers.sara ? 'Loaded' : '');
                 setSectionBadge('rap', screening.rap ? 'Checked' : '');
             });
         }
