@@ -195,7 +195,7 @@
         #gc-header .brand-mark { width: 40px; height: 40px; border-radius: 4px; background: var(--gc-navy); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; flex: none; }
         #gc-header .brand-name { margin: 0; font-family: 'Lato', sans-serif; font-weight: 700; font-size: 1.55rem; color: var(--gc-navy); line-height: 1.1; }
         #gc-header .brand-sub { font-size: 0.85rem; color: #555; }
-        #gc-header .poc-tag { margin-left: auto; font-size: 0.78rem; font-weight: 700; color: var(--gc-navy); border: 2px solid var(--gc-navy); border-radius: 4px; padding: 3px 9px; white-space: nowrap; }
+        #gc-header .poc-tag { font-size: 0.78rem; font-weight: 700; color: var(--gc-navy); border: 2px solid var(--gc-navy); border-radius: 4px; padding: 3px 9px; white-space: nowrap; }
         #gc-menubar { grid-column: 1 / -1; background: var(--gc-navy); color: #fff; padding: 9px 24px; font-family: 'Lato', sans-serif; font-weight: 700; font-size: 1rem; display: flex; gap: 8px; align-items: center; }
         #gc-footer { grid-column: 1 / -1; background: var(--gc-navy); color: #fff; font-size: 0.8rem; padding: 8px 24px; display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
         #gc-footer strong { font-family: 'Lato', sans-serif; }
@@ -278,7 +278,7 @@
         /* ── v1.3 additions ── */
         .ov-tag.SK { background: #e6f4ea; color: #1d6100; }
         .ov-tag.MB { background: #efe7f6; color: #5b2c86; }
-        #gc-header nav.top-links { margin-left: 18px; display: flex; gap: 16px; }
+        #gc-header nav.top-links { margin-left: auto; display: flex; align-items: baseline; gap: 16px; }
         #gc-header nav.top-links a { color: var(--gc-link); font-weight: 600; text-decoration: underline; }
         .search-row { display: flex; gap: 8px; }
         .search-row input { flex: 1; min-width: 0; margin: 0; }
@@ -370,7 +370,7 @@
         #gc-header nav.top-links .link-btn { font-weight: 600; }
         @media (max-width: 800px) {
             .welcome-phone { display: inline; }
-            #gc-header nav.top-links { margin-left: 0; gap: 12px; font-size: 0.9rem; }
+            #gc-header nav.top-links { gap: 12px; font-size: 0.9rem; }
         }
         @media (max-width: 600px) {
             #gc-header .brand-mark { display: none; }
