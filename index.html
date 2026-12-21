@@ -14,7 +14,7 @@
         cookie_flags: 'SameSite=None;Secure'
       });
     </script>
-    <title>FieldScreen – Environmental Screening Map</title>
+    <title>FieldScreen</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -193,12 +193,10 @@
         #gc-header { grid-column: 1 / -1; background: #fff; border-bottom: 1px solid var(--gc-border); }
         #gc-header .brand { display: flex; align-items: center; gap: 14px; padding: 12px 24px; }
         #gc-header .brand-mark { width: 40px; height: 40px; border-radius: 4px; background: var(--gc-navy); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; flex: none; }
-        #gc-header .brand-name { font-family: 'Lato', sans-serif; font-weight: 700; font-size: 1.55rem; color: var(--gc-navy); line-height: 1.1; }
+        #gc-header .brand-name { margin: 0; font-family: 'Lato', sans-serif; font-weight: 700; font-size: 1.55rem; color: var(--gc-navy); line-height: 1.1; }
         #gc-header .brand-sub { font-size: 0.85rem; color: #555; }
         #gc-header .poc-tag { margin-left: auto; font-size: 0.78rem; font-weight: 700; color: var(--gc-navy); border: 2px solid var(--gc-navy); border-radius: 4px; padding: 3px 9px; white-space: nowrap; }
         #gc-menubar { grid-column: 1 / -1; background: var(--gc-navy); color: #fff; padding: 9px 24px; font-family: 'Lato', sans-serif; font-weight: 700; font-size: 1rem; display: flex; gap: 8px; align-items: center; }
-        #gc-menubar .crumb-sep { opacity: 0.7; }
-        #gc-menubar .crumb-muted { font-weight: 400; opacity: 0.9; }
         #gc-footer { grid-column: 1 / -1; background: var(--gc-navy); color: #fff; font-size: 0.8rem; padding: 8px 24px; display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
         #gc-footer strong { font-family: 'Lato', sans-serif; }
         #gc-footer .notice { margin-left: auto; opacity: 0.92; }
@@ -207,8 +205,7 @@
         #map { height: 100%; min-height: 0; }
 
         h1, h2, h3 { font-family: 'Lato', sans-serif; color: var(--gc-text); font-weight: 700; }
-        #sidebar h1 { font-size: 1.65rem; line-height: 1.2; margin: 0 0 22px; padding-bottom: 10px; position: relative; }
-        #sidebar h1::after { content: ""; position: absolute; left: 0; bottom: 0; width: 72px; height: 6px; background: var(--gc-red); }
+        #sidebar > label:first-child { margin-top: 0; }
         #sidebar h3 { font-size: 1.25rem; margin: 0 0 8px; }
         hr { border-top: 1px solid var(--gc-border); margin: 22px 0; }
 
@@ -392,21 +389,18 @@
         <div class="brand">
             <div class="brand-mark" aria-hidden="true"><i class="fa-solid fa-map-location-dot"></i></div>
             <div>
-                <div class="brand-name">FieldScreen</div>
+                <h1 class="brand-name">FieldScreen</h1>
                 <div class="brand-sub">Environmental screening for pipeline and energy projects in BC, Alberta, Saskatchewan and Manitoba</div>
             </div>
             <nav class="top-links" aria-label="Site"><button type="button" class="link-btn" id="btnAbout" aria-haspopup="dialog">About</button><a href="help.html">Help</a></nav>
             <span class="poc-tag">Proof of concept</span>
         </div>
     </header>
-    <nav id="gc-menubar" aria-label="You are here">
-        <span>FieldScreen</span><span class="crumb-sep" aria-hidden="true">›</span><span class="crumb-muted">Environmental screening map</span>
-    </nav>
+    <div id="gc-menubar">Environmental screening map</div>
 
     <button id="sidebarToggle" title="Show / hide tools" aria-label="Show or hide the tools panel"><i class="fa-solid fa-layer-group"></i></button>
 
     <div id="sidebar">
-        <h1>Environmental screening map</h1>
         <label for="searchInput">Find a location</label>
         <div class="search-row">
             <input type="search" id="searchInput" placeholder="Place, address, coordinates or legal land description" autocomplete="off" aria-describedby="searchHint">
