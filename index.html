@@ -345,6 +345,45 @@
         #layerFilter { margin-bottom: 4px; }
         #layerFilterMsg:empty { display: none; }
         .ov-row[hidden], .ov-group[hidden] { display: none !important; }
+        /* Welcome screen */
+        #welcome { box-sizing: border-box; width: min(780px, calc(100vw - 24px)); max-width: none; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 4px; color: var(--gc-text); background: #fff; box-shadow: 0 8px 32px rgba(0,0,0,0.35); overflow: hidden; }
+        #welcome[open] { display: flex; flex-direction: column; }
+        #welcome::backdrop { background: rgba(28,42,57,0.65); }
+        .welcome-body { overflow-y: auto; min-height: 0; padding: 24px 28px 20px; }
+        .welcome-body h2 { font-size: 1.65rem; line-height: 1.2; margin: 0 0 14px; padding-bottom: 10px; position: relative; outline: none; }
+        .welcome-body h2::after { content: ""; position: absolute; left: 0; bottom: 0; width: 72px; height: 6px; background: var(--gc-red); }
+        .welcome-body h3 { font-size: 1.15rem; margin: 20px 0 6px; }
+        .welcome-body p { margin: 0 0 8px; }
+        .welcome-body ol, .welcome-body ul { margin: 0; padding-left: 22px; }
+        .welcome-body li { margin-bottom: 6px; }
+        .welcome-poc { background: #f9f4d4; border-left: 5px solid var(--gc-warning); padding: 11px 14px; margin-top: 14px; }
+        .welcome-poc h3 { margin-top: 0; }
+        .welcome-poc p:last-child { margin-bottom: 0; }
+        .welcome-source { display: grid; grid-template-columns: 1fr 250px; gap: 20px; align-items: start; }
+        .welcome-source figure { margin: 0; }
+        .welcome-source figcaption { font-size: 0.8rem; color: #555; margin-bottom: 4px; }
+        .welcome-legend { border: 1px solid var(--gc-border); border-radius: 4px; padding: 10px 12px; font-size: 0.85rem; line-height: 1.6; }
+        .welcome-legend .legend-note { font-size: 0.78rem; color: #555; }
+        .welcome-legend mark { background: #fff3a8; color: inherit; padding: 1px 2px; }
+        .welcome-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 14px 28px; border-top: 1px solid var(--gc-border); background: var(--gc-grey-bg); }
+        .welcome-foot label { display: flex; align-items: center; gap: 8px; margin: 0 auto 0 0; font-weight: 400; font-size: 0.9rem; cursor: pointer; }
+        .welcome-foot input { width: auto; margin: 0; flex: none; }
+        .welcome-foot button { width: auto; margin: 0; padding: 10px 18px; }
+        .welcome-phone { display: none; }
+        #gc-header nav.top-links .link-btn { font-weight: 600; }
+        @media (max-width: 800px) {
+            .welcome-phone { display: inline; }
+            #gc-header nav.top-links { margin-left: 0; gap: 12px; font-size: 0.9rem; }
+        }
+        @media (max-width: 600px) {
+            #gc-header .brand-mark { display: none; }
+            #gc-header .poc-tag { font-size: 0.66rem; padding: 2px 5px; white-space: normal; text-align: center; line-height: 1.2; }
+            .welcome-body { padding: 18px 18px 14px; font-size: 0.95rem; }
+            .welcome-body h2 { font-size: 1.4rem; }
+            .welcome-source { grid-template-columns: 1fr; gap: 10px; }
+            .welcome-foot { padding: 12px 18px; }
+            .welcome-foot button { width: 100%; }
+        }
     </style>
 </head>
 <body>
@@ -356,7 +395,7 @@
                 <div class="brand-name">FieldScreen</div>
                 <div class="brand-sub">Environmental screening for pipeline and energy projects in BC, Alberta, Saskatchewan and Manitoba</div>
             </div>
-            <nav class="top-links" aria-label="Site"><a href="help.html">Help</a></nav>
+            <nav class="top-links" aria-label="Site"><button type="button" class="link-btn" id="btnAbout" aria-haspopup="dialog">About</button><a href="help.html">Help</a></nav>
             <span class="poc-tag">Proof of concept</span>
         </div>
     </header>
@@ -510,7 +549,7 @@
 
         <div class="tool-section-actions"><button type="button" class="link-btn" id="btnSectionsOpen">Open all sections</button> · <button type="button" class="link-btn" id="btnSectionsClose">Close all sections</button></div>
         <button id="btnClearAll" class="btn-clear-all">Clear all layers</button>
-        <p class="date-modified">Date modified: 2026-12-19</p>
+        <p class="date-modified">Date modified: 2026-12-21</p>
     </div>
 
     <div id="map"></div>
@@ -520,6 +559,77 @@
         <span class="notice-long">Data: CER, ECCC, DFO, NRCan, CIRNAC, Province of BC, Government of Alberta, Government of Saskatchewan, Government of Manitoba, NASA, OpenStreetMap contributors</span>
         <span class="notice">Independent proof of concept. Not an official Government of Canada website. For screening only.</span>
     </footer>
+
+    <dialog id="welcome" aria-labelledby="welcomeTitle">
+        <div class="welcome-body">
+            <h2 id="welcomeTitle" tabindex="-1" autofocus>Welcome to FieldScreen</h2>
+            <p>FieldScreen brings public federal and provincial data onto one map, so you can see what may matter at a pipeline or energy site before planning field work. It covers British Columbia, Alberta, Saskatchewan and Manitoba.</p>
+
+            <div class="welcome-poc">
+                <h3>This is a proof of concept</h3>
+                <p>FieldScreen is an independent project, not an official Government of Canada website. Data can be incomplete, out of date or unavailable, so confirm anything important with the source.</p>
+                <p>Use it for early screening only. It does not replace field surveys, regulatory review or consultation, and it must not be used to locate buried pipelines.</p>
+            </div>
+
+            <h3>How to use it</h3>
+            <ol>
+                <li><strong>Pick a site.</strong> Search for a place, address, coordinates or legal land description, or click the map.<span class="welcome-phone"> On a small screen, open the tools with the round button at the bottom right.</span></li>
+                <li><strong>Turn on map layers.</strong> Tick the ones you need, or type in <b>Filter layers</b> to find one. Some only draw when you zoom in.</li>
+                <li><strong>Click the map</strong> to list what the active layers show at that point. This also moves your site there.</li>
+                <li><strong>Run a screening report.</strong> It checks the layers for the site’s province and the national layers within 1&nbsp;km, whether or not they are turned on. It opens in a new tab that you can print or save.</li>
+            </ol>
+
+            <h3>Where the data comes from</h3>
+            <div class="welcome-source">
+                <div>
+                    <p>Every layer names its source. Turn a layer on and look at the legend on the map: it shows who publishes the data, how current it is when the publisher says so, and a link to the source record where there is one.</p>
+                    <p>A red <b>Source unavailable</b> flag means the data service did not answer. A blank map there does not mean nothing is present.</p>
+                </div>
+                <figure>
+                    <figcaption>Example of a layer’s legend</figcaption>
+                    <div class="welcome-legend">
+                        <div class="legend-title">CER-regulated pipeline systems <span class="ov-tag CA">CA</span></div>
+                        <div class="legend-note"><mark>Source: Canada Energy Regulator</mark></div>
+                        <div class="legend-note">Data date: shown here · Source record ↗</div>
+                    </div>
+                </figure>
+            </div>
+
+            <h3>Good to know</h3>
+            <ul>
+                <li><strong>Unclassified information only.</strong> You can add your own shapefile, KML or KMZ. This is a public website, so do not add protected, personal or confidential information.</li>
+                <li><strong>Privacy.</strong> This site uses Google Analytics cookies to count visits. The coordinates of your site and the files you add are not sent to Google Analytics.</li>
+                <li><strong>More detail.</strong> The <a href="help.html">help page</a> covers search formats, each check, limits and data providers. Open this screen again with <b>About</b> at the top of the page.</li>
+            </ul>
+        </div>
+        <div class="welcome-foot">
+            <label for="welcomeHide"><input type="checkbox" id="welcomeHide"> Don’t show this again on this browser</label>
+            <button type="button" id="btnWelcomeClose">Start using the map</button>
+        </div>
+    </dialog>
+    <script>
+        // ── WELCOME SCREEN ───────────────────────────────────────────────────
+        // Shows once per browser session until "Don't show this again" is ticked. Raise the
+        // number in WELCOME_KEY to show it to everyone again after an important change.
+        // Kept apart from the map script so the notice still appears if a map library fails to load.
+        (() => {
+            const WELCOME_KEY = 'fieldscreen.welcome.1';
+            const dlg = document.getElementById('welcome'), hide = document.getElementById('welcomeHide');
+            // Storage can be blocked, for example inside another site's iframe: then it shows on each load.
+            const read = (store) => { try { return window[store].getItem(WELCOME_KEY); } catch (e) { return null; } };
+            const write = (store, on) => { try { if (on) window[store].setItem(WELCOME_KEY, '1'); else window[store].removeItem(WELCOME_KEY); } catch (e) { /* ignore */ } };
+            const open = () => {
+                if (typeof dlg.showModal !== 'function' || dlg.open) return;
+                hide.checked = !!read('localStorage');
+                dlg.showModal();
+                dlg.querySelector('.welcome-body').scrollTop = 0;
+            };
+            dlg.addEventListener('close', () => { write('localStorage', hide.checked); write('sessionStorage', true); });
+            document.getElementById('btnWelcomeClose').addEventListener('click', () => dlg.close());
+            document.getElementById('btnAbout').addEventListener('click', open);
+            if (!read('localStorage') && !read('sessionStorage')) open();
+        })();
+    </script>
 
     <script>
         // ── EXTERNAL SERVICE URLS ────────────────────────────────────────────
