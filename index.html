@@ -302,7 +302,8 @@
         .src-checking { color: #6b7280; margin-right: 6px; }
         .data-date { color: #555; }
         .legend-warn { color: #a90004; font-weight: 700; font-size: 0.75rem; margin-top: 3px; }
-        .report-row button { margin-bottom: 0; }
+        .section-divider { height: 0; border: 0; border-top: 4px solid #cfd1d5; margin: 16px 0; }
+        .report-row > button { flex: 1 1 0; width: auto; min-width: max-content; margin-bottom: 0; padding: 10px 6px; white-space: nowrap; }
         /* Add your own map file */
         .upload-warning { background: #f9f4d4; border-left: 5px solid var(--gc-warning); padding: 9px 11px; font-size: 0.84rem; line-height: 1.45; color: var(--gc-text); margin: 4px 0 8px; }
         .upload-warning strong { display: block; margin-bottom: 3px; color: #8f4300; }
@@ -426,12 +427,13 @@
         </div>
         <div id="siteInfo" class="site-info" aria-live="polite"></div>
         <p class="hint" style="margin-top:6px;">Click the map to move the site and list features from the active layers at that point.</p>
+        <hr class="section-divider">
         <div class="btn-row report-row">
             <button id="btnReport" type="button"><i class="fa-solid fa-file-lines"></i> Screening report</button>
             <button id="btnShare" class="secondary" type="button"><i class="fa-solid fa-link"></i> Copy link</button>
         </div>
         <div id="shareMsg" class="hint"></div>
-        <p class="hint">The report searches every map layer for the site's province (BC, Alberta, Saskatchewan or Manitoba) plus the national layers within 1&nbsp;km, and shows whether the closest feature is at the site or within 100&nbsp;m, 500&nbsp;m or 1&nbsp;km. It also runs SARA critical habitat, restricted activity periods, nearest water and buildings within 1&nbsp;km. It includes satellite images of the site with 100&nbsp;m, 500&nbsp;m and 1&nbsp;km rings. You don't need to turn anything on first. Print it or save it as a PDF, or download a spreadsheet.</p>
+        <p class="hint">Checks the site and the area within 1&nbsp;km. Opens in a new tab to print or save.</p>
 
         <details class="tool-section" id="sec_layers" open>
             <summary><h3>Map layers</h3><span class="sec-badge" id="secbadge_layers"></span></summary>
@@ -3166,8 +3168,15 @@ body { font-family: 'Noto Sans', sans-serif; color: #333; padding: 24px; max-wid
 h1 { font-size: 1.2rem; color: #26374a; margin: 0 0 4px; } .sub { color: #555; font-size: 0.9rem; margin-bottom: 14px; }
 ul { list-style: none; padding: 0; margin: 0; } li { padding: 7px 0; border-bottom: 1px solid #e5e7eb; display: flex; gap: 10px; }
 .ic { width: 1.4em; flex: none; text-align: center; font-weight: 700; } .run .ic { color: #1c578a; } .done .ic { color: #278400; } .fail .ic { color: #d3080c; } .wait { color: #888; }
+.about { background: #f5f5f5; border-left: 5px solid #26374a; padding: 10px 14px; margin: 18px 0 0; font-size: 0.9rem; line-height: 1.5; } .about h2 { font-size: 1rem; color: #26374a; margin: 0 0 4px; } .about ul { list-style: disc; padding-left: 20px; } .about li { display: list-item; padding: 2px 0; border: 0; } .about p { margin: 6px 0 0; }
 .d { display: block; font-size: 0.82rem; color: #555; } .spin { display: inline-block; animation: s 1s linear infinite; } @keyframes s { to { transform: rotate(360deg); } }
-</style></head><body><h1>Preparing the screening report</h1><div class="sub" id="elapsed">Starting…</div><ul id="steps"></ul></body></html>`);
+</style></head><body><h1>Preparing the screening report</h1><div class="sub" id="elapsed">Starting…</div><ul id="steps"></ul>
+<div class="about"><h2>What the report covers</h2><ul>
+<li>Every map layer for the site's province (BC, Alberta, Saskatchewan or Manitoba) plus the national layers, within 1&nbsp;km. You don't need to turn any on first.</li>
+<li>Whether the closest feature is at the site or within 100&nbsp;m, 500&nbsp;m or 1&nbsp;km.</li>
+<li>SARA critical habitat, restricted activity periods, nearest water, and buildings within 1&nbsp;km.</li>
+<li>Satellite images of the site with 100&nbsp;m, 500&nbsp;m and 1&nbsp;km rings.</li>
+</ul><p>When it is ready, you can print it, save it as a PDF, or download a spreadsheet.</p></div></body></html>`);
             const lat = currentLat, lon = currentLon, now = new Date();
             clearTimeout(hashTimer);
             try { history.replaceState(null, '', location.pathname + location.search + stateToHash()); } catch (e) { /* ignore */ }
