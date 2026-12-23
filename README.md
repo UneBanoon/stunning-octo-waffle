@@ -132,6 +132,11 @@ A map layer under **Land use, heritage and site conditions**. Turn it on to draw
 ### 📐 BC NTS grid (legal land descriptions in BC)
 Search a BC National Topographic System grid description, such as `d-096-H/094-A-16`, `96-H/94-A-16`, `H/94-A-16`, `094-A-16` or `094A16H096d`. Units and blocks are outlined from the provincial grid on DataBC (`WHSE_MINERAL_TENURE.MTA_COAL_GRID_UNIT_SP` / `_BLOCK_SP`, which share the petroleum and natural gas grid's corners); quarter units are split from their unit. The site panel and report show the BC description (down to the quarter unit) for any site in BC. If DataBC doesn't answer, the position is calculated from the grid definition with a fitted NAD27→NAD83 shift (within about 20 m).
 
+### ⚠️ CER Pipeline Incidents
+A national map layer under **Pipelines, wells and energy** showing every incident in the CER's [comprehensive incident file](https://www.cer-rec.gc.ca/open/incident/pipeline-incidents-comprehensive-data.csv). Incidents published at exactly the same coordinates share one larger dot, whose popup lists each of them. **All CER fields** in the popup shows every column that is filled in for that incident. The screening report lists the incidents within 1 km.
+
+The CER server does not allow other websites to read the CSV, so `data/cer-incidents.json` holds a full copy (every row and column). It does not update itself: to refresh it, run `python3 scripts/update_cer_incidents.py --check` and commit the changed file. The layer's data date is the date of the CER file it was copied from.
+
 ### 📡 Hydrometric Stations (Water Survey of Canada)
 A national map layer under **Water, wetlands and groundwater**, loaded for the current map view from regional zoom (level 7). Active stations are teal and discontinued ones grey. The popup shows station number, province, status, drainage area, real-time availability, and a link to the ECCC Water Office page. The screening report lists the 10 nearest stations within 25 km.
 
@@ -151,6 +156,8 @@ The map and help pages use Google Analytics, which sets cookies, to count visits
 stunning-octo-waffle/
 ├── index.html       # The map: HTML, CSS and vanilla JS in one file
 ├── help.html        # Help page
+├── data/            # Copy of the CER incident file, refreshed by hand
+├── scripts/         # Script that refreshes data/ (not needed on the server)
 ├── vendor/          # Map-file readers and the Canada outline (see vendor/README.md)
 └── README.md
 ```
@@ -163,7 +170,7 @@ Deploy these files together anywhere that serves static files.
 | `server.arcgisonline.com` | Esri World Imagery base tiles | No (image tiles) |
 | `tiles.maps.eox.at` | EOX Sentinel-2 Cloudless tiles | No (image tiles) |
 | `gibs.earthdata.nasa.gov` | NASA GIBS dated satellite imagery | No (image tiles) |
-| `services5.arcgis.com` | Federally regulated pipeline systems and incidents; AER pipelines | Yes |
+| `services5.arcgis.com` | Federally regulated pipeline systems; AER pipelines | Yes |
 | `openmaps.gov.bc.ca` | BC DataBC WMS overlays; WFS for the report, nearest water and the NTS grid | No (tiles; data queries use JSONP) |
 | `catalogue.data.gov.bc.ca` | BC Data Catalogue — data dates | Yes |
 | `apps.nrs.gov.bc.ca/gwells` | BC GWELLS groundwater wells | Yes |
