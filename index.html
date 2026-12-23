@@ -2514,22 +2514,63 @@
         // ════════════════════════════════════════════════════════════════════
 
         // ── FETCH WITH TIMEOUT ───────────────────────────────────────────────
-        async function fetchTimeout(url, ms, opts) {
+        async function fetchTimeout(url, ms, opts, send) {
             const ctrl = new AbortController();
             const timer = setTimeout(() => ctrl.abort(), ms || 20000);
-            try { return await fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal })); }
+            try { return await (send || fetch)(url, Object.assign({}, opts || {}, { signal: ctrl.signal })); }
             finally { clearTimeout(timer); }
         }
-        // NRCan's map server refused some connections with HTTP 403 in testing (December 2026) while accepting
-        // others, so ask it again before giving up.
+        // NRCan's map server refuses some connections outright (HTTP 403) and accepts others. A browser keeps
+        // using one connection, so asking again the same way gets the same refusal, for every layer at once.
+        // Browsers hold separate connections for requests with and without cookies, and some also for a
+        // "credentialless" frame, so these are tried in turn and the one that works is kept.
         const RETRY_HOST = 'https://maps-cartes.services.geo.ca/';
+        const REFUSED_WAIT = 65000;   // an unused connection is normally closed after a minute, so the next request opens a new one
+        const refusedHost = (cfg) => (cfg.url || '').startsWith(RETRY_HOST);
+        let retryFrame = null, goodRoute = null, routeSearch = null;
+        const frameFetch = async (url, opts) => {
+            if (!retryFrame) {
+                retryFrame = new Promise((resolve) => {
+                    const f = document.createElement('iframe');
+                    f.setAttribute('credentialless', '');
+                    f.hidden = true;
+                    f.srcdoc = '<!DOCTYPE html>';
+                    f.onload = () => resolve(f);
+                    document.body.appendChild(f);
+                });
+            }
+            return (await retryFrame).contentWindow.fetch(url, opts);
+        };
+        const RETRY_ROUTES = [
+            (url, o) => fetch(url, o),
+            (url, o) => fetch(url, Object.assign({}, o, { credentials: 'include' })),
+            (url, o) => frameFetch(url, o),
+            (url, o) => frameFetch(url, Object.assign({}, o, { credentials: 'include' })),
+        ];
+        // One small request per route, shared by every layer that is waiting, so a refusal does not set off a flood.
+        function findRoute() {
+            if (!routeSearch) {
+                routeSearch = (async () => {
+                    for (const route of RETRY_ROUTES) {
+                        try { if ((await fetchTimeout(`${NRCAN_GIS}/oam_en/MapServer?f=json`, 15000, null, route)).status !== 403) return route; } catch (e) { /* refused: try the next */ }
+                    }
+                    return null;
+                })();
+                // Remember a refusal briefly, so layers asking together do not each repeat the search.
+                routeSearch.then(r => { goodRoute = r; setTimeout(() => { routeSearch = null; }, r ? 0 : 3000); });
+            }
+            return routeSearch;
+        }
         async function fetchRetry(url, ms, opts) {
-            for (let left = url.startsWith(RETRY_HOST) ? 4 : 0; ; left--) {
+            if (!url.startsWith(RETRY_HOST)) return fetchTimeout(url, ms, opts);
+            for (let left = 2; ; left--) {
+                const route = goodRoute || await findRoute();
+                if (!route) throw new Error('the server refused the connection');
                 let res = null, err = null;
-                try { res = await fetchTimeout(url, ms, opts); } catch (e) { err = e; }
+                try { res = await fetchTimeout(url, ms, opts, route); } catch (e) { err = e; }
                 if (res && (res.status !== 403 || !left)) return res;
                 if (err && (err.name === 'AbortError' || !left)) throw err;
-                await new Promise(r => setTimeout(r, 300));
+                if (goodRoute === route) goodRoute = null;
             }
         }
         async function fetchJson(url, ms, opts) {
@@ -3169,6 +3210,8 @@
             // ArcGIS map images: draw a failed one again, and flag the layer if it keeps failing.
             let badImages = 0, flagged = false;
             layer.on('error', () => {
+                // Switches between requests with and without cookies, which use separate connections (see fetchRetry).
+                if (refusedHost(layer.options)) layer.options.withCredentials = !layer.options.withCredentials;
                 if (++badImages <= 4) setTimeout(() => { if (map.hasLayer(layer) && layer.redraw) layer.redraw(); }, 400);
                 else { badImages = 0; flagged = true; setHealth(id, 'down', 'the map image failed to load'); }
             });
@@ -3742,7 +3785,18 @@ ul { list-style: none; padding: 0; margin: 0; } li { padding: 7px 0; border-bott
             const settle = (p) => p.catch(err => console.warn('Report step failed:', err));
             const [legal, layerHits] = await Promise.all([
                 (siteLegal ? Promise.resolve(siteLegal) : legalFromPoint(lat, lon).catch(() => null)).then(l => { step('legal', 'done', l ? l.text : 'Not available here'); return l; }),
-                featuresAtSite(lat, lon, cfgs, (cfg) => { pending.delete(cfg.name); step('layers', 'run', layerDetail()); }).then(r => { step('layers', 'done', `${r.length} layers searched`); return r; }),
+                featuresAtSite(lat, lon, cfgs, (cfg) => { pending.delete(cfg.name); step('layers', 'run', layerDetail()); }).then(async (r) => {
+                    // Layers on a server that refused the connection get another chance once that connection has closed.
+                    for (let round = 1; round <= 2 && !win.closed; round++) {
+                        const refused = r.filter(x => x.failed && refusedHost(x.cfg)).map(x => x.cfg);
+                        if (!refused.length) break;
+                        step('layers', 'run', `${refused.length} layers from Natural Resources Canada were refused. Trying again in about a minute (${round} of 2)`);
+                        await new Promise(done => setTimeout(done, REFUSED_WAIT));
+                        const again = await featuresAtSite(lat, lon, refused);
+                        r = r.map(x => again.find(a => a.cfg === x.cfg) || x);
+                    }
+                    return r;
+                }).then(r => { step('layers', 'done', `${r.length} layers searched`); return r; }),
                 settle(tracked('water', ensureWaterCheck(lat, lon))),
                 settle(tracked('sara', ensureSaraCheck(lat, lon))),
                 settle(tracked('building', ensureBuildingCheck(lat, lon))),
