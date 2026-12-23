@@ -1,0 +1,47 @@
+name: Update CER incident data
+
+# Copies the CER's incident file into data/cer-incidents.json every Monday and publishes it
+# if anything changed. On a pull request it only checks that the copy still works.
+on:
+  schedule:
+    - cron: '20 12 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/update_cer_incidents.py
+      - .github/workflows/update-cer-incidents.yml
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/update_cer_incidents.py --check
+      - run: git diff --stat
+
+  update:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/update_cer_incidents.py --check
+      - name: Publish if changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- data/cer-incidents.json; then echo "No change"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update CER incident data" -- data/cer-incidents.json
+          git push
+          # Pushes made with this token do not start a Pages build, so ask for one.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"

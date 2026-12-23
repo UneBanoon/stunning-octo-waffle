@@ -114,6 +114,12 @@
         .info-popup td { padding: 2px 4px; vertical-align: top; }
         .info-popup td:first-child { font-weight: bold; color: #374151; white-space: nowrap; padding-right: 8px; }
         .info-popup .popup-footer { font-size: 0.7rem; color: #78716c; margin-top: 5px; border-top: 1px solid #e2e8f0; padding-top: 4px; }
+        .behind-popup { display: none; }
+        .inc-popup summary { cursor: pointer; font-size: 0.8rem; padding: 4px 0; }
+        .inc-popup .inc-one { border-top: 1px solid #e2e8f0; }
+        .inc-popup .inc-one > summary { font-weight: bold; }
+        .inc-popup .inc-all td { overflow-wrap: anywhere; }
+        .inc-popup .inc-all td:first-child { white-space: normal; width: 45%; }
         .info-popup a { font-size: 0.78rem; color: #0284c7; }
 
         /* Collapsible optional block */
@@ -858,12 +864,11 @@
                   legend: [{ line: PIPE_COLORS.Gas, label: 'Natural gas' }, { line: PIPE_COLORS.Liquid, label: 'Liquids (oil / products)' }],
                   note: 'Major systems only; generalized routes.',
                   popup: (p) => `<div class="info-popup"><h4>${esc(p.Pipeline_Name)}</h4>${popupTable([['Company', p.Company], ['Commodity', String(p.Commodity || '').trim()]])}<div class="popup-footer">Source: Canada Energy Regulator — generalized route, not for locating pipe.</div></div>` },
-                { id: 'cer_inc', name: 'CER pipeline incidents', region: 'CA', type: 'feature', source: 'Canada Energy Regulator', title: ['Incident_N'],
-                  url: `${CER_AGOL}/Incident_Data_English_20191007_View/FeatureServer/0`,
-                  point: (f) => ({ radius: 6, color: '#fff', weight: 1.5, fillColor: f.properties.Significan === 'Yes' ? '#b91c1c' : '#f97316', fillOpacity: 0.9 }),
-                  legend: [{ dot: '#b91c1c', label: 'Significant incident' }, { dot: '#f97316', label: 'Other incident' }],
-                  note: 'Locations are approximate (nearest populated centre).',
-                  popup: (p) => `<div class="info-popup"><h4>${esc(p.Incident_N)} — ${esc(p.Incident_T)}</h4><div class="sub">${esc(p.Company)}</div>${popupTable([['Reported', fmtEpoch(p.Reported_D)], ['Near', `${p.Nearest_Po || ''}${p.Province ? ', ' + p.Province : ''}`], ['Substance', p.Substance], ['Significant', p.Significan], ['Status', p.Status], ['What happened', p.What_Happe], ['Why', p.Why_It_Hap]])}<div class="popup-footer">Source: Canada Energy Regulator incident data.</div></div>` },
+                { id: 'cer_inc', name: 'CER pipeline incidents', region: 'CA', type: 'points', source: 'Canada Energy Regulator', title: ['Incident'],
+                  create: createIncidentLayer, near: incidentsNear, loadDate: incidentDataDate, nearRadius: 1000,
+                  probe: () => loadIncidents(),
+                  legend: [{ dot: '#b91c1c', label: 'Significant incident' }, { dot: '#f97316', label: 'Other incident' }, { dot: '#fff', ring: '#475569', label: 'Larger dot: several at one spot' }],
+                  note: 'All incidents in the CER file (2008 on). Locations may be approximate. Click a dot for the full record.' },
                 bc('bc_pipe', 'BCER pipeline segments (permitted)', 'WHSE_MINERAL_TENURE.OG_PIPELINE_SEGMENT_PERMIT_SP', { minZoom: 9, title: ['PROPONENT'] }),
                 bc('bc_pipe_appl', 'BCER pipeline segments (applications)', 'WHSE_MINERAL_TENURE.OG_PIPELINE_SEGMENT_APPL_SP', { minZoom: 9, title: ['PROPONENT'] }),
                 bc('bc_row', 'BCER pipeline rights-of-way (permitted)', 'WHSE_MINERAL_TENURE.OG_PIPELINE_AREA_PERMIT_SP', { minZoom: 11, title: ['PROPONENT'] }),
@@ -1067,7 +1072,7 @@
                 if (cfg.sub) opts.layers = cfg.sub;
                 return L.esri.dynamicMapLayer(opts);
             }
-            if (cfg.type === 'points') return createPointsLayer(cfg);
+            if (cfg.type === 'points') return cfg.create ? cfg.create(cfg) : createPointsLayer(cfg);
             if (cfg.type === 'site') return cfg.create(cfg);
             // feature
             const opts = { url: cfg.url, attribution: cfg.source, simplifyFactor: 0.35, precision: 5 };
@@ -1334,7 +1339,7 @@
                 body = cfg.legend.map(e => e.fill
                     ? `<div><span class="legend-swatch" style="background:${e.fill}; border:${e.dashed ? '2px dashed' : '1px solid'} ${e.line}"></span>${esc(e.label)}</div>` : e.line
                     ? `<div><span class="legend-line" style="border-color:${e.line}"></span>${esc(e.label)}</div>`
-                    : `<div><span class="legend-dot" style="background:${e.dot}"></span>${esc(e.label)}</div>`).join('');
+                    : `<div><span class="legend-dot" style="background:${e.dot};${e.ring ? ` border-color:${e.ring};` : ''}"></span>${esc(e.label)}</div>`).join('');
             } else if (cfg.type === 'wms') {
                 const q = new URLSearchParams({ service: 'WMS', version: '1.1.1', request: 'GetLegendGraphic', format: 'image/png', layer: cfg.wmsLayer });
                 body = (sourceHealth[cfg.id] && sourceHealth[cfg.id].status === 'down') ? '' : `<img class="legend-img" src="${cfg.url}?${q}" alt="Legend for ${esc(cfg.name)}" onerror="this.remove()">`;
@@ -1362,6 +1367,8 @@
 
         // Refresh the legend when the user switches base maps (shows/hides the terrain key).
         map.on('baselayerchange', updateLegend);
+        // On a phone the legend would cover an open popup, so it is hidden until the popup closes.
+        map.on('popupopen popupclose', (e) => legendDiv.classList.toggle('behind-popup', e.type === 'popupopen' && map.getSize().x <= 800));
 
         // ── LOCATION SETTING & MAP INTERACTION ───────────────────────────────
         function setTarget(lat, lon, recenter, zoom) {
@@ -2022,6 +2029,75 @@
                 .map(p => ({ attributes: { Name: p.name, Details: p.detail }, fallbackTitle: '', dist: p.dist }));
         }
 
+        // ── CER PIPELINE INCIDENTS ───────────────────────────────────────────
+        // data/cer-incidents.json is a full copy (every row and column) of the CER's incident CSV, refreshed by
+        // .github/workflows/update-cer-incidents.yml. The CER server does not let other sites read the CSV directly.
+        let incidentData = null;   // promise of { fileDate, columns, places: [{ lat, lon, list }] }
+        function loadIncidents() {
+            if (!incidentData) incidentData = fetchJson('data/cer-incidents.json', 60000).then(d => {
+                const places = new Map();
+                for (const row of d.rows) {
+                    const inc = {};
+                    d.columns.forEach((c, i) => { inc[c] = row[i]; });
+                    const lat = parseFloat(inc['Latitude']), lon = parseFloat(inc['Longitude']);
+                    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+                    const key = `${lat},${lon}`;
+                    if (!places.has(key)) places.set(key, { lat, lon, list: [] });
+                    places.get(key).list.push(inc);
+                }
+                for (const p of places.values()) p.list.sort((a, b) => incidentDay(b).localeCompare(incidentDay(a)) || b['Incident Number'].localeCompare(a['Incident Number']));
+                return { fileDate: d.fileDate, columns: d.columns, places: [...places.values()] };
+            }).catch(err => { incidentData = null; throw err; });
+            return incidentData;
+        }
+        // The CER writes reported dates as MM/DD/YYYY.
+        const incidentDay = (inc) => String(inc['Reported Date'] || '').replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$1-$2');
+        // "762.00000000, 914.00000000" → "762, 914"; anything that is not only numbers is left alone.
+        const trimZeros = (v) => (/^[-\d.,\s]+$/.test(v) ? v.replace(/(\.\d*?)0+(?=$|,)/g, '$1').replace(/\.(?=$|,)/g, '') : v);
+        function incidentHtml(inc, columns) {
+            const withDetail = (cat, detail) => [cat, detail].filter(v => v && v.trim()).join(' — ');
+            const volume = trimZeros(inc['Approximate Volume Released (m3)']);
+            const all = columns.filter(c => String(inc[c] || '').trim()).map(c => [c, c === 'Reported Date' ? incidentDay(inc) : trimZeros(inc[c])]);
+            return `<div class="sub">${esc(inc['Company'])}</div>${popupTable([['Reported', incidentDay(inc)], ['Near', [inc['Nearest Populated Centre'], inc['Province']].filter(Boolean).join(', ')],
+                ['Substance', inc['Substance']], ['Volume released', /^[\d.]+$/.test(volume) ? `${volume} m³` : volume], ['Significant', inc['Significant']], ['Status', inc['Status']],
+                ['What happened', withDetail(inc['What happened category'], inc['Detailed what happened'])], ['Why', withDetail(inc['Why it happened category'], inc['Detailed why it happened'])]])}
+                <details class="inc-all"><summary>All CER fields (${all.length} filled in)</summary>${popupTable(all)}</details>`;
+        }
+        function incidentPopup(place, d) {
+            const head = (inc) => `${esc(inc['Incident Number'])} — ${esc(inc['Incident Types'])}`;
+            const body = place.list.length === 1 ? `<h4>${head(place.list[0])}</h4>${incidentHtml(place.list[0], d.columns)}`
+                : `<h4>${place.list.length} incidents at this location</h4>${place.list.map(inc => `<details class="inc-one"><summary>${esc(incidentDay(inc))} · ${head(inc)}</summary>${incidentHtml(inc, d.columns)}</details>`).join('')}`;
+            return `<div class="info-popup inc-popup">${body}<div class="popup-footer">Source: Canada Energy Regulator incident data${d.fileDate ? `, file dated ${esc(d.fileDate)}` : ''}. Blank fields are left out.</div></div>`;
+        }
+        function createIncidentLayer(cfg) {
+            const group = L.layerGroup();
+            const load = async () => {
+                try {
+                    const d = await loadIncidents();
+                    if (!map.hasLayer(group) || group.getLayers().length) return;
+                    for (const p of d.places) {
+                        const significant = p.list.some(i => i['Significant'] === 'Yes');
+                        L.circleMarker([p.lat, p.lon], { radius: p.list.length > 1 ? 8 : 6, color: '#fff', weight: 1.5, fillColor: significant ? '#b91c1c' : '#f97316', fillOpacity: 0.9 })
+                            .bindPopup(() => incidentPopup(p, d), { maxWidth: Math.min(340, map.getSize().x - 120), maxHeight: 380, autoPanPaddingTopLeft: [60, 10], autoPanPaddingBottomRight: [map.getSize().x > 800 ? legendDiv.offsetWidth + 20 : 10, 10] }).addTo(group);
+                    }
+                } catch (err) { console.warn('CER incidents failed to load:', err); }   // checkSource flags the layer
+            };
+            group.on('add', load);
+            group.rerun = () => load().then(() => { checkSource(cfg.id); ensureDataDate(cfg); });
+            return group;
+        }
+        async function incidentsNear(cfg, lat, lon) {
+            const hits = [];
+            for (const p of (await loadIncidents()).places) {
+                const dist = haversine(lat, lon, p.lat, p.lon);
+                if (dist <= cfg.nearRadius) p.list.forEach(inc => hits.push({ attributes: { Incident: `${inc['Incident Number']}, ${inc['Incident Types']}, ${incidentDay(inc)}` }, fallbackTitle: '', dist }));
+            }
+            return hits.sort((a, b) => a.dist - b.dist);
+        }
+        async function incidentDataDate(cfg) {
+            const { fileDate } = await loadIncidents();
+            return fileDate ? { text: fileDate, how: 'date of the CER incident file', url: layerInfoUrl(cfg) } : notPublished(cfg);
+        }
 
         // ════════════════════════════════════════════════════════════════════
         // FIELDSCREEN ADDITIONS — location tools, sharing, source health,
@@ -2645,7 +2721,7 @@
         async function probeSource(cfg) {
             if (cfg.type === 'wms') return probeImage(wmsProbeUrl(cfg));
             if (cfg.type === 'site') return { ok: true };
-            try { await fetchJson(cfg.probeUrl || `${cfg.url}?f=json`, 20000); return { ok: true }; }
+            try { await (cfg.probe ? cfg.probe() : fetchJson(cfg.probeUrl || `${cfg.url}?f=json`, 20000)); return { ok: true }; }
             catch (err) { return { ok: false, why: err.name === 'AbortError' ? 'no answer within 20 s' : `service error (${err.message})` }; }
         }
         function setHealth(id, status, reason) {
@@ -2729,6 +2805,7 @@
         }
         async function loadDataDate(cfg) {
             if (cfg.dataDate) return { text: cfg.dataDate, how: `stated by ${cfg.source}`, url: layerInfoUrl(cfg) };
+            if (cfg.loadDate) { try { return await cfg.loadDate(cfg); } catch (err) { console.warn('Data date lookup failed for', cfg.name, err); return notChecked(cfg); } }
             if (cfg.live) return { text: 'Live', how: 'live feed; each record carries its own date', url: layerInfoUrl(cfg) };
             try {
                 if (cfg.type === 'wms' && cfg.jsonp) {
@@ -3051,7 +3128,7 @@
             return esriDetailCache[url];
         }
         async function layerNear(cfg, lat, lon) {
-            if (cfg.type === 'points') return { hits: await pointsNear(cfg, lat, lon), radius: cfg.nearRadius, mode: 'near' };
+            if (cfg.type === 'points') return { hits: await (cfg.near || pointsNear)(cfg, lat, lon), radius: cfg.nearRadius, mode: 'near' };
             let feats;
             if (cfg.type === 'wms') feats = await wfsNear(cfg, lat, lon, REPORT_RADIUS);
             else feats = await esriLayerNear(cfg, lat, lon, REPORT_RADIUS);
