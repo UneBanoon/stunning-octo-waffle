@@ -135,7 +135,7 @@ Search a BC National Topographic System grid description, such as `d-096-H/094-A
 ### ⚠️ CER Pipeline Incidents
 A national map layer under **Pipelines, wells and energy** showing every incident in the CER's [comprehensive incident file](https://www.cer-rec.gc.ca/open/incident/pipeline-incidents-comprehensive-data.csv). Incidents published at exactly the same coordinates share one larger dot, whose popup lists each of them. **All CER fields** in the popup shows every column that is filled in for that incident. The screening report lists the incidents within 1 km.
 
-The CER server does not allow other websites to read the CSV, so `data/cer-incidents.json` holds a full copy (every row and column). `.github/workflows/update-cer-incidents.yml` refreshes it every Monday and commits to `main` only when something changed. To refresh by hand, run `python3 scripts/update_cer_incidents.py --check`.
+The CER server does not allow other websites to read the CSV, so `data/cer-incidents.json` holds a full copy (every row and column). It does not update itself: to refresh it, run `python3 scripts/update_cer_incidents.py --check` and commit the changed file. The layer's data date is the date of the CER file it was copied from.
 
 ### 📡 Hydrometric Stations (Water Survey of Canada)
 A national map layer under **Water, wetlands and groundwater**, loaded for the current map view from regional zoom (level 7). Active stations are teal and discontinued ones grey. The popup shows station number, province, status, drainage area, real-time availability, and a link to the ECCC Water Office page. The screening report lists the 10 nearest stations within 25 km.
@@ -156,7 +156,7 @@ The map and help pages use Google Analytics, which sets cookies, to count visits
 stunning-octo-waffle/
 ├── index.html       # The map: HTML, CSS and vanilla JS in one file
 ├── help.html        # Help page
-├── data/            # Copy of the CER incident file, refreshed weekly
+├── data/            # Copy of the CER incident file, refreshed by hand
 ├── scripts/         # Script that refreshes data/ (not needed on the server)
 ├── vendor/          # Map-file readers and the Canada outline (see vendor/README.md)
 └── README.md

@@ -2031,7 +2031,7 @@
 
         // ── CER PIPELINE INCIDENTS ───────────────────────────────────────────
         // data/cer-incidents.json is a full copy (every row and column) of the CER's incident CSV, refreshed by
-        // .github/workflows/update-cer-incidents.yml. The CER server does not let other sites read the CSV directly.
+        // running scripts/update_cer_incidents.py. The CER server does not let other sites read the CSV directly.
         let incidentData = null;   // promise of { fileDate, columns, places: [{ lat, lon, list }] }
         function loadIncidents() {
             if (!incidentData) incidentData = fetchJson('data/cer-incidents.json', 60000).then(d => {
