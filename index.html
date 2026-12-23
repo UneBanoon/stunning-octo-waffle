@@ -115,6 +115,10 @@
         .info-popup td:first-child { font-weight: bold; color: #374151; white-space: nowrap; padding-right: 8px; }
         .info-popup .popup-footer { font-size: 0.7rem; color: #78716c; margin-top: 5px; border-top: 1px solid #e2e8f0; padding-top: 4px; }
         .behind-popup { display: none; }
+        .inc-popup { max-height: var(--inc-max, 380px); overflow-y: auto; overscroll-behavior: contain; padding-right: 8px; }
+        .inc-popup::-webkit-scrollbar { width: 10px; }
+        .inc-popup::-webkit-scrollbar-track { background: #e2e8f0; border-radius: 5px; }
+        .inc-popup::-webkit-scrollbar-thumb { background: #64748b; border-radius: 5px; }
         .inc-popup summary { cursor: pointer; font-size: 0.8rem; padding: 4px 0; }
         .inc-popup .inc-one { border-top: 1px solid #e2e8f0; }
         .inc-popup .inc-one > summary { font-weight: bold; }
@@ -2078,11 +2082,22 @@
                     for (const p of d.places) {
                         const significant = p.list.some(i => i['Significant'] === 'Yes');
                         L.circleMarker([p.lat, p.lon], { radius: p.list.length > 1 ? 8 : 6, color: '#fff', weight: 1.5, fillColor: significant ? '#b91c1c' : '#f97316', fillOpacity: 0.9 })
-                            .bindPopup(() => incidentPopup(p, d), { maxWidth: Math.min(340, map.getSize().x - 120), maxHeight: 380, autoPanPaddingTopLeft: [60, 10], autoPanPaddingBottomRight: [map.getSize().x > 800 ? legendDiv.offsetWidth + 20 : 10, 10] }).addTo(group);
+                            .bindPopup(() => incidentPopup(p, d), { maxWidth: Math.min(340, map.getSize().x - 120), autoPanPaddingTopLeft: [60, 10], autoPanPaddingBottomRight: [map.getSize().x > 800 ? legendDiv.offsetWidth + 20 : 10, 10] }).addTo(group);
                     }
                 } catch (err) { console.warn('CER incidents failed to load:', err); }   // checkSource flags the layer
             };
             group.on('add', load);
+            // The popup scrolls inside a height that fits the map. Opening a section makes it taller, so
+            // move the map if its top edge has gone out of view.
+            const fitHeight = () => map.getContainer().style.setProperty('--inc-max', `${Math.max(140, Math.min(380, map.getSize().y - 110))}px`);
+            fitHeight();
+            map.on('resize', fitHeight);
+            map.getContainer().addEventListener('toggle', (e) => {
+                const box = e.target.closest && e.target.closest('.inc-popup') && e.target.closest('.leaflet-popup');
+                if (!box) return;
+                const over = map.getContainer().getBoundingClientRect().top + 10 - box.getBoundingClientRect().top;
+                if (over > 0) map.panBy([0, -over]);
+            }, true);
             group.rerun = () => load().then(() => { checkSource(cfg.id); ensureDataDate(cfg); });
             return group;
         }
