@@ -75,6 +75,7 @@ National raster maps use the `raster` helper (WMS 1.3.0). They have no features 
 - Distances are measured in the browser from features fetched by a bounding-box query (ArcGIS `query`, DataBC WFS); a layer that cannot be searched by area falls back to an identify at the site (Alberta base hydrography, forest harvest and burned areas are display-only and are listed as not checked)
 - Province is decided by longitude for straight borders (both provinces checked within ~1.5 km) and by the Alberta Township System south of 53.85°N, where the BC–AB border follows the continental divide
 - Each layer is retried once and flagged "Source unavailable" if it still fails
+- `maps-cartes.services.geo.ca` (NRCan) refuses some connections with HTTP 403 and accepts others. `fetchRetry` tries the browser's separate connections in turn; if all are refused, the report waits about a minute for them to close and tries again, up to twice
 - Two satellite images of the site (Esri World Imagery): a 1 km overview and a ~300 m close-up, with the site marked, 100 m / 500 m / 1 km rings, a scale bar and north arrow. Drawn as SVG from map tiles, so they scale to the page and print to PDF
 - Shows its progress step by step while it builds, and lists the data date for every layer and check
 - Results grouped by theme with a count of layers that have features; print/PDF or CSV export
