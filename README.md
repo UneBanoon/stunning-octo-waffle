@@ -41,7 +41,7 @@ Draw and measure with the Leaflet Draw toolbar. Each finished shape keeps a perm
 Labels update automatically when a shape is edited, supporting independent verification of company-reported distances.
 
 ### 🗂 Map Layers
-A grouped checklist of 121 layers. Each is tagged **BC**, **AB**, **SK**, **MB** or **CA** (national) for coverage, and its name ends with a **source** link to the publisher's page for its data (`BC_RECORDS`, `SOURCE_PAGES` or `infoUrl` in `index.html`). **Filter layers** narrows the list by name, theme, province or data provider.
+A grouped checklist of 138 layers. Each is tagged **BC**, **AB**, **SK**, **MB** or **CA** (national) for coverage, and its name ends with a **source** link to the publisher's page for its data (`BC_RECORDS`, `SOURCE_PAGES` or `infoUrl` in `index.html`). **Filter layers** narrows the list by name, theme, province or data provider.
 
 Active layers get a legend entry (top-right) with the source and its data date. One opacity slider controls the image-based layers, and a hint appears when a layer needs a closer zoom. If a data service does not answer, the layer is flagged **Source unavailable** with a **Retry** button, so a blank map is not mistaken for nothing being there.
 
@@ -49,28 +49,30 @@ Active layers get a legend entry (top-right) with the source and its data date. 
 
 | Group | Layers |
 |---|---|
-| Pipelines, facilities and incidents (14) | Federally regulated pipeline systems and pipeline incidents; BCER pipeline segments (permitted and applications), rights-of-way and facilities; Alberta (AER) pipelines, pipeline installations, facilities, release and complaint incidents; Saskatchewan pipelines and flowlines; CER project assessments and projects referred to the Major Projects Office (national) |
+| Pipelines, facilities and incidents (22) | Federally regulated pipeline systems and pipeline incidents; BCER pipeline segments (permitted and applications), rights-of-way and facilities; Alberta (AER) pipelines, pipeline installations, facilities, release and complaint incidents; Saskatchewan pipelines and flowlines; CER project assessments and projects referred to the Major Projects Office (national); gas plants, gas storage, refineries, power plants and pipeline and power line border crossings, 2016 to 2017 (national) |
 | Wells, oil and gas fields and mining (12) | Alberta (AER) wells, abandoned wells, oil and gas fields, strike areas, pools, scheme approvals, oil sands areas and surface mineable area, subsurface orders and control wells, coal mines and permits; Saskatchewan oil and gas wells; producing mines and oil and gas fields, orphaned and abandoned mines (national) |
 | Species at risk and critical habitat (10) | SARA critical habitat within 10 km of the site; federal critical habitat posted in BC, BC CDC occurrences; Alberta sensitive birds, amphibians and reptiles, kangaroo rat and swift fox, plant ranges; Saskatchewan rare and endangered species; priority species ranges and Priority Places (national) |
 | Fish and aquatic habitat (9) | DFO aquatic critical habitat and species-at-risk distribution; BC fisheries sensitive watersheds; Alberta aquatic critical habitat, trout and grayling zones; shellfish harvest area classification (national) |
 | Wildlife ranges and habitat (13) | BC Ungulate Winter Range, Wildlife Habitat Areas (approved and proposed), boreal caribou habitat, caribou herds; Alberta caribou ranges, grizzly zones, goat and sheep areas, Key Wildlife & Biodiversity Zones; Saskatchewan woodland caribou range; human disturbance in boreal caribou ranges and migratory bird survey locations (national); BC seabird colonies |
-| Water, wetlands and groundwater (21) | Nearest water to the site, hydrometric stations; BC Freshwater Atlas streams and wetlands, community watersheds, water rights licences (points of diversion), aquifers, GWELLS wells; Alberta hydrography, wetland inventory, HUC watersheds; Saskatchewan hydrography, wetlands, groundwater sensitivity; Manitoba provincial waterways; national wetland inventory, areas with flood maps, river water quality ratings, wastewater discharge points and disposal at sea sites; BC shoreline types for spill response |
+| Water, wetlands and groundwater (23) | Nearest water to the site, hydrometric stations; BC Freshwater Atlas streams and wetlands, community watersheds, water rights licences (points of diversion), aquifers, GWELLS wells; Alberta hydrography, wetland inventory, HUC watersheds; Saskatchewan hydrography, wetlands, groundwater sensitivity; Manitoba provincial waterways; national wetland inventory, areas with flood maps, river water quality ratings, wastewater discharge points and disposal at sea sites; BC shoreline types for spill response; wetlands from satellite imagery and peatlands (national) |
 | Parks, protected and conservation lands (12) | CPCAD (national); BC parks and Old Growth Management Areas; Alberta parks and Environmentally Significant Areas; Saskatchewan parks, conservation lands and Wildlife Habitat Protection Act lands; Manitoba parks, Wildlife Management Areas, refuges and special conservation areas |
 | Indigenous lands and treaties (11) | ATRIS reserve lands, historic treaties, modern treaties, claims and assertions, communities; BC reserves and treaty lands; Alberta reserves and Métis settlements; Indigenous place names and mining agreements (national) |
-| Land use, heritage and site conditions (11) | Buildings within 1 km of the site; BC Agricultural Land Reserve, invasive plant sites, remediation sites; Alberta temporary field authorizations (Public Lands Act) and AER operational areas; Saskatchewan heritage sensitive lands; facilities and releases in the National Pollutant Release Inventory, greenhouse gas emissions, environmental and social sensitivity index (national) |
-| Terrain, natural hazards and weather (5) | Surficial geology, permafrost and ground ice, permafrost boreholes, earthquakes 1980 to 2019, weather alerts in effect now (national) |
-| Wildfire (3) | Active wildland fires (national); BC current fire locations and perimeters |
+| Land use, heritage and site conditions (13) | Buildings within 1 km of the site; BC Agricultural Land Reserve, invasive plant sites, remediation sites; Alberta temporary field authorizations (Public Lands Act) and AER operational areas; Saskatchewan heritage sensitive lands; facilities and releases in the National Pollutant Release Inventory, greenhouse gas emissions, environmental and social sensitivity index (national); land cover and forest harvest (national) |
+| Terrain, natural hazards and weather (7) | Surficial geology, permafrost and ground ice, permafrost boreholes, earthquakes 1980 to 2019, weather alerts in effect now (national); flood susceptibility and slow ground movement (national) |
+| Wildfire (6) | Active wildland fires (national); BC current fire locations and perimeters; burned areas 1985 to 2022 and 2023, wildfire fuel types (national) |
 
 > The federal pipeline layer shows major systems as generalized routes, and the AER layers are copies as old as their data date. None of these are for locating pipe in the field.
 
 To add a layer, append one entry to `OVERLAY_GROUPS` in `index.html` — the checklist, legend, identify and report pick it up automatically. Give it a source page too: a `BC_RECORDS` entry for a BC layer, otherwise `SOURCE_PAGES` or `infoUrl`.
 
-Federal layers listed on [Open Canada](https://search.open.canada.ca/opendata/) use the `fed` helper: give it the map service, the sub-layer ids, the Open Canada record id and the fields to show. They are read live and nothing is copied. Each is checked with a real data query, so a service that is up but has lost its data shows as **Source unavailable** instead of a blank map.
+Federal layers listed on [Open Canada](https://search.open.canada.ca/opendata/) use the `fed` helper: give it the map service, the sub-layer ids, the Open Canada record id and the fields to show. They are read live and nothing is copied. Each is checked with a real data query, so a service that is up but has lost its data shows as **Source unavailable** instead of a blank map. `nacei` does the same for the North American energy sites, drawn as points.
+
+National raster maps use the `raster` helper (WMS 1.3.0). They have no features to search, so a click and the report read the map at one point: the colour drawn there, matched to `classes`, or the raw value through `fromValue`. Update `classes` if the publisher changes its colours; an unknown colour is reported as a failed check, not as nothing found.
 
 ### 📄 Screening Report
 - One click searches every map layer for the site's province (BC, AB, SK or MB) plus all national layers within 1 km, grading each by its closest feature (at the site / 100 m / 500 m / 1 km), and runs SARA critical habitat, restricted activity periods, nearest water and nearest building; no need to turn anything on first
 - Hydrometric stations are searched within 25 km and SARA critical habitat within 10 km
-- Distances are measured in the browser from features fetched by a bounding-box query (ArcGIS `query`, DataBC WFS); a layer that cannot be searched by area falls back to an identify at the site (Alberta base hydrography is display-only and is listed as not checked)
+- Distances are measured in the browser from features fetched by a bounding-box query (ArcGIS `query`, DataBC WFS); a layer that cannot be searched by area falls back to an identify at the site (Alberta base hydrography, forest harvest and burned areas are display-only and are listed as not checked)
 - Province is decided by longitude for straight borders (both provinces checked within ~1.5 km) and by the Alberta Township System south of 53.85°N, where the BC–AB border follows the continental divide
 - Each layer is retried once and flagged "Source unavailable" if it still fails
 - Two satellite images of the site (Esri World Imagery): a 1 km overview and a ~300 m close-up, with the site marked, 100 m / 500 m / 1 km rings, a scale bar and north arrow. Drawn as SVG from map tiles, so they scale to the page and print to PDF
@@ -200,6 +202,10 @@ Deploy these files together anywhere that serves static files.
 | `maps-cartes.ec.gc.ca` | ECCC SARA critical habitat, CPCAD, wildlife, water, NPRI and emissions layers | Yes (data queries, legend) |
 | `maps-cartes.services.geo.ca` | NRCan Canadian Hydrospatial Network; mining, flood map, geology and other federal layers | Yes |
 | `geoserver.cwfif.nrcan.gc.ca` | NRCan active wildland fires | Yes (data queries) |
+| `geoappext.nrcan.gc.ca` | North American energy sites (gas plants, refineries, power plants, border crossings) | Yes |
+| `datacube.services.geo.ca` | NRCan land cover, satellite wetlands, flood susceptibility, ground movement | Yes (point readings) |
+| `ca.nfis.org` | NRCan peatlands and wildfire fuel types | Yes (point readings) |
+| `opendata.nfis.org` | NRCan forest harvest and burned areas | No (map images only) |
 | `api.weather.gc.ca` | ECCC MSC GeoMet — WSC stations and weather alerts | Yes |
 | `www.geolocator.api.geo.ca` | NRCan place and address search | Yes |
 | `nominatim.openstreetmap.org` | Backup place and address search | Yes |
