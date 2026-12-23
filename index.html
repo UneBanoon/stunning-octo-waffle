@@ -272,6 +272,7 @@
 
         /* Map furniture */
         .leaflet-container { font-family: 'Noto Sans', sans-serif; }
+        .tiles-burn img { filter: brightness(0.62) sepia(1) saturate(6) hue-rotate(-12deg); }   /* the server draws burned areas in white */
         .info.legend, .identify-panel { border: 1px solid var(--gc-border); border-radius: 4px; }
         .legend-title { color: var(--gc-navy); font-family: 'Lato', sans-serif; }
         .identify-head { color: var(--gc-navy); font-family: 'Lato', sans-serif; }
@@ -641,6 +642,10 @@
         const ECCC_ALL  = 'https://maps-cartes.ec.gc.ca/arcgis/rest/services';
         const NRCAN_GIS = 'https://maps-cartes.services.geo.ca/server_serveur/rest/services/NRCan';
         const ALERTS_API = 'https://api.weather.gc.ca/collections/weather-alerts/items';
+        const NACEI_GIS = 'https://geoappext.nrcan.gc.ca/arcgis/rest/services/NACEI/energy_infrastructure_of_north_america_en/MapServer';
+        const NRCAN_CUBE = 'https://datacube.services.geo.ca/wrapper/ramp/ogc';   // NRCan raster maps (land cover, wetlands, floods)
+        const NFIS_WMS = 'https://ca.nfis.org/mapserver/cgi-bin';                 // National Forest Information System
+        const NFIS_CHANGE = 'https://opendata.nfis.org/mapserver/cgi-bin/wms_change.cgi';
         const CWFIF_WMS = 'https://geoserver.cwfif.nrcan.gc.ca/geoserver/wms';   // NRCan's new fire GeoServer
         const GIBS_WMTS = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
         const ATRIS     = 'https://geo.sac-isc.gc.ca/geomatics/rest/services/ATRIS_PRD/ATRIS_E/MapServer';
@@ -872,6 +877,21 @@
         // Their data is checked with a real query, since these servers can list a layer whose data is offline.
         const fed = (id, name, url, sub, dataset, extra) => Object.assign({ id, name, region: 'CA', type: 'esri', url: `${url}/MapServer`, sub, infoUrl: `https://open.canada.ca/data/en/dataset/${dataset}`,
             source: url.startsWith(NRCAN_GIS) ? 'Natural Resources Canada' : 'Environment and Climate Change Canada', probe: () => esriDataProbe(`${url}/MapServer/${sub[0]}`), needsQuery: true }, extra || {});
+        // North American energy sites (NRCan). Drawn as points from the data, because the server's own map image
+        // leaves most of these layers out when zoomed in.
+        const nacei = (id, name, sub, dataset, color, labels, extra) => Object.assign({ id, name, region: 'CA', type: 'feature', url: `${NACEI_GIS}/${sub}`, source: 'Natural Resources Canada', infoUrl: `https://open.canada.ca/data/en/dataset/${dataset}`,
+            dataDate: '2016 to 2017', needsQuery: true, probe: () => esriDataProbe(`${NACEI_GIS}/${sub}`), title: [Object.keys(labels)[0]],
+            labels: Object.assign(labels, { Place: ['City'], Province: ['StateProv'], 'Record date': a => String(a.Period || '').replace(/^(\d{4})(\d{2})$/, '$1-$2'), 'Data from': ['Source'] }),
+            point: () => ({ radius: 6, color: '#fff', weight: 1.5, fillColor: color, fillOpacity: 0.95 }), legend: [{ dot: color, label: name }],
+            note: 'Records from 2016 to 2017. Owners and operators may have changed since.' }, extra || {});
+        // National raster maps (WMS 1.3.0). They hold a class or value for every spot rather than features, so a click
+        // and the report read the map at that one point. `classes` pairs each map colour with its meaning, for the
+        // legend and for reading the point; `fromValue` turns the raw value into fields where the map is a scale.
+        const raster = (id, name, url, layer, dataset, extra) => {
+            const cfg = Object.assign({ id, name, region: 'CA', type: 'wms', url, wmsLayer: layer, wmsVersion: '1.3.0', siteOnly: true, identify: identifyRaster, source: 'Natural Resources Canada', infoUrl: `https://open.canada.ca/data/en/dataset/${dataset}` }, extra || {});
+            if (cfg.classes && !cfg.legend) cfg.legend = cfg.classes.map(([rgb, label]) => ({ fill: `rgb(${rgb})`, line: '#64748b', label }));
+            return cfg;
+        };
         const fmtEpoch = (v) => (v ? toInputDate(new Date(v)) : '');
         const popupTable = (rows) => `<table>${rows.filter(r => r[1] !== null && r[1] !== undefined && String(r[1]).trim() !== '').map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>`;
 
@@ -916,6 +936,14 @@
                   note: 'Projects with an environmental assessment before the CER. Points mark a few places on each project, not its route.' }),
                 fed('ca_mpo', 'Projects referred to the Major Projects Office', `${NRCAN_GIS}/projects_referred_to_mpo_en`, [1], '8f387c74-a5d9-46ec-9aff-32bc8e0ff3b1', { title: ['Project'],
                   labels: { Project: ['Name', 'Project Name'], Company: ['Proponent'], Sector: ['Sector'], Status: ['Status'], Location: ['Location'], Description: ['Description'], 'More information': ['Link'] } }),
+                nacei('ca_gasplants', 'Natural gas processing plants', 4, '636b9550-3700-4e66-8259-5cfc8159a784', '#ea580c', { Plant: ['Facility'], Owner: ['Owner'], Operator: ['Operator'], 'Capacity (MMcf/d)': ['Capa_MMcfd'], 'Legal location': ['Address'] }),
+                nacei('ca_gas_storage', 'Underground natural gas storage', 37, '07b63e0e-09bb-4c4f-b057-63a58d40553a', '#7c3aed', { Field: ['FieldName'], Reservoir: ['Reservoir'], Owner: ['Owner'], Type: ['FieldType'], 'Working gas (MMcf)': ['Work_MMcf'], 'Location': ['Address'] }),
+                nacei('ca_refineries', 'Refineries and upgraders', 10, '57e7bc4c-680b-4640-9fa1-ded7ce186fab', '#be123c', { Refinery: ['Facility'], Owner: ['Owner'], Type: ['Type'], 'Crude distillation (Mb/d)': ['AD_Mbpd'], Address: ['Address'] }),
+                nacei('ca_power', 'Power plants, 100 MW or more', 15, '40fbe40c-01cd-49d3-8add-0d20ed64c90d', '#ca8a04', { Plant: ['Facility'], Owner: ['Owner'], Operator: ['Operator'], 'Energy source': ['PrimSource'], 'Capacity (MW)': ['Total_MW'] }),
+                nacei('ca_renew', 'Renewable power plants, 1 MW or more', 28, '490db619-ab58-4a2a-a245-2376ce1840de', '#16a34a', { Plant: ['Facility'], Owner: ['Owner'], Operator: ['Operator'], 'Energy source': ['PrimRenew'], 'Capacity (MW)': ['Total_MW'] }, { minZoom: 6 }),
+                nacei('ca_x_gas', 'Border crossings: natural gas pipelines', 2, 'e313db89-4219-4a5e-a543-772a86068710', '#facc15', { Pipeline: ['Pipeline'], Owner: ['Owner'], From: ['FrmState'], To: ['ToState'], 'Number of pipes': ['NumPipes'], 'Outside diameter (mm)': ['Diam_mm'], 'Maximum pressure (kPa)': ['MaxOP_kPa'] }),
+                nacei('ca_x_liquids', 'Border crossings: liquids pipelines', 3, '82053097-6b4f-44d9-a750-549df44b36b4', '#f43f5e', { Pipeline: ['Pipeline'], Owner: ['Owner'], Product: ['TypeProd'], From: ['FrmState'], To: ['ToState'], 'Number of pipes': ['NumPipes'], 'Outside diameter (mm)': ['Diam_mm'], 'Maximum pressure (kPa)': ['MaxOP_kPa'] }),
+                nacei('ca_x_power', 'Border crossings: power lines', 1, '35c51098-5cd8-44b0-b1cd-c8ce2f5dae89', '#2563eb', { Line: ['LineName'], Owner: ['Owner'], From: ['FrmState'], To: ['ToState'], 'Number of lines': ['NumLines'], 'Voltage (kV)': ['Voltage_kV'] }),
             ] },
             { id: 'wells', title: 'Wells, oil and gas fields and mining', layers: [
                 aer('aer_wells', 'AER wells (ST37)', 'wells', 'point', { minZoom: 13, label: a => `Well licence ${a['Licence']}`,
@@ -1037,6 +1065,12 @@
                   note: 'Upper intertidal shoreline class, surveyed by helicopter for parts of the BC coast.' }),
                 fed('ca_disposal_sea', 'Disposal at sea sites', `${ECCC_ALL}/DMS/ActiveDisposalSites_SitesImmersionActifs`, [1], '44e83031-ac0f-4789-82b7-47c6a5793415', { title: ['Site'],
                   labels: { Site: ['Site_Name__Nom_du_lieu'], 'Site code': ['Site_Code__Code_du_lieu'], Status: ['Status__Statut'], 'Depth (m)': ['Depth_m__Profondeur_m'], Conditions: ['Conditions_or__ou_Restrictions'] } }),
+                raster('ca_cwim', 'Wetlands from satellite imagery', `${NRCAN_CUBE}/canadian-wetland-inventory`, 'canadian-wetland-inventory-v3A', '87127901-bd6d-46de-9142-e1362d980174', { dataDate: '2016 to 2020',
+                  classes: [['169,168,0', 'Bog'], ['152,229,0', 'Fen'], ['255,170,1', 'Swamp'], ['250,251,0', 'Marsh'], ['115,178,255', 'Water']],
+                  note: 'Canadian Wetland Inventory Map 3A, 10 m detail, about 90% accurate. A computer classification, not a field survey.' }),
+                raster('ca_peat', 'Peatlands', `${NFIS_WMS}/peatlands_classified_eng.cgi`, 'classified_peatland', '62d63169-7739-4515-9178-8f628c32a9d4', { dataDate: '2011', minZoom: 8, crs: L.CRS.EPSG4326,   // the server has no web map projection
+                  classes: [['10,75,50', 'Open bog'], ['92,84,48', 'Open poor fen'], ['121,38,82', 'Open rich fen'], ['106,145,123', 'Treed bog'], ['171,164,118', 'Treed poor fen'], ['175,122,118', 'Treed rich fen'], ['170,215,191', 'Forested bog'], ['251,250,188', 'Forested poor fen'], ['255,182,219', 'Forested rich fen']],
+                  note: 'A 250 m model of peat more than 40 cm deep. Open peatlands without trees are not fully captured.' }),
             ] },
             { id: 'protected', title: 'Parks, protected and conservation lands', layers: [
                 { id: 'cpcad', name: 'Protected & conserved areas (CPCAD)', region: 'CA', type: 'esri', url: `${ECCC_GIS}/CPCAD/MapServer`, sub: [0], source: 'Environment and Climate Change Canada', title: ['NAME_E'], fields: ['TYPE_E', 'IUCN_CAT', 'STATUS', 'ESTYEAR', 'O_AREA_HA', 'OWNER_E', 'MGMT_E', 'MECH_E'] },
@@ -1090,6 +1124,11 @@
                 fed('ca_resgeo', 'Environmental and social sensitivity index', `${NRCAN_GIS}/RESGeo_en`, [14], '9326c193-879b-49fa-80a7-d2c5da37b44b', { dataDate: 'January 2026', title: ['Rating'],
                   labels: { Rating: ['WI_ESG_BIQ_TXT', 'ES Sensitivity-Uncertainty Rank'], 'Environmental sensitivity (0 to 1)': ['WI_ENV_Percentile', 'ENV (E) Sensitivity Percentile'], 'Social sensitivity (0 to 1)': ['WI_SOC_Percentile', 'SOC (S) Sensitivity Percentile'], 'Combined sensitivity (0 to 1)': ['WI_ESG_Percentile', 'ES Sensitivity Percentile'] },
                   note: 'A national model that ranks areas for natural resource projects (ES means environmental and social). For comparing regions, not for judging a single site.' }),
+                raster('ca_landcover', 'Land cover (2020)', `${NRCAN_CUBE}/landcover`, 'landcover-2020', 'ee1580ab-a23d-4f86-a09b-79763677eb47', { dataDate: '2020',
+                  classes: [['0,60,0', 'Needleleaf forest'], ['147,155,111', 'Taiga needleleaf forest'], ['19,139,60', 'Broadleaf forest'], ['91,116,42', 'Mixed forest'], ['178,157,50', 'Shrubland'], ['224,206,137', 'Grassland'], ['155,116,83', 'Shrubland, lichen and moss'], ['185,211,142', 'Grassland, lichen and moss'], ['63,137,111', 'Barren, lichen and moss'], ['106,162,137', 'Wetland'], ['240,184,108', 'Cropland'], ['167,170,173', 'Barren land'], ['219,32,37', 'Urban and built-up'], ['75,111,162', 'Water'], ['255,255,255', 'Snow and ice']],
+                  note: 'Classified from Landsat images at 30 m detail.' }),
+                raster('ca_harvest', 'Forest harvest, 1985 to 2022', NFIS_CHANGE, 'CA_Forest_Harvest_1985-2022', '87e35bf0-b734-4c4e-9eb6-e08ffe80e3fe', { dataDate: '1985 to 2022', identify: null, noIdentify: true, legend: [],
+                  note: 'Each colour is a different year of harvest, mapped from Landsat images. Clicks and reports cannot read this layer.' }),
             ] },
             { id: 'terrain', title: 'Terrain, natural hazards and weather', layers: [
                 fed('ca_surficial', 'Surficial geology', `${NRCAN_GIS}/gsc_surficial_geology_en`, [3], '317ebf06-e053-b10f-6092-bfe0c1af8703', { dataDate: 'October 2023', title: ['Deposit'],
@@ -1105,6 +1144,12 @@
                   create: createAlertLayer, near: alertsNear, identify: alertsIdentify, probe: () => loadAlerts(), infoUrl: 'https://open.canada.ca/data/en/dataset/79550951-6b17-49a6-9028-8ae1c21274cf',
                   legend: Object.entries(ALERT_COLORS).map(([k, c]) => ({ fill: c, line: c, label: k === 'other' ? 'Statement or no colour given' : `${k[0].toUpperCase()}${k.slice(1)} alert` })),
                   note: 'Warnings, watches, advisories and statements in effect now. Click the map to read one.' },
+                raster('ca_floodsus', 'Flood susceptibility', `${NRCAN_CUBE}/fs-historic`, 'fs-historic-layer', 'ea1384df-bf4a-4743-97bb-870dc43f8d77', { dataDate: '2000 to 2023', title: ['Susceptibility'], fromValue: v => ({ Susceptibility: `${Math.round(v)} out of 100` }),
+                  legend: [{ fill: 'rgb(241,238,246)', line: '#64748b', label: '0 (least likely to flood)' }, { fill: 'rgb(116,169,207)', line: '#64748b', label: '50' }, { fill: 'rgb(4,90,141)', line: '#64748b', label: '100 (most likely)' }],
+                  note: 'A national computer model for comparing areas. It does not replace local flood maps.' }),
+                raster('ca_deform', 'Slow ground movement (pilot)', `${NRCAN_CUBE}/land-deformation`, 'mosaic-asc', '1da588c1-0dc6-45e4-9e63-9acf2fdc353a', { dataDate: '2017 to 2024', title: ['Movement'], fromValue: v => ({ Movement: `${(v * 1000).toFixed(1)} mm per year` }),
+                  legend: [{ fill: '#3b5bd9', line: '#64748b', label: 'Down to -120 mm per year (sinking or moving east)' }, { fill: '#5ba100', line: '#64748b', label: 'Little or no movement' }, { fill: '#c2260a', line: '#64748b', label: 'Up to 120 mm per year (rising or moving west)' }],
+                  note: 'Measured by radar satellite from one direction, so sinking and eastward movement look the same. A pilot map for spotting areas to look into, such as slow landslides.' }),
             ] },
             { id: 'fire', title: 'Wildfire', layers: [
                 { id: 'cwfif_active', name: 'Active wildland fires (national)', region: 'CA', type: 'wms', url: CWFIF_WMS, wmsLayer: 'public:cwfif_national_activefires', source: 'Natural Resources Canada (CWFIF)', live: true,
@@ -1112,6 +1157,13 @@
                   note: 'Fires reported by the provincial and territorial agencies, sizes in hectares. Stage of control: OC out of control, BH being held, UC under control.' },
                 bc('bc_fire_pts', 'Wildfires — current locations', 'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_CURRENT_FIRE_PNTS_SP', { title: ['INCIDENT_NAME', 'FIRE_NUMBER'] }),
                 bc('bc_fire_poly', 'Wildfires — current perimeters', 'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_CURRENT_FIRE_POLYS_SP', { title: ['FIRE_NUMBER'] }),
+                raster('ca_burn', 'Burned areas, 1985 to 2022', NFIS_CHANGE, 'CA_Forest_Fire_1985-2022', '0673c58e-f787-4ef3-90e3-eb5f991b3a72', { dataDate: '1985 to 2022', identify: null, noIdentify: true, className: 'tiles-burn', legend: [{ fill: '#f08a2c', line: '#64748b', label: 'Burned at least once' }],
+                  note: 'Forest fires mapped from Landsat images. Clicks and reports cannot read this layer.' }),
+                raster('ca_burn23', 'Burned areas, 2023', NFIS_CHANGE, 'CA_Forest_Fires_2023', '104934e9-9102-480f-b355-6d50403bc4e1', { dataDate: '2023', identify: null, noIdentify: true, legend: [{ fill: 'rgb(195,47,20)', line: '#64748b', label: 'Summer fires' }, { fill: 'rgb(222,195,20)', line: '#64748b', label: 'Fall fires' }],
+                  note: 'Clicks and reports cannot read this layer.' }),
+                raster('ca_fuel', 'Wildfire fuel types (2026)', `${NFIS_WMS}/fbp_eng.cgi`, 'fbp30m2026', '851e6a27-a250-41e6-9cd0-d7ff96455dd6', { dataDate: '2026',
+                  classes: [['209,255,115', 'C-1 Spruce-lichen woodland'], ['34,102,51', 'C-2 Boreal spruce'], ['131,199,149', 'C-3 Mature jack or lodgepole pine'], ['112,168,0', 'C-4 Immature jack or lodgepole pine'], ['223,184,230', 'C-5 Red and white pine'], ['112,12,242', 'C-7 Ponderosa pine or Douglas-fir'], ['196,189,151', 'D-1 Leafless aspen'], ['137,112,68', 'D-1/D-2 Aspen'], ['255,255,190', 'O-1a Matted grass'], ['255,224,167', 'M-1 Mixedwood, leafless (15% conifer)'], ['255,211,127', 'M-1/M-2 Mixedwood (25% conifer)'], ['255,186,59', 'M-1/M-2 Mixedwood (50% conifer)'], ['255,166,0', 'M-1/M-2 Mixedwood (75% conifer)'], ['204,204,204', 'Vegetated, not a fuel'], ['130,130,130', 'Not a fuel'], ['115,223,255', 'Water']],
+                  note: 'Fuel types from the Canadian fire behaviour system, 30 m detail. Updated each year.' }),
             ] },
         ];
 
@@ -1195,7 +1247,11 @@
         function createOverlayLayer(cfg) {
             const opacity = overlayOpacity();
             if (cfg.type === 'wms') {
-                return L.tileLayer.wms(cfg.url, { layers: cfg.wmsLayer, format: 'image/png', transparent: true, opacity, pane: 'rasterOverlays', attribution: cfg.source, maxZoom: 19 });
+                const opts = { layers: cfg.wmsLayer, format: 'image/png', transparent: true, opacity, pane: 'rasterOverlays', attribution: cfg.source, maxZoom: 19 };
+                if (cfg.wmsVersion) opts.version = cfg.wmsVersion;
+                if (cfg.className) opts.className = cfg.className;
+                if (cfg.crs) Object.assign(opts, { crs: cfg.crs, minZoom: cfg.minZoom });   // out of line with the map when zoomed far out
+                return L.tileLayer.wms(cfg.url, opts);
             }
             if (cfg.type === 'esri') {
                 const opts = { url: cfg.url, opacity, pane: 'rasterOverlays', format: 'png32', f: 'image', attribution: cfg.source };
@@ -1381,6 +1437,37 @@
                 data = await res.json();
             }
             return ((data && data.features) || []).map(f => ({ attributes: f.properties || {}, fallbackTitle: '' }));
+        }
+
+        // WMS 1.3.0 parameters for a map image of `bounds` (see `raster`). EPSG:4326 lists latitude first.
+        function rasterParams(cfg, bounds, w, h) {
+            const crs = cfg.crs || L.CRS.EPSG3857, a = crs.project(bounds.getSouthWest()), b = crs.project(bounds.getNorthEast());
+            const box = crs === L.CRS.EPSG4326 ? [a.y, a.x, b.y, b.x] : [a.x, a.y, b.x, b.y];
+            return new URLSearchParams({ service: 'WMS', version: '1.3.0', request: 'GetMap', layers: cfg.wmsLayer, styles: '', format: 'image/png', transparent: 'true', crs: crs.code, bbox: box.join(','), width: String(w), height: String(h) });
+        }
+        // Reads a raster map at one point: its value where the server gives one, or else the colour drawn there.
+        async function identifyRaster(cfg, latlng) {
+            const q = rasterParams(cfg, latlng.toBounds(30), 5, 5);
+            if (cfg.fromValue) {
+                q.set('request', 'GetFeatureInfo'); q.set('query_layers', cfg.wmsLayer); q.set('info_format', 'application/json'); q.set('i', '2'); q.set('j', '2');
+                const d = await fetchJson(`${cfg.url}?${q}`, 25000);
+                if (!d || !Array.isArray(d.features)) throw new Error('no value returned');
+                const v = d.features.length ? d.features[0].properties['band-0-pixel-value'] : null;
+                if (v === undefined) throw new Error('no value returned');
+                return v === null ? [] : [{ attributes: cfg.fromValue(v), fallbackTitle: '' }];
+            }
+            const res = await fetchTimeout(`${cfg.url}?${q}`, 25000);
+            if (!res.ok || !/^image\//.test(res.headers.get('content-type') || '')) throw new Error('no map image returned');
+            const img = await createImageBitmap(await res.blob()), cv = document.createElement('canvas');
+            cv.width = cv.height = 5;
+            const ctx = cv.getContext('2d');
+            ctx.drawImage(img, 0, 0);
+            const [r, g, b, alpha] = ctx.getImageData(2, 2, 1, 1).data;
+            if (!alpha) return [];
+            const off = ([rgb]) => { const c = rgb.split(',').map(Number); return Math.abs(c[0] - r) + Math.abs(c[1] - g) + Math.abs(c[2] - b); };
+            const best = cfg.classes.reduce((m, c) => (off(c) < off(m) ? c : m));
+            if (off(best) > 12) throw new Error(`unknown map colour ${r},${g},${b}`);
+            return [{ attributes: { Class: best[1] }, fallbackTitle: best[1] }];
         }
 
         // The server's own sub-layer name is only worth showing when a federal layer combines several.
@@ -3037,6 +3124,7 @@
         // A layer whose service does not answer is flagged so a blank map is not read as "nothing here".
         const sourceHealth = {}; // id → { status: 'checking'|'ok'|'down', reason }
         function wmsProbeUrl(cfg) {
+            if (cfg.wmsVersion) return `${cfg.url}?${rasterParams(cfg, L.latLng(currentLat, currentLon).toBounds(20000), 64, 64)}`;
             const b = map.getBounds(), sw = L.CRS.EPSG3857.project(b.getSouthWest()), ne = L.CRS.EPSG3857.project(b.getNorthEast());
             const q = new URLSearchParams({ service: 'WMS', version: '1.1.1', request: 'GetMap', layers: cfg.wmsLayer, styles: '', format: 'image/png', transparent: 'true', srs: 'EPSG:3857', bbox: [sw.x, sw.y, ne.x, ne.y].join(','), width: '64', height: '64' });
             return `${cfg.url}?${q}`;
@@ -3509,7 +3597,7 @@
                 if (!res && !cfg.needsQuery && (cfg.type === 'wms' || cfg.type === 'esri')) {
                     // Area search not possible: check at the site itself instead.
                     try {
-                        const hits = await withTimeout(cfg.type === 'wms' ? identifyWms(cfg, latlng, view) : identifyEsri(cfg, latlng, view), 25000);
+                        const hits = await withTimeout(cfg.identify ? cfg.identify(cfg, latlng) : cfg.type === 'wms' ? identifyWms(cfg, latlng, view) : identifyEsri(cfg, latlng, view), 25000);
                         res = { cfg, failed: false, mode: 'site', radius: 0, hits: hits.map(h => Object.assign(h, { dist: 0 })) };
                     } catch (err) { console.warn(`Site check failed for ${cfg.name}:`, err); }
                 }
