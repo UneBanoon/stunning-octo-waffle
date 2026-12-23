@@ -638,6 +638,9 @@
         const BC_WMS    = 'https://openmaps.gov.bc.ca/geo/pub';
         const DFO_GIS   = 'https://egisp.dfo-mpo.gc.ca/arcgis/rest/services/open_data_donnees_ouvertes';
         const ECCC_GIS  = 'https://maps-cartes.ec.gc.ca/arcgis/rest/services/CWS_SCF';
+        const ECCC_ALL  = 'https://maps-cartes.ec.gc.ca/arcgis/rest/services';
+        const NRCAN_GIS = 'https://maps-cartes.services.geo.ca/server_serveur/rest/services/NRCan';
+        const ALERTS_API = 'https://api.weather.gc.ca/collections/weather-alerts/items';
         const CWFIF_WMS = 'https://geoserver.cwfif.nrcan.gc.ca/geoserver/wms';   // NRCan's new fire GeoServer
         const GIBS_WMTS = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
         const ATRIS     = 'https://geo.sac-isc.gc.ca/geomatics/rest/services/ATRIS_PRD/ATRIS_E/MapServer';
@@ -863,8 +866,20 @@
         // AER layers are read from data/aer (see createAerLayer). label names a record, color styles it.
         const aer = (id, name, set, shape, extra) => Object.assign({ id, name, region: 'AB', type: 'points', source: 'Alberta Energy Regulator', aerSet: set, shape, title: ['Record name'], nearRadius: 1000,
             create: createAerLayer, near: aerNear, loadDate: aerDataDate, probe: () => aerProbe(set), identify: shape === 'polygon' ? aerIdentify : null, infoUrl: AER_DATA_PAGE }, extra || {});
+        // Federal layers listed on Open Canada, read live from the department's own map server. `dataset` is the
+        // Open Canada record behind the "source" link. `labels` picks the fields to show and names them; each
+        // lists the field name and its alias, because area searches return names and map clicks return aliases.
+        // Their data is checked with a real query, since these servers can list a layer whose data is offline.
+        const fed = (id, name, url, sub, dataset, extra) => Object.assign({ id, name, region: 'CA', type: 'esri', url: `${url}/MapServer`, sub, infoUrl: `https://open.canada.ca/data/en/dataset/${dataset}`,
+            source: url.startsWith(NRCAN_GIS) ? 'Natural Resources Canada' : 'Environment and Climate Change Canada', probe: () => esriDataProbe(`${url}/MapServer/${sub[0]}`), needsQuery: true }, extra || {});
         const fmtEpoch = (v) => (v ? toInputDate(new Date(v)) : '');
         const popupTable = (rows) => `<table>${rows.filter(r => r[1] !== null && r[1] !== undefined && String(r[1]).trim() !== '').map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>`;
+
+        const PRIORITY_SPECIES_COLORS = [
+            ['Boreal caribou', /Boreal population/, '#16a34a'], ['Southern Mountain caribou', /Southern Mountain/, '#0ea5e9'], ['Barren-ground and Peary caribou', /Barren|Peary/, '#a855f7'],
+            ['Wood bison', /Bison/, '#b45309'], ['Greater sage-grouse', /Grouse/, '#e11d48'],
+        ];
+        const ALERT_COLORS = { red: '#dc2626', orange: '#f97316', yellow: '#facc15', other: '#94a3b8' };
 
         const OVERLAY_GROUPS = [
             { id: 'energy', title: 'Pipelines, facilities and incidents', open: true, layers: [
@@ -896,6 +911,11 @@
                 aer('aer_complaint', 'AER complaint incidents', 'complaints', 'point', { minZoom: 11, label: a => `Complaint ${a['Incident']}, ${a['Date'] || 'no date'}`,
                   color: () => '#ca8a04', legend: [{ dot: '#ca8a04', label: 'Public complaint' }], note: 'Placed by legal land description, so locations are approximate.' }),
                 sk('sk_pipe', 'Pipelines and flowlines', 'Economy/Pipelines', { sub: [0, 1], minZoom: 9 }),
+                fed('cer_assess', 'CER project assessments', `${NRCAN_GIS}/CER_Assessments_EN`, [0], '039fbd92-43c2-4805-b210-d65703712e37', { source: 'Canada Energy Regulator', dataDate: 'May 2022', title: ['Project'], positionOf: (a) => pointsFromText(a.Coordinates),
+                  labels: { Project: ['Title_EN', 'Title'], Company: ['Proponent_EN', 'Proponent'], State: ['Project_State_EN', 'Project State'], Province: ['Province', 'Province(s)'], Category: ['Project_Category_EN', 'Project Category'], Description: ['Description_EN', 'Description'] },
+                  note: 'Projects with an environmental assessment before the CER. Points mark a few places on each project, not its route.' }),
+                fed('ca_mpo', 'Projects referred to the Major Projects Office', `${NRCAN_GIS}/projects_referred_to_mpo_en`, [1], '8f387c74-a5d9-46ec-9aff-32bc8e0ff3b1', { title: ['Project'],
+                  labels: { Project: ['Name', 'Project Name'], Company: ['Proponent'], Sector: ['Sector'], Status: ['Status'], Location: ['Location'], Description: ['Description'], 'More information': ['Link'] } }),
             ] },
             { id: 'wells', title: 'Wells, oil and gas fields and mining', layers: [
                 aer('aer_wells', 'AER wells (ST37)', 'wells', 'point', { minZoom: 13, label: a => `Well licence ${a['Licence']}`,
@@ -917,6 +937,11 @@
                 aer('aer_coal', 'AER coal mines and permits', 'coal', 'polygon', { minZoom: 8, label: a => `${a['Mine'] || 'Unnamed mine'} (${a['Record'].toLowerCase()}${a['Permit'] ? ` ${a['Permit']}` : ''})`,
                   color: a => (a['Record'] === 'Permit' ? '#e11d48' : '#44403c'), legend: [{ fill: 'rgba(68,64,60,0.35)', line: '#44403c', label: 'Mine, mostly historical' }, { fill: 'rgba(225,29,72,0.2)', line: '#e11d48', label: 'Mine permit' }],
                   note: 'About half of the mines are drawn as a symbol because their extent was never mapped.' }),
+                fed('ca_mines', 'Producing mines and oil and gas fields', `${NRCAN_GIS}/900A_and_top_100_en`, [3, 4, 5, 6, 8, 9, 10, 11, 12, 13], '000183ed-8864-42f0-ae43-c4313a860720', { oneSearch: true, dataDate: '2025', title: ['Name'],
+                  labels: { Name: ['operation_name_en', 'operation_en', 'Operation'], Company: ['operator_owners_en', 'Operator / Owners'], Facility: ['facilities_code_en_spelt', 'Facility'], Product: ['product_en_spelt', 'product_en', 'Product'], 'Nearest place': ['city_en', 'City'] },
+                  note: 'Principal operations only. Each oil and gas field is one point, not its extent.' }),
+                fed('ca_oam', 'Orphaned and abandoned mines', `${NRCAN_GIS}/oam_en`, [0], '330ec960-cc52-47d9-840b-d93470347ab4', { title: ['Mine'],
+                  labels: { Mine: ['Name', 'Name of the Mine'], Status: ['Status', 'Status of the Mine'], Class: ['Feature_Class', 'Feature Class'], Commodity: ['Commodity_Full_Name', 'Commodity Full Name'], 'Commodity code': ['Commodity_Code', 'Commodity Code'], Type: ['Mine_Type', 'Mine Type'], 'Site features': ['Forcing_Features', 'Forcing Features'], 'Last operator': ['Last_Operator', 'Last Operator'], 'Record updated': ['Last_Updated', 'Last Updated'], 'Provincial record': ['URL', 'Web Portal Link'] } }),
             ] },
             { id: 'sar', title: 'Species at risk and critical habitat', layers: [
                 { id: 'sara_ch', name: 'SARA critical habitat within 10 km of the site', region: 'CA', type: 'site', create: createSaraLayer, source: 'Environment and Climate Change Canada',
@@ -930,6 +955,14 @@
                 ab('ab_mammals_other', "Ord's kangaroo rat & swift fox ranges", 'biota/wildlife_sensitivity_mammals_10tm_nad83_aep', { sub: [193, 197] }),
                 ab('ab_plants', 'Endangered & threatened plant ranges', 'biota/wildlife_sensitivity_plants_v2'),
                 sk('sk_rare', 'Rare and endangered species (generalized)', 'RareSpeciesGeneral', { sub: [0] }),
+                { id: 'ca_priority_sp', name: 'Priority species ranges (caribou, wood bison, sage-grouse)', region: 'CA', type: 'feature', url: `${ECCC_GIS}/PrioritySpecies/MapServer/0`, source: 'Environment and Climate Change Canada',
+                  infoUrl: 'https://open.canada.ca/data/en/dataset/c3d1771f-fa10-4a09-ba6e-dece0ceb5f37', dataDate: 'August 2021', title: ['Species'],
+                  style: (f) => { const c = PRIORITY_SPECIES_COLORS.find(x => x[1].test(f.properties.CommNamePop_E)) || PRIORITY_SPECIES_COLORS[0]; return { color: c[2], weight: 2, fillColor: c[2], fillOpacity: 0.12 }; },
+                  legend: PRIORITY_SPECIES_COLORS.map(([label, , c]) => ({ fill: c, line: c, label })),
+                  labels: { Species: ['CommNamePop_E', 'Common Name and Population'], Range: ['Range_Name_E', 'Range Name'], 'Scientific name': ['SciName', 'Scientific Name'], Comments: ['Range_Comment_E', 'Range Comments'], Province: ['ProvTerr_E', 'Province / Territory'], 'Reference document': ['RDoc_Name_E', 'Reference Document'] },
+                  note: 'Ranges from federal recovery documents. A range is not the same as critical habitat.' },
+                fed('ca_priority_pl', 'Priority Places for species at risk', `${ECCC_GIS}/PriorityPlaces`, [1], 'bdb8ba6a-9c0a-47ed-971d-5eefa8fe977f', { dataDate: 'May 2024', title: ['Place'],
+                  labels: { Place: ['NameEN', 'Name'], Description: ['DescriptionEN', 'General description'], Ecosystem: ['EcosystemEN', 'Ecosystem composition'], Area: ['ReportedAreaTxt', 'Reported area (text)'] } }),
             ] },
             { id: 'fish', title: 'Fish and aquatic habitat', layers: [
                 { id: 'dfo_ch', name: 'DFO aquatic critical habitat (SARA)', region: 'CA', type: 'esri', url: `${DFO_GIS}/dfo_sara_critical_habitat/MapServer`, sub: [0], source: 'Fisheries and Oceans Canada', title: ['COMMON_E'], fields: ['SCIENTIFIC', 'POP_E', 'SARASTAT_E', 'CH_STATUS_E', 'TAXON_E', 'ECO_TYPE_E', 'Waterbody', 'COMMENT_E', 'LEAD_REG_E', 'PROFILE_E'] },
@@ -940,6 +973,8 @@
                 ab('ab_wsct', 'Westslope cutthroat trout zone', 'fisheries/westslope_cutthroat_trout_zone', { minZoom: 7 }),
                 ab('ab_arb', 'Athabasca rainbow trout zone', 'fisheries/athabasca_rainbow_trout_zone', { minZoom: 8 }),
                 ab('ab_grayling', 'Arctic grayling zone', 'fisheries/arctic_grayling_zone_public', { minZoom: 7 }),
+                fed('ca_shellfish', 'Shellfish harvest area classification', `${ECCC_ALL}/STB_DGST/Shellfish_Classification_Mollusques`, [0], '7aef69b5-3aaf-4d50-bb86-083031e6dc47', { legendLabel: (t) => t.split(' / ')[0], title: ['Classification'],
+                  labels: { Classification: ['class_en', 'class en'], Sector: ['sector'], Province: ['province'] }, note: 'Coastal waters only. Based on water quality; it does not show which areas are open to fishing today.' }),
             ] },
             { id: 'wildlife', title: 'Wildlife ranges and habitat', layers: [
                 bc('bc_uwr', 'Ungulate Winter Range (approved)', 'WHSE_WILDLIFE_MANAGEMENT.WCP_UNGULATE_WINTER_RANGE_SP', { title: ['SPECIES_1', 'UWR_NUMBER'], fields: ['UWR_NUMBER', 'UWR_UNIT_NUMBER', 'SPECIES_1', 'SPECIES_2', 'TIMBER_HARVEST_CODE', 'APPROVAL_DATE', 'HECTARES', 'LEGISLATION_ACT_NAME', 'FEATURE_NOTES'] }),
@@ -952,6 +987,15 @@
                 ab('ab_goat', 'Mountain goat & bighorn sheep areas', 'biota/wildlife_sensitivity_mammals_10tm_nad83_aep', { sub: [5] }),
                 ab('ab_kwbz', 'Key Wildlife & Biodiversity Zones', 'biota/wildlife_sensitivity_key_wildlife_and_biodiversity_zone_v2'),
                 sk('sk_caribou', 'Woodland caribou range', 'Habitat', { sub: [1] }),
+                fed('ca_caribou_dist', 'Human disturbance in boreal caribou ranges', `${ECCC_ALL}/STB_DGST/DisturbanceFootprintUpdatedFor2020`, [0, 1], '63e1cda6-debe-4b9b-b075-3666443e30b4', { minZoom: 10, dataDate: '2020 imagery', title: ['Disturbance'],
+                  labels: { Disturbance: ['Class', 'Type of linear disturbance', 'Type of polygonal disturbance'], 'Year first mapped': ['Year_added', 'Year of identification of disturbance'], 'Caribou range': ['HERD', 'Federal Herd Range (RS2012)'] },
+                  note: 'Roads, pipelines, seismic lines, well sites, cutblocks and other clearings mapped inside the boreal caribou ranges only.' }),
+                fed('ca_seabirds', 'Seabird colonies', `${ECCC_GIS}/BritishColumbiaSeabirdColonyInventory`, [0], 'cc3c0551-1bf7-47cf-9510-f2df2de55730', { region: 'BC', dataDate: 'Surveys to 2023', title: ['Species'],
+                  labels: { Species: ['CommonName', 'Common Name'], Site: ['SiteName', 'Site Name'], 'Survey year': ['SurveyYear', 'Survey Year'], 'Nesting pairs': ['NestPairs', 'Nesting Pairs'], Individuals: ['Individuals'], Method: ['Technique', 'Survey Technique'], Location: ['LocDesc_E', 'Location Description'] },
+                  note: 'One point per species and survey, and some surveys are decades old.' }),
+                fed('ca_bird_surveys', 'Migratory bird survey locations', `${ECCC_GIS}/SurveyARUPointCountCanada1993to2025`, [1], '89d7490b-ed70-4145-9738-2136fb48bae7', { dataDate: '1993 to 2025', title: ['Project'],
+                  labels: { Project: ['project_en', 'Project (En) | Projet (En)'], Method: ['data_type', 'Data Type'], Organization: ['organization__organisation', 'Organization | Organisation'], 'Start year': ['start_year__année_de_début', 'Start Year | Année de début'], 'End year': ['end_year___fin_d_année', 'End Year | Fin d\'année'], Data: ['primary_resource__ressource_principale', 'Primary Resource | Ressource principale'] },
+                  note: 'Where the Canadian Wildlife Service has recorded or counted birds. It shows survey effort, not which birds were found.' }),
             ] },
             { id: 'water', title: 'Water, wetlands and groundwater', layers: [
                 { id: 'water_nearest', name: 'Nearest water to the site', region: 'CA', type: 'site', create: createWaterLayer, source: 'BC Freshwater Atlas; Alberta and Saskatchewan hydrography; NRCan Canadian Hydrospatial Network; OpenStreetMap only where none covers the site',
@@ -977,6 +1021,22 @@
                 sk('sk_wetlands', 'Wetlands and string bogs', 'WaterSaturatedSoils', { sub: [0, 1], minZoom: 10 }),
                 sk('sk_gw', 'Groundwater sensitivity areas', 'Economy/GroundWater', { sub: [0], dataDate: 'March 2022' }),
                 mb('mb_waterways', 'Provincial waterways (designated drains)', 'Provincial_Waterways_Lines/FeatureServer/0', '#0369a1', { title: ['Name'], fields: ['Name', 'F_TYPE', 'Watershed', 'LengthKM'] }),
+                fed('ca_wetlands', 'National wetland inventory', `${ECCC_GIS}/CNWI`, [1], 'd5af4ac5-ebdb-4645-bb0a-8ec5cac5e29f', { minZoom: 13, dataDate: 'January 2024', probe: undefined, needsQuery: false, siteOnly: true, title: ['Wetland'],
+                  labels: { Wetland: ['CNWI_CLASS_EN', 'CNWI WETLAND CLASS'], 'Class in source': ['SRCE_CLASS', 'SOURCE WETLAND CLASS'], Cover: ['SURF_COVER', 'WETLAND SURFACE COVER'], 'Area (m²)': ['WETLANDAREA', 'WETLAND AREA (m²)'], Mapped: ['DT_CREATED', 'FEATURE CREATED DATE'] },
+                  note: 'Only some areas are mapped so far. A blank area may simply not be in the inventory yet. The report can check this layer only at the site itself.' }),
+                fed('ca_floodmaps', 'Areas with flood maps', `${NRCAN_GIS}/canada_flood_map_inventory_en`, [0], 'a13a2575-5bda-4bfd-a9b1-5bd2dd583f09', { dataDate: 'January 2026', title: ['Study'],
+                  labels: { Study: ['study_name'], Date: ['study_date'], Status: ['study_status_en'], Availability: ['availability_status_en_1'], Owner: ['data_owner_en'], 'Flood map': ['public_link'] },
+                  note: 'Shows where a flood mapping study exists, not the flood zone itself. Open the study for the flood lines.' }),
+                fed('ca_river_quality', 'River water quality ratings', `${ECCC_ALL}/CESI`, [5], 'b6b6d5a6-bded-4b6e-9e8a-17f6e1b538dc', { dataDate: '2022 to 2024', title: ['Site'],
+                  labels: { Site: ['Name'], Rating: ['Category'], 'Sampling period': ['Sampling_period', 'Sampling period'], 'Land use': ['Land_use_category', 'Land use category'], 'Substances tested': ['Tested_substances', 'Tested substances'], Details: ['More_information', 'Details'] } }),
+                fed('ca_wastewater', 'Wastewater systems and discharge points', `${ECCC_ALL}/DMS/Treatment_types`, [1], '29ba2628-b6c5-4dda-8cfb-fca9852925a9', { title: ['System'],
+                  labels: { System: ['System', 'System Name'], Owner: ['Owner', 'Owner Name'], 'Point type': ['Point_Type', 'Type of Point'], 'Receiving water': ['Waterbody', 'Name of body of water frequented by fish'], Treatment: ['Treatment_Type', 'Treatment Type'], 'Average daily volume (m³)': ['Daily_Volume', 'Average Daily Effluent Volume (m3)'], Status: ['System_Status', 'System status'] },
+                  note: 'Systems that report under the federal wastewater regulations.' }),
+                fed('ca_shoreline', 'Shoreline types for spill response', `${ECCC_ALL}/DMS/Shoreline_Mapping_Vector_Data`, [21], 'a78f026c-d998-46db-aecc-a488f247fb63', { region: 'BC', dataDate: '2010 to 2017 surveys', title: ['Shoreline'],
+                  labels: { Shoreline: ['uiscatclass', 'Upper Intertidal (UI) SCAT class'], 'Lower intertidal': ['liscatclass', 'Lower Intertidal (LI) SCAT class'], Supratidal: ['siscatclass', 'Supratidal (SI) SCAT class'], Substrate: ['uisubstrate', 'UI substrate'], Slope: ['uislope', 'UI slope'], Backshore: ['bslandcoverclass', 'Backshore Landcover class'], 'Wave exposure': ['waveexposure'], 'Survey area': ['SurveyZone'] },
+                  note: 'Upper intertidal shoreline class, surveyed by helicopter for parts of the BC coast.' }),
+                fed('ca_disposal_sea', 'Disposal at sea sites', `${ECCC_ALL}/DMS/ActiveDisposalSites_SitesImmersionActifs`, [1], '44e83031-ac0f-4789-82b7-47c6a5793415', { title: ['Site'],
+                  labels: { Site: ['Site_Name__Nom_du_lieu'], 'Site code': ['Site_Code__Code_du_lieu'], Status: ['Status__Statut'], 'Depth (m)': ['Depth_m__Profondeur_m'], Conditions: ['Conditions_or__ou_Restrictions'] } }),
             ] },
             { id: 'protected', title: 'Parks, protected and conservation lands', layers: [
                 { id: 'cpcad', name: 'Protected & conserved areas (CPCAD)', region: 'CA', type: 'esri', url: `${ECCC_GIS}/CPCAD/MapServer`, sub: [0], source: 'Environment and Climate Change Canada', title: ['NAME_E'], fields: ['TYPE_E', 'IUCN_CAT', 'STATUS', 'ESTYEAR', 'O_AREA_HA', 'OWNER_E', 'MGMT_E', 'MECH_E'] },
@@ -1002,6 +1062,12 @@
                 bc('bc_treaty', 'First Nations treaty lands (BC)', 'WHSE_LEGAL_ADMIN_BOUNDARIES.FNT_TREATY_LAND_SP'),
                 ab('ab_fn', 'First Nations reserves & Métis settlements (Alberta)', 'boundary/first_nations_land'),
                 { id: 'ab_metis', name: 'Métis settlements', region: 'AB', type: 'esri', url: `${AB_MIMAS}/boundaries/indigenous_land_public/MapServer`, sub: [0], source: 'Government of Alberta' },
+                fed('ca_place_names', 'Indigenous place names', `${NRCAN_GIS}/GNBC_CTC_indigenous_toponymy_en`, [0], 'f426088b-dde4-4502-9600-6bfa37556f8e', { title: ['Name'],
+                  labels: { Name: ['geographical_name', 'Geographical Name'], Language: ['language', 'Language'], Feature: ['generic_term', 'Generic Term'], Location: ['location', 'Location'], 'Decision date': ['decision_date', 'Decision Date'], Source: ['source', 'Source'] },
+                  note: 'Official names with Indigenous origins. The points are not territory boundaries.' }),
+                fed('ca_mining_agr', 'Indigenous mining agreements', `${NRCAN_GIS}/IndigenousMiningAgreements_en`, [0], '488faf70-b50b-4749-ac1c-a1fd44e06f11', { title: ['Project'],
+                  labels: { Project: ['project_name_en', 'Project name'], Community: ['signt_name_en', 'Signatories'], Company: ['mining_company_name', 'Mining company'], Agreement: ['agrmnt_description_en', 'Agreement type'], Signed: ['date_agrmt_signed', 'Year agreement signed'], 'Project status': ['proj_status_en', 'Project status'] },
+                  note: 'Active agreements between mining companies and Indigenous communities or governments.' }),
             ] },
             { id: 'landuse', title: 'Land use, heritage and site conditions', layers: [
                 { id: 'buildings_near', name: 'Buildings within 1 km of the site', region: 'CA', type: 'site', create: createBuildingLayer, source: 'OpenStreetMap (volunteer-mapped)', live: true,
@@ -1014,6 +1080,31 @@
                 aer('aer_rtf', 'Temporary field authorizations (Public Lands Act)', 'rtf', 'polygon', { minZoom: 12, label: a => `${a['Disposition']}, ${a['Purpose']}`,
                   color: a => (a['Expires'] && a['Expires'] < toInputDate(new Date()) ? '#a8a29e' : '#0d9488'), legend: [{ fill: 'rgba(13,148,136,0.3)', line: '#0d9488', label: 'Current' }, { fill: 'rgba(168,162,158,0.35)', line: '#a8a29e', label: 'Past its expiry date' }] }),
                 aer('aer_ops', 'AER operational areas', 'areas', 'polygon', { label: a => a['Name'], color: () => '#1d4ed8', legend: [{ fill: 'rgba(29,78,216,0.15)', line: '#1d4ed8', label: 'Operational area' }] }),
+                fed('ca_npri', 'Facilities reporting pollutant releases (NPRI)', `${ECCC_ALL}/STB_DGST/NPRI`, [0], '3b7dd693-52dc-4e55-828f-37c8172f009b', { dataDate: '2025 reporting year', title: ['Facility'], legendLabel: (t) => t.split('/')[0],
+                  labels: { Facility: ['FacilityName', 'Facility Name'], Company: ['CompanyName', 'Company Name'], Sector: ['SectorDescriptionEn', 'Sector'], 'NPRI ID': ['NpriID', 'Npri ID'], City: ['City'] },
+                  note: 'National Pollutant Release Inventory. Smaller facilities do not have to report.' }),
+                fed('ca_npri_rel', 'Pollutant releases to water and land (NPRI)', `${ECCC_ALL}/STB_DGST/NPRI`, [3, 4], '94a51051-ad11-499a-b5f1-8c97b29f695c', { dataDate: '2025 reporting year', title: ['Facility'], legendLabel: (t, l) => `${/water/.test(l) ? 'Water' : 'Land'}: ${t.toLowerCase().replace(/ \(tonnes\)$/, '')} tonnes`,
+                  labels: { Facility: ['FACI_NAME', 'Facility Name'], Company: ['COMP_NAME', 'Company Name'], 'Total releases (tonnes)': ['TOTAL_ALL_RELEASES', 'Total Releases (tonnes)'], Industry: ['NAICS6_NAME_EN', 'NAICS Description'], 'NPRI ID': ['NPRI_ID', 'NPRI ID'], 'Facility report': ['URL_EN', 'Query Site Link'] } }),
+                fed('ca_ghg', 'Greenhouse gas emissions from large facilities', `${ECCC_ALL}/CESI`, [10], '756bc907-34bb-4b33-9a87-b3c1a6c3f292', { dataDate: '2024', title: ['Facility'],
+                  labels: { Facility: ['Name'], Company: ['Company'], 'Emissions (kt CO2 eq)': ['Total_GHG_emissions', 'Total GHG emissions'], Type: ['Facility_type', 'Facility type'], Year: ['Year'], Details: ['More_information', 'More information'] } }),
+                fed('ca_resgeo', 'Environmental and social sensitivity index', `${NRCAN_GIS}/RESGeo_en`, [14], '9326c193-879b-49fa-80a7-d2c5da37b44b', { dataDate: 'January 2026', title: ['Rating'],
+                  labels: { Rating: ['WI_ESG_BIQ_TXT', 'ES Sensitivity-Uncertainty Rank'], 'Environmental sensitivity (0 to 1)': ['WI_ENV_Percentile', 'ENV (E) Sensitivity Percentile'], 'Social sensitivity (0 to 1)': ['WI_SOC_Percentile', 'SOC (S) Sensitivity Percentile'], 'Combined sensitivity (0 to 1)': ['WI_ESG_Percentile', 'ES Sensitivity Percentile'] },
+                  note: 'A national model that ranks areas for natural resource projects (ES means environmental and social). For comparing regions, not for judging a single site.' }),
+            ] },
+            { id: 'terrain', title: 'Terrain, natural hazards and weather', layers: [
+                fed('ca_surficial', 'Surficial geology', `${NRCAN_GIS}/gsc_surficial_geology_en`, [3], '317ebf06-e053-b10f-6092-bfe0c1af8703', { dataDate: 'October 2023', title: ['Deposit'],
+                  labels: { Deposit: ['geology', 'Geology category'], Description: ['description_en', 'Description'] }, note: 'Mapped at 1:5,000,000. Boundaries can be off by several kilometres.' }),
+                fed('ca_permafrost', 'Permafrost and ground ice', `${NRCAN_GIS}/permafrost_atlas_of_canada_en`, [6], 'd1e2048b-ccff-5852-aaa5-b861bd55c367', { dataDate: '1995', title: ['Permafrost'], omit: (a) => /^No permafrost/i.test(a.PMF_E || ''),
+                  labels: { Permafrost: ['PMF_E', 'Permafrost extent'], 'Ground ice': ['ICE_E', 'Ground ice'], 'Ice wedges': ['WEDGE_E', 'Ice wedges'], 'Massive ice': ['MASSIVE_E', 'Massive ice bodies'] }, note: 'National-scale map from 1995. Permafrost has thawed in places since.' }),
+                fed('ca_permafrost_bh', 'Permafrost boreholes', `${NRCAN_GIS}/pin_en`, [0], 'ac1d5677-6b30-58b8-bbcc-c509d1ad7ba1', { dataDate: '1952 to 2009', title: ['Borehole'],
+                  labels: { Borehole: ['bh_id'], 'Depth (m)': ['bh_depth'], Project: ['rip_qui_proj_name'], Sponsor: ['rip_qui_sponsor'], 'Ground ice': ['rip_glace_gr_ice_des'], Soil: ['rip_sol_descript'], Completed: ['rip_qui_end_date'], Report: ['rip_meta_hyperlink'] }, note: 'Geotechnical boreholes, many from northern pipeline studies.' }),
+                fed('ca_quakes', 'Earthquakes, 1980 to 2019', `${NRCAN_GIS}/earthquakes_en`, [3, 2, 1, 0], '2c3672b6-4c17-4ff5-9861-29e2dd6d03b3', { oneSearch: true, dataDate: '1980 to 2019', title: ['Earthquake'], hideSub: true,
+                  labels: { Earthquake: a => `Magnitude ${(+(a.magnitude || a.Magnitude)).toFixed(1)}, ${String(a.date || a.Date || 'no date').slice(0, 10)}`, 'Magnitude type': ['magnitude_type', 'Magnitude Type'], 'Depth (km)': ['depth', 'Depth'], Place: ['place', 'Place'] },
+                  legendSub: [3], note: 'Includes small events and some caused by blasting or oil and gas activity. Nothing after 2019.' }),
+                { id: 'ca_alerts', name: 'Weather alerts', region: 'CA', type: 'points', source: 'Environment and Climate Change Canada', title: ['Alert'], live: true, nearRadius: 1000,
+                  create: createAlertLayer, near: alertsNear, identify: alertsIdentify, probe: () => loadAlerts(), infoUrl: 'https://open.canada.ca/data/en/dataset/79550951-6b17-49a6-9028-8ae1c21274cf',
+                  legend: Object.entries(ALERT_COLORS).map(([k, c]) => ({ fill: c, line: c, label: k === 'other' ? 'Statement or no colour given' : `${k[0].toUpperCase()}${k.slice(1)} alert` })),
+                  note: 'Warnings, watches, advisories and statements in effect now. Click the map to read one.' },
             ] },
             { id: 'fire', title: 'Wildfire', layers: [
                 { id: 'cwfif_active', name: 'Active wildland fires (national)', region: 'CA', type: 'wms', url: CWFIF_WMS, wmsLayer: 'public:cwfif_national_activefires', source: 'Natural Resources Canada (CWFIF)', live: true,
@@ -1119,7 +1210,7 @@
             if (cfg.minZoom) opts.minZoom = cfg.minZoom;
             if (cfg.style) opts.style = cfg.style;
             if (cfg.point) opts.pointToLayer = (f, latlng) => L.circleMarker(latlng, cfg.point(f));
-            const popupFn = cfg.popup || ((p) => `<div class="info-popup">${renderHit(cfg, { attributes: p, fallbackTitle: '' }).replace('<details>', '<details open>')}<div class="popup-footer">Source: ${esc(cfg.source)}</div></div>`);
+            const popupFn = cfg.popup || ((p) => `<div class="info-popup">${renderHit(cfg, { attributes: relabel(cfg, p), fallbackTitle: '' }).replace('<details>', '<details open>')}<div class="popup-footer">Source: ${esc(cfg.source)}</div></div>`);
             opts.onEachFeature = (f, l) => l.bindPopup(() => popupFn(f.properties || {}), { maxWidth: 320 });
             return L.esri.featureLayer(opts);
         }
@@ -1187,7 +1278,7 @@
         // ── ARCGIS SERVICE METADATA (cached) ─────────────────────────────────
         const esriInfoCache = {}, esriLegendCache = {};
         function esriServiceInfo(url) {
-            if (!esriInfoCache[url]) esriInfoCache[url] = fetch(`${url}?f=json`).then(r => r.json()).catch(() => { delete esriInfoCache[url]; return { layers: [] }; });
+            if (!esriInfoCache[url]) esriInfoCache[url] = fetchJson(`${url}?f=json`, 25000).catch(() => { delete esriInfoCache[url]; return { layers: [] }; });
             return esriInfoCache[url];
         }
         // Expand group-layer ids to the ids of the leaf layers beneath them.
@@ -1244,17 +1335,14 @@
                 tolerance: '6', mapExtent: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(','),
                 imageDisplay: `${sz.x},${sz.y},96`, returnGeometry: 'false', layers: `all:${leaves.join(',')}`,
             });
-            const res = await fetch(`${cfg.url}/identify?${params}`);
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data = await res.json();
-            if (data.error) throw new Error(data.error.message || 'identify failed');
+            const data = await fetchJson(`${cfg.url}/identify?${params}`, 25000);
             const seen = new Set(), hits = [];
             for (const r of (data.results || [])) {
                 if (isDecorationLayer(r.layerName)) continue;
                 const key = `${r.layerName}|${JSON.stringify(r.attributes)}`;
                 if (seen.has(key)) continue;
                 seen.add(key);
-                hits.push({ sublayer: r.layerName, attributes: r.attributes || {}, fallbackTitle: isBlank(r.value) ? r.layerName : r.value });
+                hits.push({ sublayer: subName(cfg, r.layerName), attributes: relabel(cfg, r.attributes || {}), fallbackTitle: isBlank(r.value) ? r.layerName : r.value });
             }
             return hits;
         }
@@ -1295,6 +1383,22 @@
             return ((data && data.features) || []).map(f => ({ attributes: f.properties || {}, fallbackTitle: '' }));
         }
 
+        // The server's own sub-layer name is only worth showing when a federal layer combines several.
+        const subName = (cfg, name) => (cfg.labels && (cfg.hideSub || !cfg.sub || cfg.sub.length === 1) ? cfg.name : name);
+        // Keeps the fields named in cfg.labels, under readable names (see `fed`).
+        function relabel(cfg, a) {
+            if (!cfg.labels) return a;
+            const out = {};
+            for (const [label, keys] of Object.entries(cfg.labels)) {
+                if (typeof keys === 'function') { const t = keys(a); if (t) out[label] = t; continue; }
+                const k = keys.find(x => !isBlank(a[x]) && !/^(none|n\/a|na)$/i.test(String(a[x]).trim()));
+                if (!k) continue;
+                const link = /<a[^>]*href=['"]([^'"]+)['"]/i.exec(String(a[k]));
+                const v = link ? link[1] : String(a[k]).trim();
+                out[label] = /^-?\d+\.\d{3,}$/.test(v) ? String(+(+v).toFixed(2)) : v;
+            }
+            return out;
+        }
         function renderHit(cfg, hit) {
             const a = hit.attributes;
             const titleKey = [...(cfg.title || []), ...TITLE_FIELDS].find(k => !isBlank(a[k]));
@@ -1352,15 +1456,15 @@
         async function loadEsriLegend(cfg) {
             try {
                 const [leg, leaves] = await Promise.all([
-                    fetch(`${cfg.url}/legend?f=json`).then(r => r.json()),
+                    fetchJson(`${cfg.url}/legend?f=json`, 25000),
                     esriLeafIds(cfg),
                 ]);
-                const want = new Set(leaves);
+                const want = new Set(cfg.legendSub || leaves);   // legendSub: when the sub-layers share one set of symbols
                 const rows = [];
                 for (const l of (leg.layers || [])) {
                     if (!want.has(l.layerId) || isDecorationLayer(l.layerName)) continue;
                     for (const item of (l.legend || [])) {
-                        const label = item.label && item.label.trim() ? item.label : l.layerName;
+                        const own = item.label && item.label.trim() ? item.label : subName(cfg, l.layerName), label = cfg.legendLabel ? cfg.legendLabel(own, l.layerName) : own;
                         rows.push(`<div class="legend-esri-row"><img src="data:${item.contentType};base64,${item.imageData}" width="${item.width || 20}" height="${item.height || 20}" alt=""><span>${esc(label)}</span></div>`);
                     }
                 }
@@ -2068,6 +2172,53 @@
                 .map(p => ({ attributes: { Name: p.name, Details: p.detail }, fallbackTitle: '', dist: p.dist }));
         }
 
+        // ── WEATHER ALERTS ───────────────────────────────────────────────────
+        // Live from the Meteorological Service of Canada, re-read when the last answer is over 5 minutes old.
+        let alertData = null, alertsAt = 0;
+        function loadAlerts() {
+            if (!alertData || Date.now() - alertsAt > 300000) {
+                alertsAt = Date.now();
+                alertData = fetchJson(`${ALERTS_API}?f=json&limit=5000`, 30000)
+                    .then(d => d.features.filter(f => f.geometry && f.properties.status_en !== 'ended' && !(Date.parse(f.properties.expiration_datetime) < Date.now())))
+                    .catch(err => { alertData = null; throw err; });
+            }
+            return alertData;
+        }
+        const alertColor = (p) => ALERT_COLORS[String(p.risk_colour_en || '').toLowerCase()] || ALERT_COLORS.other;
+        const alertTime = (v) => (v ? new Date(v).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' }) : '');
+        async function alertsNear(cfg, lat, lon) {
+            const seen = new Set();
+            return (await loadAlerts()).map(f => ({ p: f.properties, dist: nearestPointOnGeometry(lat, lon, f.geometry).dist })).filter(h => h.dist <= cfg.nearRadius)
+                .filter(({ p }) => { const k = `${p.alert_name_en}|${p.feature_name_en}|${p.publication_datetime}`; return !seen.has(k) && seen.add(k); })
+                .sort((a, b) => a.dist - b.dist).map(({ p, dist }) => ({ dist, fallbackTitle: '', attributes: { Alert: titleWords(p.alert_name_en), Area: p.feature_name_en, Colour: p.risk_colour_en, Impact: p.impact_en,
+                    Issued: alertTime(p.publication_datetime), Expires: alertTime(p.expiration_datetime), Details: p.alert_text_en } }));
+        }
+        async function alertsIdentify(cfg, latlng) {
+            return (await alertsNear(cfg, latlng.lat, latlng.lng)).filter(h => h.dist === 0);
+        }
+        function createAlertLayer(cfg) {
+            const group = L.layerGroup();
+            let timer = null;
+            const load = async () => {
+                try {
+                    const list = await loadAlerts();
+                    if (!map.hasLayer(group)) return;
+                    group.clearLayers();
+                    // Coloured alerts are drawn last so they stay visible over statements.
+                    const rank = (f) => Object.keys(ALERT_COLORS).reverse().findIndex(k => ALERT_COLORS[k] === alertColor(f.properties));
+                    L.geoJSON([...list].sort((a, b) => rank(a) - rank(b)), { interactive: false, style: (f) => ({ color: alertColor(f.properties), weight: 1.5, fillColor: alertColor(f.properties), fillOpacity: 0.25 }) }).addTo(group);
+                    for (let i = 0; i < 3; i++) group.fire('tileload');
+                } catch (err) {
+                    console.warn(`${cfg.name} failed to load:`, err);
+                    for (let i = 0; i < 2; i++) group.fire('requesterror', { message: err.message });
+                }
+            };
+            group.on('add', () => { load(); timer = setInterval(load, 300000); });
+            group.on('remove', () => { clearInterval(timer); group.clearLayers(); });
+            group.rerun = () => load().then(() => checkSource(cfg.id));
+            return group;
+        }
+
         // ── CER PIPELINE INCIDENTS ───────────────────────────────────────────
         // data/cer-incidents.json is a full copy (every row and column) of the CER's incident CSV, refreshed by
         // running scripts/update_cer_incidents.py. The CER server does not let other sites read the CSV directly.
@@ -2281,8 +2432,20 @@
             try { return await fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal })); }
             finally { clearTimeout(timer); }
         }
+        // NRCan's map server refused some connections with HTTP 403 in testing (December 2026) while accepting
+        // others, so ask it again before giving up.
+        const RETRY_HOST = 'https://maps-cartes.services.geo.ca/';
+        async function fetchRetry(url, ms, opts) {
+            for (let left = url.startsWith(RETRY_HOST) ? 4 : 0; ; left--) {
+                let res = null, err = null;
+                try { res = await fetchTimeout(url, ms, opts); } catch (e) { err = e; }
+                if (res && (res.status !== 403 || !left)) return res;
+                if (err && (err.name === 'AbortError' || !left)) throw err;
+                await new Promise(r => setTimeout(r, 300));
+            }
+        }
         async function fetchJson(url, ms, opts) {
-            const res = await fetchTimeout(url, ms, opts);
+            const res = await fetchRetry(url, ms, opts);
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
             if (data && data.error) throw new Error(data.error.message || 'service error');
@@ -2888,6 +3051,8 @@
                 img.src = url;
             });
         }
+        // Fails when the service answers but its data does not (fetchJson throws on a service error).
+        const esriDataProbe = (url) => fetchJson(`${url}/query?where=1%3D1&returnCountOnly=true&f=json`, 20000);
         async function probeSource(cfg) {
             if (cfg.type === 'wms') return probeImage(wmsProbeUrl(cfg));
             if (cfg.type === 'site') return { ok: true };
@@ -2912,6 +3077,13 @@
             layer.on('tileload', () => { loads++; if (sourceHealth[id] && sourceHealth[id].status === 'down' && loads > 2) setHealth(id, 'ok'); });
             layer.on('tileerror', () => { errors++; if (errors >= 3 && loads === 0) setHealth(id, 'down', 'map tiles failed to load'); });
             layer.on('requesterror', (e) => { errors++; if (errors >= 2) setHealth(id, 'down', (e && e.message) || 'requests failed'); });
+            // ArcGIS map images: draw a failed one again, and flag the layer if it keeps failing.
+            let badImages = 0, flagged = false;
+            layer.on('error', () => {
+                if (++badImages <= 4) setTimeout(() => { if (map.hasLayer(layer) && layer.redraw) layer.redraw(); }, 400);
+                else { badImages = 0; flagged = true; setHealth(id, 'down', 'the map image failed to load'); }
+            });
+            layer.on('load', () => { badImages = 0; if (flagged) { flagged = false; setHealth(id, 'ok'); } });
         }
 
         // ── DATA DATES ───────────────────────────────────────────────────────
@@ -2976,6 +3148,7 @@
         async function loadDataDate(cfg) {
             if (cfg.dataDate) return { text: cfg.dataDate, how: `stated by ${cfg.source}`, url: layerInfoUrl(cfg) };
             if (cfg.loadDate) { try { return await cfg.loadDate(cfg); } catch (err) { console.warn('Data date lookup failed for', cfg.name, err); return notChecked(cfg); } }
+            if (cfg.needsQuery) return notPublished(cfg);   // federal map services record no edit date
             if (cfg.live) return { text: 'Live', how: 'live feed; each record carries its own date', url: layerInfoUrl(cfg) };
             try {
                 if (cfg.type === 'wms' && cfg.jsonp) {
@@ -3050,6 +3223,11 @@
             if (g.x != null) return { type: 'Point', coordinates: [g.x, g.y] };
             return null;
         }
+        // "POINT(-119.9 58.6), POINT(-121.3 58.7)": the CER assessment service sends positions only as text.
+        function pointsFromText(t) {
+            const pts = [...String(t || '').matchAll(/POINT\s*\(\s*(-?[\d.]+)\s+(-?[\d.]+)\s*\)/gi)].map(m => [+m[1], +m[2]]);
+            return pts.length ? { type: 'MultiPoint', coordinates: pts } : null;
+        }
         async function esriNear(url, lat, lon, r, mapAttr) {
             // A bounding-box query is much faster than a buffered distance query on large polygons;
             // exact distances are measured in the browser and anything beyond r is dropped.
@@ -3057,7 +3235,10 @@
             const q = new URLSearchParams({ geometry: `${w},${s},${e},${n}`, geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326', spatialRel: 'esriSpatialRelIntersects',
                 outFields: '*', returnGeometry: 'true', geometryPrecision: '6', maxAllowableOffset: '0.00002', resultRecordCount: '400', f: 'json' });
             const data = await fetchJson(`${url}/query?${q}`, 25000);
-            return (data.features || []).map(f => { const m = mapAttr(f.attributes || {}); return m ? Object.assign(m, { geometry: esriToGeoJSON(f.geometry) }) : null; }).filter(f => f && f.geometry);
+            const feats = (data.features || []).map(f => { const m = mapAttr(f.attributes || {}); return m ? Object.assign(m, { geometry: esriToGeoJSON(f.geometry) || m.geometry }) : null; }).filter(Boolean);
+            // Matches with no position can't be measured. Fail, so they are not reported as "nothing found".
+            if (feats.length && !feats.some(f => f.geometry)) throw new Error('features came back without a position');
+            return feats.filter(f => f.geometry);
         }
         const titleWords = (s) => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
         const AB_WATER_TYPES = { 'STR-PER': 'Stream (permanent)', 'STR-INDEF': 'Stream (indefinite)', 'STR-RECUR': 'Stream (intermittent)', 'DITCH': 'Ditch', 'CANAL': 'Canal', 'CANAL-MAJ': 'Canal',
@@ -3277,19 +3458,29 @@
             if (!d || !Array.isArray(d.features)) throw new Error('no feature list');
             return d.features.filter(f => f.geometry).map(f => ({ attributes: f.properties || {}, geometry: f.geometry, fallbackTitle: '' }));
         }
+        // Layers with many sub-layers (cfg.oneSearch) are searched in one request to keep the
+        // report quick. An area identify also answers "nothing" when the data is offline, so check that first.
+        async function esriAreaIdentify(cfg, lat, lon, r) {
+            const box = radiusToBbox(lat, lon, r * 1.5).join(',');   // identify misses points near the edge of its box
+            await limited(cfg.url, () => cfg.probe());
+            const q = new URLSearchParams({ f: 'json', geometry: box, geometryType: 'esriGeometryEnvelope', sr: '4326', tolerance: '0', mapExtent: box, imageDisplay: '600,600,96', returnGeometry: 'true', layers: `all:${cfg.sub.join(',')}` });
+            const d = await limited(cfg.url, () => fetchJson(`${cfg.url}/identify?${q}`, 25000));
+            return (d.results || []).map(x => ({ attributes: relabel(cfg, x.attributes || {}), geometry: esriToGeoJSON(x.geometry), sublayer: subName(cfg, x.layerName), fallbackTitle: x.value || '' })).filter(f => f.geometry);
+        }
         async function esriLayerNear(cfg, lat, lon, r) {
+            if (cfg.oneSearch) return esriAreaIdentify(cfg, lat, lon, r);
             // Each layer's display field (its name field) gives the feature titles, as identify does.
             const urls = cfg.type === 'feature' ? await (async () => {
                 const d = await esriDetails(cfg.url);
                 return [[cfg.url, '', d.displayField || '']];
-            })() : await (async () => {
+            })() : cfg.needsQuery && cfg.sub.length === 1 ? [[`${cfg.url}/${cfg.sub[0]}`, '', '']] : await (async () => {
                 const leaves = await esriLeafIds(cfg);
                 if (!leaves.length) throw new Error('service did not list its layers');
                 const all = await esriDetails(`${cfg.url}/layers`), by = {};
                 (all.layers || []).forEach(l => { by[l.id] = l; });
                 return leaves.filter(id => !isDecorationLayer((by[id] || {}).name)).map(id => [`${cfg.url}/${id}`, (by[id] || {}).name || '', (by[id] || {}).displayField || '']);
             })();
-            const parts = await Promise.all(urls.map(([u, name, df]) => limited(u, () => esriNear(u, lat, lon, r, a => ({ attributes: a, sublayer: name, fallbackTitle: df && !isBlank(a[df]) ? String(a[df]) : name })))));
+            const parts = await Promise.all(urls.map(([u, name, df]) => limited(u, () => esriNear(u, lat, lon, r, a => (cfg.omit && cfg.omit(a)) ? null : ({ geometry: cfg.positionOf ? cfg.positionOf(a) : null, attributes: relabel(cfg, a), sublayer: subName(cfg, name), fallbackTitle: df && !isBlank(a[df]) ? String(a[df]) : name })))));
             return parts.flat();
         }
         const esriDetailCache = {};
@@ -3310,11 +3501,12 @@
             const latlng = L.latLng(lat, lon), view = siteView(latlng);
             return Promise.all(cfgs.filter(cfg => !cfg.noIdentify).map(async (cfg) => {
                 let res = null;
-                for (let attempt = 1; attempt <= 2 && !res; attempt++) {
+                for (let attempt = 1; attempt <= 2 && !res && !cfg.siteOnly; attempt++) {
+                    if (attempt > 1) await new Promise(r => setTimeout(r, 1500));   // give a busy server a moment
                     try { res = Object.assign({ cfg, failed: false }, await layerNear(cfg, lat, lon)); }
                     catch (err) { console.warn(`1 km search failed for ${cfg.name} (attempt ${attempt}):`, err); }
                 }
-                if (!res && (cfg.type === 'wms' || cfg.type === 'esri')) {
+                if (!res && !cfg.needsQuery && (cfg.type === 'wms' || cfg.type === 'esri')) {
                     // Area search not possible: check at the site itself instead.
                     try {
                         const hits = await withTimeout(cfg.type === 'wms' ? identifyWms(cfg, latlng, view) : identifyEsri(cfg, latlng, view), 25000);
