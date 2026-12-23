@@ -1,18 +1,28 @@
-# FieldScreen: Environmental Screening Map
+# FieldScreen
 
 > **Live site:** https://unebanoon.github.io/stunning-octo-waffle/ · [Help](https://unebanoon.github.io/stunning-octo-waffle/help.html)
->
-> Version 1.3.1 adds the Canada.ca-style design, place/address and legal land description search, UTM and DMS, Use my location, shareable links, source-health flags, layer data dates, a government-data nearest-water search, the one-page screening report and CSV export, ATRIS Indigenous lands, Saskatchewan and Manitoba layers, the updated Overpass server list and the renamed BC water rights layer. Earlier sections below describe the original features.
 
-_Formerly "CER POC Environmental Map"._
+A browser-based map for early environmental screening of pipeline and energy sites in British Columbia, Alberta, Saskatchewan and Manitoba. It puts public federal and provincial data on one interactive map: pipelines and wells, species at risk, wildlife and fish habitat, water, protected areas, Indigenous lands, land use and wildfire. It also provides wildlife timing windows, dated satellite imagery and a printable screening report.
 
-A browser-based environmental decision-support tool for field and planning teams. The tool overlays pipeline infrastructure, species-at-risk critical habitat, provincial wildlife and water layers for BC and Alberta, wildlife timing restrictions, recent satellite imagery, and proximity data on an interactive map.
+FieldScreen is an independent proof of concept, not an official Government of Canada website. It is for screening only and does not replace field surveys, regulatory review or consultation.
 
-**This is a fully static single-page web app** — no backend, no build step, no API keys. It can be deployed to GitHub Pages, Netlify, S3, or any static host.
+**This is a fully static web app** — no backend, no build step, no API keys. It can be deployed to GitHub Pages, Netlify, S3, or any static host.
 
 ---
 
 ## Features
+
+### 👋 Welcome Screen
+Opens when you visit the map, with the main steps, where the data comes from and the limits of the tool. It shows once per browser session until **Don't show this again on this browser** is ticked. **About** in the header opens it again, and **Help** opens `help.html`.
+
+### 🔎 Find a Location
+One search box accepts:
+- **Places and addresses**, such as `Hinton AB` — Natural Resources Canada's geolocation service, with OpenStreetMap Nominatim as a labelled backup
+- **Decimal degrees**, **degrees-minutes-seconds** and **UTM** (NAD83)
+- **Legal land descriptions** in Alberta, Saskatchewan and Manitoba, such as `6-14-52-25-W5` — exact from the Alberta Township System and Manitoba's quarter-section grid (an LSD in Manitoba is placed within its quarter); calculated and marked approximate in Saskatchewan
+- **BC NTS grid descriptions**, such as `d-096-H/094-A-16` (see below)
+
+You can also click the map or press **Use my location**. The panel under the search box shows the site in decimal degrees, DMS, UTM and, where available, its legal land description.
 
 ### 🗺️ Base Maps
 Four switchable base layers (top-left layer control):
@@ -21,6 +31,8 @@ Four switchable base layers (top-left layer control):
 - **Terrain / Topo** — OpenTopoMap hillshade and contours (a legend explaining the terrain symbology appears top-right when this layer is active)
 - **Street Map** — OpenStreetMap
 
+The same control has **Grey out outside Canada**, on by default, which shades everything beyond the land border and the 12-nautical-mile territorial sea.
+
 ### 📐 Measurement Tools
 Draw and measure with the Leaflet Draw toolbar. Each finished shape keeps a permanent on-map label so distances can be verified at a glance:
 - **Polyline** — total length along a route or corridor (m / km)
@@ -28,29 +40,41 @@ Draw and measure with the Leaflet Draw toolbar. Each finished shape keeps a perm
 
 Labels update automatically when a shape is edited, supporting independent verification of company-reported distances.
 
-### 🗂 Map Layers (BC / Alberta / Federal overlays)
-A grouped checklist of 79 toggleable overlays. Each layer name ends with a **source** link to the publisher's page for its data (`BC_RECORDS`, `SOURCE_PAGES` or `infoUrl` in `index.html`). Each layer is tagged **BC**, **AB** or **CA** (national) for coverage. Active layers get a legend entry (top-right), one opacity slider controls them all, and a hint appears when a layer needs a closer zoom.
+### 🗂 Map Layers
+A grouped checklist of 79 layers. Each is tagged **BC**, **AB**, **SK**, **MB** or **CA** (national) for coverage, and its name ends with a **source** link to the publisher's page for its data (`BC_RECORDS`, `SOURCE_PAGES` or `infoUrl` in `index.html`). **Filter layers** narrows the list by name, theme, province or data provider.
 
-**Click the map** to list the features from every active layer at that point (bottom-left panel) — species, permit holder, licence number, protected-area name, and so on.
+Active layers get a legend entry (top-right) with the source and its data date. One opacity slider controls the image-based layers, and a hint appears when a layer needs a closer zoom. If a data service does not answer, the layer is flagged **Source unavailable** with a **Retry** button, so a blank map is not mistaken for nothing being there.
+
+**Click the map** to move the site there and list the features from the active image-based layers at that point (bottom-left panel) — species, permit holder, licence number, protected-area name, and so on. Layers drawn as individual features, such as wells, stations and some pipelines, open their own popup when clicked.
 
 | Group | Layers |
 |---|---|
-| 🛢 Pipelines & Energy | CER-regulated pipeline systems, CER pipeline incidents, AER-regulated pipelines (AB), BCER pipeline segments (permitted and applications), BCER rights-of-way, BCER facilities |
-| 🦌 Wildlife & Habitat | DFO aquatic critical habitat and species-at-risk distribution; BC Ungulate Winter Range, Wildlife Habitat Areas, boreal caribou habitat, caribou herds, CDC occurrences, OGMAs, federal critical habitat posted in BC; Alberta caribou ranges, grizzly zones, goat/sheep areas, Key Wildlife & Biodiversity Zones, sensitive birds, amphibians/reptiles, plant ranges |
-| 💧 Water & Wetlands | BC Freshwater Atlas streams and wetlands, water rights licences (points of diversion), aquifers, community and fisheries-sensitive watersheds; Alberta hydrography, merged wetland inventory, HUC watersheds, aquatic critical habitat, trout and grayling zones |
-| 🏞 Land, Access & Hazards | Protected areas (CPCAD, BC Parks, Alberta Parks), First Nations reserves, treaty lands and Métis settlements, BC invasive plant sites, Agricultural Land Reserve, remediation sites, Alberta Environmentally Significant Areas, current wildfires (BC and national CWFIS) |
+| Pipelines, wells and energy (9) | Federally regulated pipeline systems and pipeline incidents; BCER pipeline segments (permitted and applications), rights-of-way and facilities; AER-regulated pipelines (AB); Saskatchewan pipelines and flowlines, oil and gas wells |
+| Species at risk and critical habitat (8) | SARA critical habitat within 10 km of the site; federal critical habitat posted in BC, BC CDC occurrences; Alberta sensitive birds, amphibians and reptiles, kangaroo rat and swift fox, plant ranges; Saskatchewan rare and endangered species |
+| Fish and aquatic habitat (8) | DFO aquatic critical habitat and species-at-risk distribution; BC fisheries sensitive watersheds; Alberta aquatic critical habitat, trout and grayling zones |
+| Wildlife ranges and habitat (10) | BC Ungulate Winter Range, Wildlife Habitat Areas (approved and proposed), boreal caribou habitat, caribou herds; Alberta caribou ranges, grizzly zones, goat and sheep areas, Key Wildlife & Biodiversity Zones; Saskatchewan woodland caribou range |
+| Water, wetlands and groundwater (15) | Nearest water to the site, hydrometric stations; BC Freshwater Atlas streams and wetlands, community watersheds, water rights licences (points of diversion), aquifers, GWELLS wells; Alberta hydrography, wetland inventory, HUC watersheds; Saskatchewan hydrography, wetlands, groundwater sensitivity; Manitoba provincial waterways |
+| Parks, protected and conservation lands (12) | CPCAD (national); BC parks and Old Growth Management Areas; Alberta parks and Environmentally Significant Areas; Saskatchewan parks, conservation lands and Wildlife Habitat Protection Act lands; Manitoba parks, Wildlife Management Areas, refuges and special conservation areas |
+| Indigenous lands and treaties (9) | ATRIS reserve lands, historic treaties, modern treaties, claims and assertions, communities; BC reserves and treaty lands; Alberta reserves and Métis settlements |
+| Land use, heritage and site conditions (5) | Buildings within 1 km of the site; BC Agricultural Land Reserve, invasive plant sites, remediation sites; Saskatchewan heritage sensitive lands |
+| Wildfire (3) | Active wildland fires (national); BC current fire locations and perimeters |
 
-> Pipeline layers replace the earlier GDM Pipelines WMS, whose map tiles are not publicly accessible. The CER layer shows major systems as generalized routes; the AER layer is a 2022 snapshot. None of these are for locating pipe in the field.
+> The federal pipeline layer shows major systems as generalized routes; the AER layer is a 2022 snapshot. None of these are for locating pipe in the field.
 
-To add a layer, append one entry to `OVERLAY_GROUPS` in `index.html` — the checklist, legend and identify pick it up automatically.
+To add a layer, append one entry to `OVERLAY_GROUPS` in `index.html` — the checklist, legend, identify and report pick it up automatically. Give it a source page too: a `BC_RECORDS` entry for a BC layer, otherwise `SOURCE_PAGES` or `infoUrl`.
 
 ### 📄 Screening Report
 - One click searches every map layer for the site's province (BC, AB, SK or MB) plus all national layers within 1 km, grading each by its closest feature (at the site / 100 m / 500 m / 1 km), and runs SARA critical habitat, restricted activity periods, nearest water and nearest building; no need to turn anything on first
-- Distances are measured in the browser from features fetched by a bounding-box query (ArcGIS `query`, DataBC WFS); a layer that cannot be searched by area falls back to an identify at the site
+- Hydrometric stations are searched within 25 km and SARA critical habitat within 10 km
+- Distances are measured in the browser from features fetched by a bounding-box query (ArcGIS `query`, DataBC WFS); a layer that cannot be searched by area falls back to an identify at the site (Alberta base hydrography is display-only and is listed as not checked)
 - Province is decided by longitude for straight borders (both provinces checked within ~1.5 km) and by the Alberta Township System south of 53.85°N, where the BC–AB border follows the continental divide
 - Each layer is retried once and flagged "Source unavailable" if it still fails
 - Two satellite images of the site (Esri World Imagery): a 1 km overview and a ~300 m close-up, with the site marked, 100 m / 500 m / 1 km rings, a scale bar and north arrow. Drawn as SVG from map tiles, so they scale to the page and print to PDF
+- Shows its progress step by step while it builds, and lists the data date for every layer and check
 - Results grouped by theme with a count of layers that have features; print/PDF or CSV export
+
+### 🔗 Copy Link
+Copies a web address that opens the same site, map view, base map, layers and opacity. Your own map files, drawn shapes and satellite imagery are not included.
 
 ### 📂 Add Your Own Map File
 - Show a shapefile (`.zip`, or `.shp` + `.dbf` + `.prj` picked together), `.kml` or `.kmz` on the map, up to 50 MB per file
@@ -76,7 +100,7 @@ A layer under **Species at risk and critical habitat**. It queries the ECCC nati
 
 The popup shows: species common and scientific name, CH status badge, SARA listing, taxon group, population, site name, province, lead agency, polygon area, the recovery document and its status, a SARA Public Registry search link, and a collapsible raw-fields inspector.
 
-> For DFO-led aquatic species, turn on **DFO aquatic critical habitat** under Map Layers.
+> For DFO-led aquatic species, turn on **DFO aquatic critical habitat** under **Fish and aquatic habitat**.
 
 ### 🚧 Restricted Activity Periods (RAP)
 Looks up the wildlife, fisheries, and migratory-bird timing windows that apply to the site on a given date. All logic and reference data is bundled into the page — no API call.
@@ -93,10 +117,14 @@ Status icons: 🔴 Active · 🟡 Upcoming · 🟢 Ended. Each entry links to it
 
 > RAP windows are approximations for decision-support only. Always verify against the current authoritative source for the specific site and watershed.
 
-### 💧 Water Proximity
-Queries OpenStreetMap (Overpass API, with two fallback mirrors) for the nearest rivers, streams, ditches, drains, canals, lakes, reservoirs, wetlands, and springs within 1, 5, or 10 km. Up to 15 features sorted by distance, with a dashed line and a marker placed at the **nearest point** of the closest feature.
+Choose the query date and how many days ahead and back to include. The screening report runs this check for the site automatically.
 
-Distance is measured to the closest point on each feature's geometry — not its centroid — so a creek or ditch that runs close to the site is reported at its true distance. (Earlier centroid-based measurement could over-report the distance to long linear watercourses, e.g. reporting ~551 m when the watercourse actually passed within ~135 m.)
+### 💧 Nearest Water to the Site
+A map layer under **Water, wetlands and groundwater**. It searches outward from the site, up to 10 km, for the closest stream, river, lake, wetland or reservoir, draws a dashed line to it and re-runs when the site moves.
+
+It uses official hydrography: the BC Freshwater Atlas, Alberta base hydrography, Saskatchewan hydrography and Natural Resources Canada's Canadian Hydrospatial Network. OpenStreetMap is used only when no provincial source covers the site or none of them answers, and the result says so.
+
+Distance is measured to the closest point on each feature's geometry, not its centroid, so a creek that runs close to the site is reported at its true distance.
 
 ### 🏡 Buildings within 1 km
 A map layer under **Land use, heritage and site conditions**. Turn it on to draw every building, shelter and structure mapped in OpenStreetMap within 1 km of the site, with a dashed line to the nearest one. The legend gives the count within 100 m, 500 m and 1 km. It re-runs when you move the site, and the screening report runs it automatically.
@@ -105,14 +133,15 @@ A map layer under **Land use, heritage and site conditions**. Turn it on to draw
 Search a BC National Topographic System grid description, such as `d-096-H/094-A-16`, `96-H/94-A-16`, `H/94-A-16`, `094-A-16` or `094A16H096d`. Units and blocks are outlined from the provincial grid on DataBC (`WHSE_MINERAL_TENURE.MTA_COAL_GRID_UNIT_SP` / `_BLOCK_SP`, which share the petroleum and natural gas grid's corners); quarter units are split from their unit. The site panel and report show the BC description (down to the quarter unit) for any site in BC. If DataBC doesn't answer, the position is calculated from the grid definition with a fitted NAD27→NAD83 shift (within about 20 m).
 
 ### 📡 Hydrometric Stations (Water Survey of Canada)
-Queries the ECCC MSC GeoMet OGC API for WSC stream-flow and water-level gauges within 10 / 25 / 50 km. Shows active stations by default; untick **Active stations only** to include discontinued ones (grey). Popup shows station number, province, status, drainage area, real-time availability, and a link to the ECCC Water Office data page.
+A national map layer under **Water, wetlands and groundwater**, loaded for the current map view from regional zoom (level 7). Active stations are teal and discontinued ones grey. The popup shows station number, province, status, drainage area, real-time availability, and a link to the ECCC Water Office page. The screening report lists the 10 nearest stations within 25 km.
 
-> These are monitoring gauges, not water intakes. For licensed intakes in BC, use **Water rights licences (points of diversion)** under Map Layers.
+> These are monitoring gauges, not water intakes. For licensed intakes in BC, use **Water rights licences (points of diversion)**.
 
 ### 🔩 Groundwater Wells (BC GWELLS)
-Queries the BC GWELLS REST API for well records within 2 / 5 / 10 km. Every page of results is loaded before the nearest well is worked out; the map shows the 150 nearest. Popup shows well class, intended use, depth, diameter, yield, licence status, and a link to the full GWELLS record.
+A BC map layer under **Water, wetlands and groundwater**, loaded for the current map view when zoomed in (level 13), up to 1,000 wells at a time. The popup shows well class, intended use, depth, diameter, yield, licence status, and a link to the full GWELLS record. The screening report lists the 10 nearest wells within 1 km.
 
-> Coverage: British Columbia only.
+### 📊 Analytics and Privacy
+The map and help pages use Google Analytics, which sets cookies, to count visits. Site coordinates and the map files you add are not sent to it.
 
 ---
 
@@ -120,11 +149,13 @@ Queries the BC GWELLS REST API for well records within 2 / 5 / 10 km. Every page
 
 ```
 stunning-octo-waffle/
-├── index.html       # Single-page static site (Leaflet, vanilla JS)
+├── index.html       # The map: HTML, CSS and vanilla JS in one file
+├── help.html        # Help page
+├── vendor/          # Map-file readers and the Canada outline (see vendor/README.md)
 └── README.md
 ```
 
-That's it. Open `index.html` in a browser, or deploy it anywhere that serves static files.
+Deploy these files together anywhere that serves static files.
 
 **External services called directly from the browser:**
 | Service | What it provides | CORS required |
@@ -132,20 +163,30 @@ That's it. Open `index.html` in a browser, or deploy it anywhere that serves sta
 | `server.arcgisonline.com` | Esri World Imagery base tiles | No (image tiles) |
 | `tiles.maps.eox.at` | EOX Sentinel-2 Cloudless tiles | No (image tiles) |
 | `gibs.earthdata.nasa.gov` | NASA GIBS dated satellite imagery | No (image tiles) |
-| `services5.arcgis.com` (CER) | CER pipeline systems, incidents; AER pipelines | Yes |
-| `openmaps.gov.bc.ca` | BC DataBC WMS overlays | No (tiles; identify uses JSONP) |
-| `geospatial.alberta.ca` | Alberta overlays (ArcGIS MapServer) | Yes (identify, legend) |
-| `egisp.dfo-mpo.gc.ca` | DFO aquatic critical habitat and distribution | Yes (identify, legend) |
-| `cwfis.cfs.nrcan.gc.ca` | National wildfire hotspots and perimeters | Yes (identify) |
-| `tile.opentopomap.org`, `tile.openstreetmap.org` | Base map tiles | No |
-| `maps-cartes.ec.gc.ca/arcgis/.../CriticalHabitat` | ECCC SARA Critical Habitat REST | Yes |
-| `overpass-api.de` (+ `overpass.private.coffee`, `overpass.kumi.systems`) | OpenStreetMap proximity queries | Yes |
-| `api.weather.gc.ca` | ECCC MSC GeoMet — WSC stations | Yes |
+| `services5.arcgis.com` | Federally regulated pipeline systems and incidents; AER pipelines | Yes |
+| `openmaps.gov.bc.ca` | BC DataBC WMS overlays; WFS for the report, nearest water and the NTS grid | No (tiles; data queries use JSONP) |
+| `catalogue.data.gov.bc.ca` | BC Data Catalogue — data dates | Yes |
 | `apps.nrs.gov.bc.ca/gwells` | BC GWELLS groundwater wells | Yes |
+| `geospatial.alberta.ca` | Alberta overlays, hydrography and Alberta Township System | Yes (data queries, legend) |
+| `gis.saskatchewan.ca` | Saskatchewan overlays and hydrography | Yes (data queries, legend) |
+| `services.arcgis.com` | Manitoba overlays | Yes |
+| `maps.ducks.ca` | Manitoba quarter-section grid | Yes |
+| `geo.sac-isc.gc.ca` | ATRIS Indigenous lands and treaties | Yes (data queries, legend) |
+| `egisp.dfo-mpo.gc.ca` | DFO aquatic critical habitat and distribution | Yes (data queries, legend) |
+| `maps-cartes.ec.gc.ca` | ECCC SARA critical habitat and CPCAD protected areas | Yes (data queries, legend) |
+| `maps-cartes.services.geo.ca` | NRCan Canadian Hydrospatial Network | Yes |
+| `geoserver.cwfif.nrcan.gc.ca` | NRCan active wildland fires | Yes (data queries) |
+| `api.weather.gc.ca` | ECCC MSC GeoMet — WSC stations | Yes |
+| `www.geolocator.api.geo.ca` | NRCan place and address search | Yes |
+| `nominatim.openstreetmap.org` | Backup place and address search | Yes |
+| `ovp.dresel.systems`, `maps.vk.com`, `overpass.private.coffee`, `overpass-api.de` | OpenStreetMap buildings, and water where needed (Overpass servers, tried in that order) | Yes |
+| `tile.opentopomap.org`, `tile.openstreetmap.org` | Base map tiles | No |
+| `services.sentinel-hub.com` | Optional Sentinel Hub imagery, with the user's own instance ID | No (image tiles) |
+| `www.googletagmanager.com` | Google Analytics | No |
 
-If any of these services stop sending the right CORS headers, that particular feature will fail with a clear error in the browser console. Image-tile services (base maps, WMS overlays, satellite imagery) do not require CORS.
+If any of these services stop sending the right CORS headers, that particular feature will fail; the map flags the layer or check, and the browser console has the details. Image-tile services (base maps, WMS overlays, satellite imagery) do not require CORS.
 
-Libraries are loaded from CDNs: Leaflet, Leaflet.draw, Esri Leaflet (for ArcGIS layers) and Font Awesome.
+Libraries are loaded from CDNs: Leaflet, Leaflet.draw, Esri Leaflet (for ArcGIS layers) and Font Awesome, plus the Lato and Noto Sans fonts from Google Fonts. The map-file readers are served from `vendor/`.
 
 ---
 
@@ -186,39 +227,40 @@ That's it. There is no build step, no Node, no Python.
 | Sentinel-2 Cloudless | EOX IT Services / Copernicus | Modified Copernicus Sentinel data, free |
 | OpenTopoMap | OpenTopoMap contributors | CC-BY-SA |
 | OpenStreetMap | OpenStreetMap contributors | ODbL |
-| CER pipeline systems, incidents | Canada Energy Regulator | Open Government Licence — Canada |
-| AER-regulated pipelines | Alberta Energy Regulator (hosted by CER) | AER terms of use |
+| AER-regulated pipelines | Alberta Energy Regulator | AER terms of use |
 | BC overlays (BCER, wildlife, water, land) | Province of British Columbia — DataBC | Open Government Licence — BC (BCER layers: BCER Open Data Licence) |
 | Alberta overlays | Government of Alberta | Open Government Licence — Alberta |
 | DFO aquatic critical habitat, distribution | Fisheries and Oceans Canada | Open Government Licence — Canada |
 | Protected areas (CPCAD) | Environment and Climate Change Canada | Open Government Licence — Canada |
-| Wildfire hotspots, perimeters | Natural Resources Canada (CWFIS) | Open Government Licence — Canada |
+| Active wildland fires | Natural Resources Canada (CWFIF) | Open Government Licence — Canada |
 | Dated satellite imagery | NASA EOSDIS GIBS | Free and open |
 | SARA Critical Habitat | Environment and Climate Change Canada | Open Government Licence — Canada |
 | WSC Hydrometric Stations | ECCC MSC GeoMet | Open Government Licence — Canada |
 | BC Groundwater Wells | Province of British Columbia — GWELLS | Open Government Licence — BC |
+| Buildings, backup water and place search | OpenStreetMap contributors | ODbL |
+| Federally regulated pipelines, Saskatchewan, Manitoba, ATRIS, Canadian Hydrospatial Network | See each layer's **source** link | See each provider's terms |
 
 ---
 
 ## Limitations
 
 - **Overlays are for screening, not legal boundaries.** Layers come straight from the publishing agency and can lag the authoritative record. Confirm critical habitat against the recovery strategy and timing or setback conditions against the project's approvals.
-- **Pipeline layers are indicative.** CER systems are generalized, the AER layer is a 2022 snapshot, and none of them replace a locate.
+- **Pipeline layers are indicative.** Federally regulated systems are generalized, the AER layer is a 2022 snapshot, and none of them replace a locate.
 - **Satellite imagery is 30 m at best** from the no-account source, with an 8–10 day delay. Use Sentinel Hub (own account) for 10 m.
-- **Identify on BC layers** uses JSONP because DataBC sends no CORS headers; if DataBC disables JSONP those layers will still draw but not list attributes.
-- **SARA CH coverage:** The radius search uses the ECCC national dataset. DFO aquatic critical habitat is a separate overlay under Map Layers.
+- **BC data queries** use JSONP because DataBC sends no CORS headers; if DataBC disables JSONP, BC layers will still draw, but clicking the map, the report and the BC part of nearest water will not return their features.
+- **SARA CH coverage:** The radius search uses the ECCC national dataset. DFO aquatic critical habitat is a separate layer under Fish and aquatic habitat.
 - **RAP windows:** Broad approximations of ECCC, DFO, and provincial guidance. Region boundaries are coarse. Verify against the authoritative source for the specific site.
 - **BC GWELLS coverage:** British Columbia only.
-- **OSM data quality:** Water and building results depend on OSM completeness, which varies in rural and remote areas.
+- **OSM data quality:** Building results, and water results where OSM is the fallback, depend on OSM completeness, which varies in rural and remote areas.
 - **CORS dependency:** All third-party API calls run in the browser. If a service revokes CORS access, that feature fails (the base maps and any WMS tile layers will still work since image tags don't require CORS).
 
 ---
 
 ## Usage Tips
 
-- **Set your site** by clicking on the map or by entering decimal-degree coordinates (`lat, lon`) in the Lat/Lon field and pressing **Set Target** or Enter. Clicks made while drawing a measurement do not move the target.
+- **Set your site** by clicking on the map or by typing a place, address, coordinates or legal land description in **Find a location** and pressing **Search** or Enter. Clicks made while drawing a measurement do not move the site.
 - **On a phone or tablet**, the tools panel is hidden; open it with the round layers button at the bottom-right.
 - **Recenter** the map using the crosshairs button.
-- Use **Clear All Layers** to reset overlays and drawn shapes without moving the target marker.
-- Each section has its own **×** clear button so layers can be removed individually.
+- Use **Clear all layers** to remove map layers, imagery, your own files, timing-window results and drawn shapes without moving the site.
+- The tool sections fold open and closed, and your browser remembers which ones you left open. A badge on each heading shows what is on. **Turn off all map layers** clears only the map layers; satellite imagery, timing windows and each file you add have their own **×** button.
 - If SARA species appear as "Unknown species", ECCC has changed its field names again — the collapsible **raw fields inspector** in each popup shows what the service now returns.
