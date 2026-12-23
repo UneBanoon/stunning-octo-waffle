@@ -543,7 +543,7 @@
 
     <footer id="gc-footer">
         <strong>FieldScreen</strong>
-        <span class="notice-long">Data: CER, ECCC, DFO, NRCan, CIRNAC, Province of BC, Government of Alberta, Government of Saskatchewan, Government of Manitoba, NASA, OpenStreetMap contributors</span>
+        <span class="notice-long">Data: CER, AER, ECCC, DFO, NRCan, CIRNAC, Province of BC, Government of Alberta, Government of Saskatchewan, Government of Manitoba, NASA, OpenStreetMap contributors</span>
         <span class="notice">Independent proof of concept. Not an official Government of Canada website. For screening only.</span>
     </footer>
 
@@ -632,6 +632,7 @@
             'https://overpass.private.coffee/api/interpreter',          // private.coffee, global
             'https://overpass-api.de/api/interpreter',                  // FOSSGIS main instance
         ];
+        const AER_DATA_PAGE = 'https://www.aer.ca/data-and-performance-reports/activity-and-data/spatial-data';
         const CER_AGOL  = 'https://services5.arcgis.com/vNzamREXvX2WcX6d/arcgis/rest/services';
         const AB_GIS    = 'https://geospatial.alberta.ca/titan/rest/services';
         const BC_WMS    = 'https://openmaps.gov.bc.ca/geo/pub';
@@ -857,6 +858,11 @@
 
         const PIPE_COLORS = { Gas: '#facc15', Liquid: '#f43f5e' };
         const AER_STATUS_COLORS = { Operating: '#fb923c', Permitted: '#38bdf8', Discontinued: '#a8a29e', Abandoned: '#78716c', Removed: '#57534e' };
+        const AER_WELL_COLORS = { Suspension: '#f59e0b', Abandoned: '#57534e', RecCertified: '#0284c7', RecExempt: '#0284c7', Cancelled: '#e5e7eb' };
+        const AER_SCHEME_COLORS = { 'Conventional ER': '#2563eb', 'In Situ': '#b45309', 'Oil Sands Mining': '#111827' };
+        // AER layers are read from data/aer (see createAerLayer). label names a record, color styles it.
+        const aer = (id, name, set, shape, extra) => Object.assign({ id, name, region: 'AB', type: 'points', source: 'Alberta Energy Regulator', aerSet: set, shape, title: ['Record name'], nearRadius: 1000,
+            create: createAerLayer, near: aerNear, loadDate: aerDataDate, probe: () => aerProbe(set), identify: shape === 'polygon' ? aerIdentify : null, infoUrl: AER_DATA_PAGE }, extra || {});
         const fmtEpoch = (v) => (v ? toInputDate(new Date(v)) : '');
         const popupTable = (rows) => `<table>${rows.filter(r => r[1] !== null && r[1] !== undefined && String(r[1]).trim() !== '').map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>`;
 
@@ -877,15 +883,43 @@
                 bc('bc_pipe_appl', 'BCER pipeline segments (applications)', 'WHSE_MINERAL_TENURE.OG_PIPELINE_SEGMENT_APPL_SP', { minZoom: 9, title: ['PROPONENT'] }),
                 bc('bc_row', 'BCER pipeline rights-of-way (permitted)', 'WHSE_MINERAL_TENURE.OG_PIPELINE_AREA_PERMIT_SP', { minZoom: 11, title: ['PROPONENT'] }),
                 bc('bc_fac', 'BCER oil & gas facilities (permitted)', 'WHSE_MINERAL_TENURE.OG_FACILITY_LOCATNS_PERMIT_SP', { minZoom: 9, title: ['FACILITY_NAME', 'PROPONENT'] }),
-                { id: 'aer_pipe', name: 'AER-regulated pipelines', region: 'AB', type: 'feature', source: 'Alberta Energy Regulator (hosted by CER)', title: ['COMP_NAME'],
-                  url: `${CER_AGOL}/AER_Regulated_Pipelines_v1/FeatureServer/0`, minZoom: 12,
-                  fields: ['OBJECTID', 'LIC_LI_NO', 'COMP_NAME', 'SEG_STATUS', 'SUBSTANCE1', 'OUT_DIAMET', 'PIPE_MAOP', 'H2S_CONT', 'PIP_MATERL', 'FROM_FAC', 'FROM_LOC', 'TO_FAC', 'TO_LOC', 'SEG_LENGTH'],
-                  style: (f) => ({ color: AER_STATUS_COLORS[f.properties.SEG_STATUS] || '#fb923c', weight: 2.5, opacity: 0.95 }),
-                  legend: Object.entries(AER_STATUS_COLORS).map(([label, line]) => ({ line, label })),
-                  note: 'Provincially regulated lines; snapshot loaded 2022.',
-                  popup: (p) => `<div class="info-popup"><h4>${esc(p.COMP_NAME)}</h4><div class="sub">Licence / line ${esc(p.LIC_LI_NO)}</div>${popupTable([['Status', p.SEG_STATUS], ['Substance', p.SUBSTANCE1], ['Outside dia.', p.OUT_DIAMET ? p.OUT_DIAMET + ' mm' : ''], ['MAOP', p.PIPE_MAOP ? p.PIPE_MAOP + ' kPa' : ''], ['H₂S', p.H2S_CONT && p.H2S_CONT !== '0' ? p.H2S_CONT + ' mol/kmol' : ''], ['Material', p.PIP_MATERL], ['From', [p.FROM_FAC, p.FROM_LOC].filter(Boolean).join(' — ')], ['To', [p.TO_FAC, p.TO_LOC].filter(Boolean).join(' — ')], ['Segment length', p.SEG_LENGTH ? p.SEG_LENGTH + ' km' : '']])}<div class="popup-footer">Source: Alberta Energy Regulator (2022 snapshot).</div></div>` },
+                aer('aer_pipe', 'AER-regulated pipelines', 'pipelines', 'line', { minZoom: 12, label: a => `${a['Company'] || 'Pipeline'}, line ${a['Licence and line']}`,
+                  color: a => AER_STATUS_COLORS[a['Status']] || '#fb923c', legend: Object.entries(AER_STATUS_COLORS).map(([label, line]) => ({ line, label })),
+                  note: 'Provincially regulated lines. Not for locating pipe.' }),
+                aer('aer_inst', 'AER pipeline installations', 'installations', 'point', { minZoom: 9, label: a => `${a['Type'] || 'Installation'}, licence ${a['Licence']}`,
+                  color: a => (a['Status'] === 'Operating' ? '#ea580c' : '#78716c'), legend: [{ dot: '#ea580c', label: 'Operating' }, { dot: '#78716c', label: 'Any other status' }],
+                  note: 'Pump, compressor, meter and regulator stations, tank farms and line heaters.' }),
+                aer('aer_wells', 'AER wells (ST37)', 'wells', 'point', { minZoom: 13, label: a => `Well licence ${a['Licence']}`,
+                  color: a => AER_WELL_COLORS[a['Licence status']] || '#16a34a', legend: [{ dot: '#16a34a', label: 'Issued, amended or re-entered' }, { dot: '#f59e0b', label: 'Suspended' }, { dot: '#57534e', label: 'Abandoned' }, { dot: '#0284c7', label: 'Reclamation certified or exempt' }, { dot: '#e5e7eb', label: 'Licence cancelled' }],
+                  note: 'Surface hole of every licensed well.' }),
+                aer('aer_abnd', 'AER abandoned wells', 'abandoned', 'point', { minZoom: 12, label: a => `Abandoned well, licence ${a['Licence']}`,
+                  color: a => (/^Revised/.test(a['Location source']) ? '#d946ef' : '#1f2937'), legend: [{ dot: '#1f2937', label: 'Abandoned well' }, { dot: '#d946ef', label: 'Revised location' }],
+                  note: 'The AER last updated this file in January 2025. Use AER wells (ST37) for current licence status.' }),
+                aer('aer_fac', 'AER facilities (ST102)', 'facilities', 'point', { minZoom: 13, label: a => a['Name'] || a['Facility ID'],
+                  color: a => ({ Active: '#7c3aed', New: '#7c3aed' }[a['Status']] || '#a8a29e'), legend: [{ dot: '#7c3aed', label: 'Active or new' }, { dot: '#a8a29e', label: 'Suspended, abandoned or other' }] }),
+                aer('aer_release', 'AER release incidents', 'releases', 'point', { minZoom: 12, label: a => `Release ${a['Incident']}, ${a['Date'] || 'no date'}`,
+                  color: () => '#dc2626', legend: [{ dot: '#dc2626', label: 'Spill or release' }], note: 'Placed by legal land description, so locations are approximate.' }),
+                aer('aer_complaint', 'AER complaint incidents', 'complaints', 'point', { minZoom: 11, label: a => `Complaint ${a['Incident']}, ${a['Date'] || 'no date'}`,
+                  color: () => '#ca8a04', legend: [{ dot: '#ca8a04', label: 'Public complaint' }], note: 'Placed by legal land description, so locations are approximate.' }),
+                aer('aer_coal', 'AER coal mines and permits', 'coal', 'polygon', { minZoom: 8, label: a => `${a['Mine'] || 'Unnamed mine'} (${a['Record'].toLowerCase()}${a['Permit'] ? ` ${a['Permit']}` : ''})`,
+                  color: a => (a['Record'] === 'Permit' ? '#e11d48' : '#44403c'), legend: [{ fill: 'rgba(68,64,60,0.35)', line: '#44403c', label: 'Mine, mostly historical' }, { fill: 'rgba(225,29,72,0.2)', line: '#e11d48', label: 'Mine permit' }],
+                  note: 'About half of the mines are drawn as a symbol because their extent was never mapped.' }),
                 sk('sk_pipe', 'Pipelines and flowlines', 'Economy/Pipelines', { sub: [0, 1], minZoom: 9 }),
                 sk('sk_wells', 'Oil and gas wells', 'Petroleum', { sub: [0], minZoom: 12, title: ['WELL_NAME', 'WELL_ID'] }),
+            ] },
+            { id: 'aer_admin', title: 'AER approvals, orders and areas', layers: [
+                aer('aer_rtf', 'Temporary field authorizations (Public Lands Act)', 'rtf', 'polygon', { minZoom: 12, label: a => `${a['Disposition']}, ${a['Purpose']}`,
+                  color: a => (a['Expires'] && a['Expires'] < toInputDate(new Date()) ? '#a8a29e' : '#0d9488'), legend: [{ fill: 'rgba(13,148,136,0.3)', line: '#0d9488', label: 'Current' }, { fill: 'rgba(168,162,158,0.35)', line: '#a8a29e', label: 'Past its expiry date' }] }),
+                aer('aer_scheme', 'Scheme approvals', 'schemes', 'polygon', { minZoom: 7, label: a => `${a['Scheme']}, ${a['Name'] || a['Holder'] || a['Kind']}`,
+                  color: a => AER_SCHEME_COLORS[a['Kind']] || '#ca8a04', legend: [{ fill: 'rgba(37,99,235,0.25)', line: '#2563eb', label: 'Enhanced recovery' }, { fill: 'rgba(180,83,9,0.25)', line: '#b45309', label: 'In situ oil sands' }, { fill: 'rgba(17,24,39,0.3)', line: '#111827', label: 'Oil sands mining' }, { fill: 'rgba(202,138,4,0.25)', line: '#ca8a04', label: 'Other (PBR)' }] }),
+                aer('aer_oilsands', 'Oil sands areas and surface mineable area', 'oilsands', 'polygon', { label: a => a['Name'], color: a => (/^Surface/.test(a['Kind']) ? '#111827' : '#92400e'),
+                  legend: [{ fill: 'rgba(146,64,14,0.2)', line: '#92400e', label: 'Oil sands area' }, { fill: 'rgba(17,24,39,0.25)', line: '#111827', label: 'Surface mineable area' }] }),
+                aer('aer_field', 'Field orders', 'fields', 'polygon', { minZoom: 6, label: a => `${a['Field']} field`, color: () => '#65a30d', legend: [{ fill: 'rgba(101,163,13,0.2)', line: '#65a30d', label: 'Field' }] }),
+                aer('aer_strike', 'Strike areas', 'strikes', 'polygon', { minZoom: 6, label: a => `${a['Strike area']} strike area`, color: () => '#0891b2', legend: [{ fill: 'rgba(8,145,178,0.2)', line: '#0891b2', label: 'Strike area' }] }),
+                aer('aer_pool', 'Pool orders', 'pools', 'polygon', { minZoom: 11, label: a => `${a['Field']}, ${a['Pool']}`, color: () => '#c026d3', legend: [{ fill: 'rgba(192,38,211,0.2)', line: '#c026d3', label: 'Pool' }], note: 'Pools are deep underground and often overlap.' }),
+                aer('aer_subsurf', 'Subsurface orders, development entities and control wells', 'subsurface', 'polygon', { label: a => `${a['Name']} (${a['Kind'].toLowerCase()})`,
+                  color: a => ({ 'Subsurface order': '#4f46e5', 'Development entity': '#be123c' }[a['Kind']] || '#0f766e'), legend: [{ fill: 'rgba(79,70,229,0.2)', line: '#4f46e5', label: 'Subsurface order' }, { fill: 'rgba(190,18,60,0.2)', line: '#be123c', label: 'Development entity' }, { fill: 'rgba(15,118,110,0.25)', line: '#0f766e', label: 'Control well zone' }] }),
+                aer('aer_ops', 'AER operational areas', 'areas', 'polygon', { label: a => a['Name'], color: () => '#1d4ed8', legend: [{ fill: 'rgba(29,78,216,0.15)', line: '#1d4ed8', label: 'Operational area' }] }),
             ] },
             { id: 'sar', title: 'Species at risk and critical habitat', layers: [
                 { id: 'sara_ch', name: 'SARA critical habitat within 10 km of the site', region: 'CA', type: 'site', create: createSaraLayer, source: 'Environment and Climate Change Canada',
@@ -1027,7 +1061,8 @@
         const SOURCE_PAGES = {
             cer_pipe: 'https://www.cer-rec.gc.ca/en/safety-environment/industry-performance/interactive-pipeline/',
             cer_inc: 'https://open.canada.ca/data/en/dataset/7dffedc4-23fa-440c-a36d-adf5a6cc09f1',
-            aer_pipe: 'https://www1.aer.ca/productcatalogue/557.html',
+            aer_wells: 'https://www.aer.ca/data-and-performance-reports/statistical-reports/st37',
+            aer_fac: 'https://www.aer.ca/data-and-performance-reports/statistical-reports/st102',
             dfo_ch: 'https://open.canada.ca/data/en/dataset/db177a8c-5d7d-49eb-8290-31e6a45d786c',
             dfo_dist: 'https://open.canada.ca/data/en/dataset/e0fabad5-9379-4077-87b9-5705f28c490b',
             cpcad: 'https://www.canada.ca/en/environment-climate-change/services/national-wildlife-areas/protected-conserved-areas-database.html',
@@ -1278,12 +1313,12 @@
         }
 
         async function identifyAt(latlng) {
-            const targets = activeOverlays().filter(s => s.cfg.type !== 'feature' && s.cfg.type !== 'points' && s.cfg.type !== 'site' && !s.cfg.noIdentify);
+            const targets = activeOverlays().filter(s => s.cfg.identify || (s.cfg.type !== 'feature' && s.cfg.type !== 'points' && s.cfg.type !== 'site' && !s.cfg.noIdentify));
             if (!targets.length) { hideIdentify(); return; }
             const seq = ++identifySeq;
             showIdentify('Features at clicked point', `<div class="identify-empty">Checking ${targets.length} active layer${targets.length === 1 ? '' : 's'}…</div>`);
             const results = await Promise.all(targets.map(s =>
-                (s.cfg.type === 'wms' ? identifyWms(s.cfg, latlng) : identifyEsri(s.cfg, latlng))
+                (s.cfg.identify ? s.cfg.identify(s.cfg, latlng) : s.cfg.type === 'wms' ? identifyWms(s.cfg, latlng) : identifyEsri(s.cfg, latlng))
                     .then(hits => ({ cfg: s.cfg, hits }))
                     .catch(err => { console.warn(`Identify failed for ${s.cfg.name}:`, err); return { cfg: s.cfg, hits: [], failed: true }; })));
             if (seq !== identifySeq) return; // a newer click superseded this one
@@ -2112,6 +2147,126 @@
         async function incidentDataDate(cfg) {
             const { fileDate } = await loadIncidents();
             return fileDate ? { text: fileDate, how: 'date of the CER incident file', url: layerInfoUrl(cfg) } : notPublished(cfg);
+        }
+
+        // ── AER SPATIAL DATA ─────────────────────────────────────────────────
+        // data/aer holds copies of the AER's shapefiles, written by scripts/update_aer_data.py, which describes the
+        // format. Large layers are cut into cells so that only the area in view is loaded.
+        const AER_DIR = 'data/aer', AER_SCALE = 1e5;
+        const aerFiles = new Map();   // path → promise of its records, most recently used last
+        let aerIndexPromise = null;
+        function aerIndex() {
+            if (!aerIndexPromise) aerIndexPromise = fetchJson(`${AER_DIR}/index.json`, 30000).catch(err => { aerIndexPromise = null; throw err; });
+            return aerIndexPromise;
+        }
+        const aerProbe = async (set) => { if (!(await aerIndex()).layers[set]) throw new Error('layer missing from the data folder'); };
+        function aerFile(path, shape, columns) {
+            let p = aerFiles.get(path);
+            if (p) aerFiles.delete(path);
+            else {
+                p = fetchJson(`${AER_DIR}/${path}`, 60000).then(rows => rows.map(r => aerRecord(r, shape, columns)));
+                p.catch(() => aerFiles.delete(path));
+            }
+            aerFiles.set(path, p);
+            if (aerFiles.size > 80) aerFiles.delete(aerFiles.keys().next().value);
+            return p;
+        }
+        // → { id, paths: [[[lon, lat], …], …], box: [w, s, e, n], attributes }
+        function aerRecord([id, geom, ...values], shape, columns) {
+            const paths = (shape === 'point' ? [geom] : geom).map(flat => {
+                const pts = []; let x = 0, y = 0;
+                for (let i = 0; i < flat.length; i += 2) { x += flat[i]; y += flat[i + 1]; pts.push([x / AER_SCALE, y / AER_SCALE]); }
+                return pts;
+            });
+            const box = [Infinity, Infinity, -Infinity, -Infinity];
+            for (const pts of paths) for (const [x, y] of pts) { box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y); }
+            const attributes = {};
+            columns.forEach((c, i) => { if (values[i]) attributes[c] = values[i]; });
+            return { id, paths, box, attributes };
+        }
+        // Records whose bounding box touches the given one.
+        async function aerInBox(cfg, [w, s, e, n]) {
+            const index = await aerIndex(), info = index.layers[cfg.aerSet];
+            if (!info) throw new Error('layer missing from the data folder');
+            let names = ['all'];
+            if (info.cells) {
+                const have = info.cellSet || (info.cellSet = new Set(info.cells)), [cw, ch] = index.cell;
+                names = [];
+                for (let x = Math.floor(w / cw); x <= Math.floor(e / cw); x++) for (let y = Math.floor(s / ch); y <= Math.floor(n / ch); y++) if (have.has(`${x}_${y}`)) names.push(`${x}_${y}`);
+            }
+            const files = await Promise.all(names.map(c => aerFile(`${cfg.aerSet}/${c}.json`, cfg.shape, info.columns)));
+            const out = new Map();
+            for (const recs of files) for (const r of recs) if (r.box[0] <= e && r.box[2] >= w && r.box[1] <= n && r.box[3] >= s) out.set(r.id, r);
+            return [...out.values()];
+        }
+        // Even-odd test over every ring, so holes and separate parts both work.
+        function aerContains(rec, lat, lon) {
+            let inside = false;
+            for (const ring of rec.paths) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                const [xi, yi] = ring[i], [xj, yj] = ring[j];
+                if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
+            }
+            return inside;
+        }
+        const aerHit = (cfg, rec, dist) => ({ attributes: Object.assign({ 'Record name': cfg.label(rec.attributes) }, rec.attributes), fallbackTitle: '', dist });
+        async function aerNear(cfg, lat, lon) {
+            const recs = await aerInBox(cfg, radiusToBbox(lat, lon, cfg.nearRadius));
+            return recs.map(r => aerHit(cfg, r, cfg.shape === 'point' ? haversine(lat, lon, r.paths[0][0][1], r.paths[0][0][0])
+                : cfg.shape === 'polygon' && aerContains(r, lat, lon) ? 0 : nearestPointOnGeometry(lat, lon, { type: 'MultiLineString', coordinates: r.paths }).dist))
+                .filter(h => h.dist <= cfg.nearRadius).sort((a, b) => a.dist - b.dist);
+        }
+        async function aerIdentify(cfg, latlng) {
+            const { lat, lng } = latlng;
+            return (await aerInBox(cfg, [lng, lat, lng, lat])).filter(r => aerContains(r, lat, lng)).map(r => aerHit(cfg, r, 0));
+        }
+        async function aerDataDate(cfg) {
+            const info = (await aerIndex()).layers[cfg.aerSet];
+            return info && info.fileDate ? { text: info.fileDate, how: 'date of the AER file', url: layerInfoUrl(cfg) } : notPublished(cfg);
+        }
+        function aerPopup(cfg, recs) {
+            const table = (r) => popupTable(Object.entries(r.attributes));
+            const body = recs.length === 1 ? `<h4>${esc(cfg.label(recs[0].attributes))}</h4>${table(recs[0])}`
+                : `<h4>${recs.length} records at this location</h4>${recs.map(r => `<details class="inc-one"><summary>${esc(cfg.label(r.attributes))}</summary>${table(r)}</details>`).join('')}`;
+            return `<div class="info-popup inc-popup">${body}<div class="popup-footer">Source: Alberta Energy Regulator. This is a copy, not an official version. Blank fields are left out.</div></div>`;
+        }
+        // Points and lines open a popup. Polygons overlap, so a map click lists them in the identify panel instead.
+        function createAerLayer(cfg) {
+            const group = L.layerGroup(), drawn = new Map();
+            let seq = 0, timer = null;
+            const clear = () => { group.clearLayers(); drawn.clear(); };
+            const popupOpts = () => ({ maxWidth: Math.min(340, map.getSize().x - 120), autoPanPaddingTopLeft: [60, 10], autoPanPaddingBottomRight: [map.getSize().x > 800 ? legendDiv.offsetWidth + 20 : 10, 10] });
+            const draw = (recs) => {
+                const first = recs[0], color = cfg.color(first.attributes), latlngs = first.paths.map(p => p.map(([x, y]) => [y, x]));
+                if (cfg.shape === 'polygon') return L.polygon(latlngs, { color, weight: 1.5, fillColor: color, fillOpacity: 0.2, interactive: false });
+                const shape = cfg.shape === 'line' ? L.polyline(latlngs, { color, weight: 2.5, opacity: 0.95 })
+                    : L.circleMarker(latlngs[0][0], { radius: recs.length > 1 ? 7 : 5, color: '#fff', weight: 1.5, fillColor: color, fillOpacity: 0.9 });
+                return shape.bindPopup(() => aerPopup(cfg, recs), popupOpts());
+            };
+            const load = async () => {
+                if (!map.hasLayer(group)) return;
+                const my = ++seq;
+                if (cfg.minZoom && map.getZoom() < cfg.minZoom) { clear(); return; }
+                const b = map.getBounds();
+                try {
+                    const recs = await aerInBox(cfg, [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
+                    if (my !== seq || !map.hasLayer(group)) return;
+                    // Records at exactly the same point share one dot.
+                    const want = new Map();
+                    for (const r of recs) { const k = cfg.shape === 'point' ? r.paths[0][0].join() : r.id; if (want.has(k)) want.get(k).push(r); else want.set(k, [r]); }
+                    // Keep what is already drawn, so an open popup survives a pan.
+                    for (const [k, l] of drawn) if (!want.has(k)) { group.removeLayer(l); drawn.delete(k); }
+                    for (const [k, list] of want) if (!drawn.has(k)) { const l = draw(list); drawn.set(k, l); group.addLayer(l); }
+                    for (let i = 0; i < 3; i++) group.fire('tileload');
+                } catch (err) {
+                    console.warn(`${cfg.name} failed to load:`, err);
+                    if (my === seq) for (let i = 0; i < 2; i++) group.fire('requesterror', { message: err.message });
+                }
+            };
+            const refresh = () => { clearTimeout(timer); timer = setTimeout(load, 250); };
+            group.on('add', () => { map.on('moveend', refresh); load(); });
+            group.on('remove', () => { map.off('moveend', refresh); clearTimeout(timer); seq++; clear(); });
+            group.rerun = () => load().then(() => { checkSource(cfg.id); ensureDataDate(cfg); });
+            return group;
         }
 
         // ════════════════════════════════════════════════════════════════════

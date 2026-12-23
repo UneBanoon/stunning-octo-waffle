@@ -41,7 +41,7 @@ Draw and measure with the Leaflet Draw toolbar. Each finished shape keeps a perm
 Labels update automatically when a shape is edited, supporting independent verification of company-reported distances.
 
 ### 🗂 Map Layers
-A grouped checklist of 79 layers. Each is tagged **BC**, **AB**, **SK**, **MB** or **CA** (national) for coverage, and its name ends with a **source** link to the publisher's page for its data (`BC_RECORDS`, `SOURCE_PAGES` or `infoUrl` in `index.html`). **Filter layers** narrows the list by name, theme, province or data provider.
+A grouped checklist of 94 layers. Each is tagged **BC**, **AB**, **SK**, **MB** or **CA** (national) for coverage, and its name ends with a **source** link to the publisher's page for its data (`BC_RECORDS`, `SOURCE_PAGES` or `infoUrl` in `index.html`). **Filter layers** narrows the list by name, theme, province or data provider.
 
 Active layers get a legend entry (top-right) with the source and its data date. One opacity slider controls the image-based layers, and a hint appears when a layer needs a closer zoom. If a data service does not answer, the layer is flagged **Source unavailable** with a **Retry** button, so a blank map is not mistaken for nothing being there.
 
@@ -49,7 +49,8 @@ Active layers get a legend entry (top-right) with the source and its data date. 
 
 | Group | Layers |
 |---|---|
-| Pipelines, wells and energy (9) | Federally regulated pipeline systems and pipeline incidents; BCER pipeline segments (permitted and applications), rights-of-way and facilities; AER-regulated pipelines (AB); Saskatchewan pipelines and flowlines, oil and gas wells |
+| Pipelines, wells and energy (16) | Federally regulated pipeline systems and pipeline incidents; BCER pipeline segments (permitted and applications), rights-of-way and facilities; AER pipelines, pipeline installations, wells, abandoned wells, facilities, release and complaint incidents, coal mines and permits (AB); Saskatchewan pipelines and flowlines, oil and gas wells |
+| AER approvals, orders and areas (8) | Temporary field authorizations under the Public Lands Act; scheme approvals; oil sands areas and surface mineable area; field, strike area and pool orders; subsurface orders, development entities and control wells; AER operational areas |
 | Species at risk and critical habitat (8) | SARA critical habitat within 10 km of the site; federal critical habitat posted in BC, BC CDC occurrences; Alberta sensitive birds, amphibians and reptiles, kangaroo rat and swift fox, plant ranges; Saskatchewan rare and endangered species |
 | Fish and aquatic habitat (8) | DFO aquatic critical habitat and species-at-risk distribution; BC fisheries sensitive watersheds; Alberta aquatic critical habitat, trout and grayling zones |
 | Wildlife ranges and habitat (10) | BC Ungulate Winter Range, Wildlife Habitat Areas (approved and proposed), boreal caribou habitat, caribou herds; Alberta caribou ranges, grizzly zones, goat and sheep areas, Key Wildlife & Biodiversity Zones; Saskatchewan woodland caribou range |
@@ -59,7 +60,7 @@ Active layers get a legend entry (top-right) with the source and its data date. 
 | Land use, heritage and site conditions (5) | Buildings within 1 km of the site; BC Agricultural Land Reserve, invasive plant sites, remediation sites; Saskatchewan heritage sensitive lands |
 | Wildfire (3) | Active wildland fires (national); BC current fire locations and perimeters |
 
-> The federal pipeline layer shows major systems as generalized routes; the AER layer is a 2022 snapshot. None of these are for locating pipe in the field.
+> The federal pipeline layer shows major systems as generalized routes, and the AER layers are copies as old as their data date. None of these are for locating pipe in the field.
 
 To add a layer, append one entry to `OVERLAY_GROUPS` in `index.html` — the checklist, legend, identify and report pick it up automatically. Give it a source page too: a `BC_RECORDS` entry for a BC layer, otherwise `SOURCE_PAGES` or `infoUrl`.
 
@@ -137,6 +138,19 @@ A national map layer under **Pipelines, wells and energy** showing every inciden
 
 The CER server does not allow other websites to read the CSV, so `data/cer-incidents.json` holds a full copy (every row and column). It does not update itself: to refresh it, run `python3 scripts/update_cer_incidents.py --check` and commit the changed file. The layer's data date is the date of the CER file it was copied from.
 
+### 🛢 AER spatial data
+Sixteen Alberta layers hold the datasets on the AER's [spatial data page](https://www.aer.ca/data-and-performance-reports/activity-and-data/spatial-data). The AER offers them only as ZIP files and does not allow other websites to read them, so `data/aer/` holds a converted copy, cut into 0.5° × 0.25° cells so the map loads only the area in view. Every record with a location is kept, with the columns that matter on a map. Not included: the AER's helper files for field, pool and strike area changes and overlaps, licensee mailing addresses, and the bottom-hole, production-string and well-path parts of ST37.
+
+The copy does not update itself. To refresh it, run the script below and commit the changed files. It needs about 2 minutes and downloads about 640 MB.
+
+```bash
+pip install geopandas pyogrio shapely
+python3 scripts/update_aer_data.py                        # everything
+python3 scripts/update_aer_data.py --only pipelines,wells  # some layers
+```
+
+Each layer's data date is the date of the AER file it was copied from. The AER allows non-commercial reproduction if it is named as the source and the copy is not presented as an official version; commercial redistribution needs its written permission ([terms](https://www.aer.ca/copyright-and-disclaimer)).
+
 ### 📡 Hydrometric Stations (Water Survey of Canada)
 A national map layer under **Water, wetlands and groundwater**, loaded for the current map view from regional zoom (level 7). Active stations are teal and discontinued ones grey. The popup shows station number, province, status, drainage area, real-time availability, and a link to the ECCC Water Office page. The screening report lists the 10 nearest stations within 25 km.
 
@@ -156,8 +170,8 @@ The map and help pages use Google Analytics, which sets cookies, to count visits
 stunning-octo-waffle/
 ├── index.html       # The map: HTML, CSS and vanilla JS in one file
 ├── help.html        # Help page
-├── data/            # Copy of the CER incident file, refreshed by hand
-├── scripts/         # Script that refreshes data/ (not needed on the server)
+├── data/            # Copies of the CER incident file and AER datasets, refreshed by hand
+├── scripts/         # Scripts that refresh data/ (not needed on the server)
 ├── vendor/          # Map-file readers and the Canada outline (see vendor/README.md)
 └── README.md
 ```
@@ -170,7 +184,7 @@ Deploy these files together anywhere that serves static files.
 | `server.arcgisonline.com` | Esri World Imagery base tiles | No (image tiles) |
 | `tiles.maps.eox.at` | EOX Sentinel-2 Cloudless tiles | No (image tiles) |
 | `gibs.earthdata.nasa.gov` | NASA GIBS dated satellite imagery | No (image tiles) |
-| `services5.arcgis.com` | Federally regulated pipeline systems; AER pipelines | Yes |
+| `services5.arcgis.com` | Federally regulated pipeline systems | Yes |
 | `openmaps.gov.bc.ca` | BC DataBC WMS overlays; WFS for the report, nearest water and the NTS grid | No (tiles; data queries use JSONP) |
 | `catalogue.data.gov.bc.ca` | BC Data Catalogue — data dates | Yes |
 | `apps.nrs.gov.bc.ca/gwells` | BC GWELLS groundwater wells | Yes |
@@ -234,7 +248,7 @@ That's it. There is no build step, no Node, no Python.
 | Sentinel-2 Cloudless | EOX IT Services / Copernicus | Modified Copernicus Sentinel data, free |
 | OpenTopoMap | OpenTopoMap contributors | CC-BY-SA |
 | OpenStreetMap | OpenStreetMap contributors | ODbL |
-| AER-regulated pipelines | Alberta Energy Regulator | AER terms of use |
+| AER layers | Alberta Energy Regulator | [AER terms](https://www.aer.ca/copyright-and-disclaimer): non-commercial reproduction with attribution |
 | BC overlays (BCER, wildlife, water, land) | Province of British Columbia — DataBC | Open Government Licence — BC (BCER layers: BCER Open Data Licence) |
 | Alberta overlays | Government of Alberta | Open Government Licence — Alberta |
 | DFO aquatic critical habitat, distribution | Fisheries and Oceans Canada | Open Government Licence — Canada |
@@ -252,7 +266,7 @@ That's it. There is no build step, no Node, no Python.
 ## Limitations
 
 - **Overlays are for screening, not legal boundaries.** Layers come straight from the publishing agency and can lag the authoritative record. Confirm critical habitat against the recovery strategy and timing or setback conditions against the project's approvals.
-- **Pipeline layers are indicative.** Federally regulated systems are generalized, the AER layer is a 2022 snapshot, and none of them replace a locate.
+- **Pipeline layers are indicative.** Federally regulated systems are generalized, the AER layer is a copy as old as its data date, and none of them replace a locate.
 - **Satellite imagery is 30 m at best** from the no-account source, with an 8–10 day delay. Use Sentinel Hub (own account) for 10 m.
 - **BC data queries** use JSONP because DataBC sends no CORS headers; if DataBC disables JSONP, BC layers will still draw, but clicking the map, the report and the BC part of nearest water will not return their features.
 - **SARA CH coverage:** The radius search uses the ECCC national dataset. DFO aquatic critical habitat is a separate layer under Fish and aquatic habitat.
