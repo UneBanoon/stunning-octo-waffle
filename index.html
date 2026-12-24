@@ -3629,16 +3629,16 @@
             hits.forEach(f => { delete f.geometry; });
             return { hits, radius: REPORT_RADIUS, mode: 'near' };
         }
-        async function featuresAtSite(lat, lon, cfgs, onDone) {
+        async function featuresAtSite(lat, lon, cfgs, onDone, stopped = () => false) {
             const latlng = L.latLng(lat, lon), view = siteView(latlng);
             return Promise.all(cfgs.filter(cfg => !cfg.noIdentify).map(async (cfg) => {
                 let res = null;
-                for (let attempt = 1; attempt <= 2 && !res && !cfg.siteOnly; attempt++) {
+                for (let attempt = 1; attempt <= 2 && !res && !cfg.siteOnly && !stopped(); attempt++) {
                     if (attempt > 1) await new Promise(r => setTimeout(r, 1500));   // give a busy server a moment
                     try { res = Object.assign({ cfg, failed: false }, await layerNear(cfg, lat, lon)); }
                     catch (err) { console.warn(`1 km search failed for ${cfg.name} (attempt ${attempt}):`, err); }
                 }
-                if (!res && !cfg.needsQuery && (cfg.type === 'wms' || cfg.type === 'esri')) {
+                if (!res && !stopped() && !cfg.needsQuery && (cfg.type === 'wms' || cfg.type === 'esri')) {
                     // Area search not possible: check at the site itself instead.
                     try {
                         const hits = await withTimeout(cfg.identify ? cfg.identify(cfg, latlng) : cfg.type === 'wms' ? identifyWms(cfg, latlng, view) : identifyEsri(cfg, latlng, view), 25000);
@@ -3646,7 +3646,7 @@
                     } catch (err) { console.warn(`Site check failed for ${cfg.name}:`, err); }
                 }
                 if (!res) res = { cfg, hits: [], failed: true };
-                if (onDone) onDone(cfg);
+                if (onDone) onDone(cfg, res);
                 return res;
             }));
         }
@@ -3756,16 +3756,22 @@ h1 { font: 700 1.6rem/1.2 Lato, sans-serif; color: #26374a; margin: 0 0 4px; }
 <li>SARA critical habitat within 10&nbsp;km, restricted activity periods, nearest water, and buildings within 1&nbsp;km.</li>
 <li>Satellite images of the site with 100&nbsp;m, 500&nbsp;m and 1&nbsp;km rings.</li>
 </ul>${after}</div>`;
+        // The whole report is ready within REPORT_LIMIT. Searches stop a little earlier (REPORT_WRAP_UP), which
+        // leaves time for the last data dates. Whatever has not answered by then is marked as not checked.
+        const REPORT_LIMIT = 180000, REPORT_WRAP_UP = 10000;
+        const LIMIT_TEXT = `${REPORT_LIMIT / 60000} minutes`;
         $('btnReport').addEventListener('click', async () => {
             const win = window.open('', '_blank');
             if (!win) { $('shareMsg').textContent = 'Your browser blocked the report window — allow pop-ups for this site and try again.'; return; }
             win.document.write(`<!DOCTYPE html><html lang="en"><head>${REPORT_HEAD}<title>Preparing screening report…</title><style>
 ${REPORT_TOP_CSS}
 .sub { color: #555; font-size: 0.9rem; margin-bottom: 14px; }
+.note { margin: 8px 0 0; font-size: 0.95rem; line-height: 1.5; }
 #steps { list-style: none; padding: 0; margin: 0; } #steps li { padding: 7px 0; border-bottom: 1px solid #e5e7eb; display: flex; gap: 10px; }
 .ic { width: 1.4em; flex: none; text-align: center; font-weight: 700; } .run .ic { color: #1c578a; } .done .ic { color: #278400; } .fail .ic { color: #d3080c; } .wait { color: #888; }
 .d { display: block; font-size: 0.82rem; color: #555; } .spin { display: inline-block; animation: s 1s linear infinite; } @keyframes s { to { transform: rotate(360deg); } }
 </style></head><body>${REPORT_TOP}<main><h1>Preparing the screening report</h1>
+<p class="note"><b>This report may take up to ${LIMIT_TEXT}, depending on how quickly the government servers respond.</b> Any source that has not answered by then is marked as not checked.</p>
 ${reportCovers('<p>When it is ready, you can print it, save it as a PDF, or download a spreadsheet.</p>')}
 <div class="sub" id="elapsed">Starting…</div><ul id="steps"></ul></main></body></html>`);
             const lat = currentLat, lon = currentLon, now = new Date();
@@ -3780,20 +3786,27 @@ ${reportCovers('<p>When it is ready, you can print it, save it as a PDF, or down
             ].map(([key, label]) => ({ key, label, state: 'wait', detail: '' }));
             const step = (key, state, detail) => { const st = steps.find(x => x.key === key); st.state = state; if (detail !== undefined) st.detail = detail; renderSteps(); };
             const t0 = Date.now();
+            const timeLeft = () => REPORT_LIMIT - REPORT_WRAP_UP - (Date.now() - t0);
+            let late = false, cutoffTimer;
+            const cutoff = new Promise(done => { cutoffTimer = setTimeout(() => { late = true; done(); }, timeLeft()); });
+            // The step's own result, or whatever onLate gives if the time runs out first.
+            const byCutoff = (promise, onLate) => Promise.race([promise, cutoff.then(onLate)]);
+            const tooLate = () => { throw new Error('report time limit reached'); };
             function renderSteps() {
                 try {
                     const ul = win.document.getElementById('steps'); if (!ul) return;
                     const icon = { wait: '○', run: '<span class="spin">◌</span>', done: '✓', fail: '!' };
                     ul.innerHTML = steps.map(st => `<li class="${st.state}"><span class="ic">${icon[st.state]}</span><span>${esc(st.label)}${st.detail ? `<span class="d">${esc(st.detail)}</span>` : ''}</span></li>`).join('');
                     const left = steps.filter(st => st.state === 'run').map(st => st.label);
-                    win.document.getElementById('elapsed').textContent = `${Math.round((Date.now() - t0) / 1000)} s so far${left.length ? ` — still waiting on: ${left.join('; ')}` : ''}. Some government services take up to a minute to answer.`;
+                    win.document.getElementById('elapsed').textContent = `${Math.round((Date.now() - t0) / 1000)} s so far${left.length ? ` — still waiting on: ${left.join('; ')}` : ''}.`;
                 } catch (e) { /* window closed */ }
             }
             const ticker = setInterval(renderSteps, 1000);
             const tracked = (key, promise, doneText) => promise.then(r => { const c = screening[key]; step(key, c && c.status === 'failed' ? 'fail' : 'done', typeof doneText === 'function' ? doneText(r) : (c ? c.summary : doneText || '')); return r; },
-                err => { if (key !== 'water') recordCheck(key, { status: 'failed', summary: 'Did not finish in time', source: key === 'sara' ? 'Environment and Climate Change Canada — Critical Habitat (CWS)' : 'OpenStreetMap (volunteer-mapped)' }); step(key, 'fail', 'Did not finish in time — shown as failed in the report.'); throw err; });
+                err => { recordCheck(key, { status: 'failed', summary: 'Did not finish in time', source: key === 'water' ? '' : key === 'sara' ? 'Environment and Climate Change Canada — Critical Habitat (CWS)' : 'OpenStreetMap (volunteer-mapped)' }); step(key, 'fail', 'Did not finish in time — shown as failed in the report.'); throw err; });
             step('prov', 'run');
-            const { provs, note: provNote } = await siteProvinces(lat, lon);
+            const { provs, note: provNote } = await withTimeout(siteProvinces(lat, lon), 20000).catch(() => ({ provs: ['BC', 'AB'],
+                note: 'It could not be confirmed in time which side of the BC–Alberta border the site is on. Layers for both provinces were checked.' }));
             const cfgs = reportLayers(provs);
             const queryable = cfgs.filter(c => !c.noIdentify);
             const provLabel = provs.length ? `${provs.map(p => PROV_NAMES[p]).join(' and ')} and national layers` : 'National layers only';
@@ -3806,30 +3819,42 @@ ${reportCovers('<p>When it is ready, you can print it, save it as a PDF, or down
             if (!here('rap')) { try { $('btnRap').click(); } catch (err) { console.warn('Report RAP check failed:', err); } }
             step('rap', screening.rap ? 'done' : 'fail', screening.rap ? screening.rap.summary : 'Could not be worked out.');
             const settle = (p) => p.catch(err => console.warn('Report step failed:', err));
+            // Kept as each layer answers, so the ones that did are still reported if the time runs out.
+            const layerResults = new Map();
+            const keepResult = (cfg, res) => { if (!late) layerResults.set(cfg.id, res); };
+            let legalLate = false;
             const [legal, layerHits] = await Promise.all([
-                (siteLegal ? Promise.resolve(siteLegal) : legalFromPoint(lat, lon).catch(() => null)).then(l => { step('legal', 'done', l ? l.text : 'Not available here'); return l; }),
-                featuresAtSite(lat, lon, cfgs, (cfg) => { pending.delete(cfg.name); step('layers', 'run', layerDetail()); }).then(async (r) => {
-                    // Layers on a server that refused the connection get another chance once that connection has closed.
-                    for (let round = 1; round <= 2 && !win.closed; round++) {
+                byCutoff(siteLegal ? Promise.resolve(siteLegal) : legalFromPoint(lat, lon).catch(() => null), () => { legalLate = true; return null; })
+                    .then(l => { step('legal', legalLate ? 'fail' : 'done', l ? l.text : legalLate ? 'No answer in time' : 'Not available here'); return l; }),
+                byCutoff(featuresAtSite(lat, lon, cfgs, (cfg, res) => { keepResult(cfg, res); if (late) return; pending.delete(cfg.name); step('layers', 'run', layerDetail()); }, () => late).then(async (r) => {
+                    // Layers on a server that refused the connection get another chance once that connection has closed,
+                    // as long as the wait and the new search fit in the time left.
+                    for (let round = 1; round <= 2 && !win.closed && timeLeft() > REFUSED_WAIT + 10000; round++) {
                         const refused = r.filter(x => x.failed && refusedHost(x.cfg)).map(x => x.cfg);
                         if (!refused.length) break;
                         step('layers', 'run', `${refused.length} layers from Natural Resources Canada were refused. Trying again in about a minute (${round} of 2)`);
                         await new Promise(done => setTimeout(done, REFUSED_WAIT));
-                        const again = await featuresAtSite(lat, lon, refused);
+                        if (late) break;
+                        const again = await featuresAtSite(lat, lon, refused, keepResult, () => late);
                         r = r.map(x => again.find(a => a.cfg === x.cfg) || x);
                     }
                     return r;
-                }).then(r => { step('layers', 'done', `${r.length} layers searched`); return r; }),
-                settle(tracked('water', ensureWaterCheck(lat, lon))),
-                settle(tracked('sara', ensureSaraCheck(lat, lon))),
-                settle(tracked('building', ensureBuildingCheck(lat, lon))),
-                (() => { let n = 0; return reportDataDates(cfgs, () => step('dates', 'run', `${++n} of ${cfgs.length} done`)).then(() => step('dates', 'done', `${cfgs.length} layers`)); })(),
+                }), () => queryable.map(cfg => layerResults.get(cfg.id) || { cfg, hits: [], failed: true, late: true }))
+                    .then(r => {
+                        const missed = r.filter(x => x.late).length;
+                        step('layers', missed ? 'fail' : 'done', missed ? `${r.length - missed} of ${r.length} layers answered in time` : `${r.length} layers searched`);
+                        return r;
+                    }),
+                settle(tracked('water', byCutoff(ensureWaterCheck(lat, lon), tooLate))),
+                settle(tracked('sara', byCutoff(ensureSaraCheck(lat, lon), tooLate))),
+                settle(tracked('building', byCutoff(ensureBuildingCheck(lat, lon), tooLate))),
+                (() => { let n = 0; return byCutoff(reportDataDates(cfgs, () => { n++; if (!late) step('dates', 'run', `${n} of ${cfgs.length} done`); })).then(() => step('dates', n < cfgs.length ? 'fail' : 'done', `${n} of ${cfgs.length} layers`)); })(),
             ]);
-            clearInterval(ticker);
+            clearInterval(ticker); clearTimeout(cutoffTimer);
             try { const el = win.document.getElementById('elapsed'); if (el) el.textContent = 'Building the report…'; } catch (e) { /* window closed */ }
             const checkDates = {};
             await Promise.all(CHECK_ORDER.map(async ([key]) => {
-                try { checkDates[key] = await withTimeout(checkDataDate(key, screening[key]), 20000); } catch (err) { checkDates[key] = { text: 'Not checked' }; }
+                try { checkDates[key] = await withTimeout(checkDataDate(key, screening[key]), Math.min(20000, Math.max(0, REPORT_LIMIT - (Date.now() - t0)))); } catch (err) { checkDates[key] = { text: 'Not checked' }; }
             }));
             if (win.closed) return;
             const region = resolveRegion(lat, lon);
@@ -3860,8 +3885,9 @@ ${reportCovers('<p>When it is ready, you can print it, save it as a PDF, or down
             const groupOf = (cfg) => (OVERLAY_GROUPS.find(g => g.layers.includes(cfg)) || { title: 'Other' }).title;
             let lastGroup = '';
             const failedCount = layerHits.filter(r => r.failed || (sourceHealth[r.cfg.id] && sourceHealth[r.cfg.id].status === 'down')).length;
+            const lateCount = layerHits.filter(r => r.late).length;
             const bandCounts = {};
-            const layerRows = layerHits.map(({ cfg, hits, failed, mode, radius }) => {
+            const layerRows = layerHits.map(({ cfg, hits, failed, late: noAnswer, mode, radius }) => {
                 const g = groupOf(cfg), groupRow = g !== lastGroup ? `<tr class="grp"><td colspan="5">${esc(g)}</td></tr>` : '';
                 lastGroup = g;
                 const h = sourceHealth[cfg.id], dd = dataDates[cfg.id] || {};
@@ -3874,10 +3900,11 @@ ${reportCovers('<p>When it is ready, you can print it, save it as a PDF, or down
                 const band = nearest != null ? (radius > REPORT_RADIUS && nearest > REPORT_RADIUS ? [radius, `Within ${radius / 1000} km`, 'b-far'] : proxBand(nearest)) : null;
                 if (band && !down) bandCounts[band[1]] = (bandCounts[band[1]] || 0) + 1;
                 const searched = mode === 'site' ? 'at the site only (this service cannot be searched by area)' : `within ${(radius || REPORT_RADIUS) / 1000} km`;
-                const bandHtml = down ? '<span class="bad">Source unavailable — not checked</span>' : band ? `<span class="band ${band[2]}">${band[1]}</span>` : `<span class="muted">Nothing ${esc(searched)}</span>`;
+                const downText = noAnswer ? `No answer within ${LIMIT_TEXT} — not checked` : 'Source unavailable — not checked';
+                const bandHtml = down ? `<span class="bad">${downText}</span>` : band ? `<span class="band ${band[2]}">${band[1]}</span>` : `<span class="muted">Nothing ${esc(searched)}</span>`;
                 const list = items.slice(0, 6).map(([t, d]) => `${esc(t)} <span class="muted">(${fmtProxDist(d)})</span>`).join('; ') + (items.length > 6 ? ` + ${items.length - 6} more` : '');
                 const note = mode === 'site' && !down ? '<div class="warn">Checked at the site only — this service cannot be searched by area.</div>' : '';
-                csv.push(['Map layer', cfg.name, down ? 'Source unavailable — not checked' : band ? band[1] : `Nothing ${searched}`, items.map(([t, d]) => `${t} (${fmtProxDist(d)})`).join('; '), cfg.source, dd.text || '']);
+                csv.push(['Map layer', cfg.name, down ? downText : band ? band[1] : `Nothing ${searched}`, items.map(([t, d]) => `${t} (${fmtProxDist(d)})`).join('; '), cfg.source, dd.text || '']);
                 return `${groupRow}<tr${band && !down ? ` class="hit ${band[2]}"` : ''}><td>${esc(cfg.name)} <span class="tag">${esc(cfg.region)}</span></td><td>${bandHtml}</td><td class="small">${list}${note}</td><td class="small">${esc(cfg.source)}</td><td class="small">${esc(dd.text || '—')}</td></tr>`;
             }).join('');
             const skipped = cfgs.filter(c => c.noIdentify).map(c => c.name);
@@ -3895,6 +3922,7 @@ ${reportCovers('<p>When it is ready, you can print it, save it as a PDF, or down
 body { font-size: 9pt; line-height: 1.3; }
 h2 { font-family: Lato, sans-serif; font-size: 10.5pt; margin: 10px 0 4px; padding-bottom: 2px; border-bottom: 1px solid #dcdee1; color: #26374a; }
 .sub { color: #555; font-size: 9pt; }
+.late { margin: 8px 0; color: #8f4300; }
 table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
 th, td { text-align: left; vertical-align: top; padding: 3px 5px; border-bottom: 1px solid #e5e7eb; }
 th { background: #f1f2f3; font-weight: 700; }
@@ -3923,11 +3951,12 @@ ${REPORT_TOP_CSS}
 @media print { .actions { display: none; } }
 </style></head><body>${REPORT_TOP}<main>
 <h1>Screening report</h1><div class="sub">Generated ${fmtTime(now)} · For screening only · Not an official Government of Canada product</div>
+${lateCount ? `<p class="late"><b>${lateCount} of ${layerHits.length} map layers did not answer within the ${LIMIT_TEXT.replace(' minutes', '-minute')} limit and ${lateCount === 1 ? 'was' : 'were'} not checked.</b> See the table below for details, or run the report again later.</p>` : ''}
 ${reportCovers()}
 <div class="actions"><button onclick="window.print()">Print or save as PDF</button><a href="${csvHref}" download="${fileBase}.csv">Download spreadsheet (CSV)</a></div>
 <h2>Site</h2>
 <table class="site">
-<tr><td class="k">Latitude, longitude</td><td>${lat.toFixed(5)}, ${lon.toFixed(5)}</td><td class="k">Legal land description</td><td>${legal ? `${esc(legal.text)} <span class="muted">(${legal.exact ? 'exact' : 'approximate'} — ${esc(legal.source)})</span>` : '<span class="muted">Not available here</span>'}</td></tr>
+<tr><td class="k">Latitude, longitude</td><td>${lat.toFixed(5)}, ${lon.toFixed(5)}</td><td class="k">Legal land description</td><td>${legal ? `${esc(legal.text)} <span class="muted">(${legal.exact ? 'exact' : 'approximate'} — ${esc(legal.source)})</span>` : `<span class="muted">${legalLate ? 'No answer in time' : 'Not available here'}</span>`}</td></tr>
 <tr><td class="k">DMS</td><td>${fmtDms(lat, lon)}</td><td class="k">Timing-window region</td><td>${esc(region.name)}</td></tr>
 <tr><td class="k">UTM (NAD83)</td><td>${fmtUtm(lat, lon)}</td><td class="k">Map view</td><td><a href="${esc(viewUrl)}">Open this site, view and layers</a></td></tr>
 <tr><td class="k">Layers checked</td><td colspan="3">${esc(provLabel)}${provNote ? ` <span class="muted">— ${esc(provNote)}</span>` : ''}</td></tr>

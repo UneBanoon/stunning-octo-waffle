@@ -76,6 +76,7 @@ National raster maps use the `raster` helper (WMS 1.3.0). They have no features 
 - Province is decided by longitude for straight borders (both provinces checked within ~1.5 km) and by the Alberta Township System south of 53.85°N, where the BC–AB border follows the continental divide
 - Each layer is retried once and flagged "Source unavailable" if it still fails
 - `maps-cartes.services.geo.ca` (NRCan) refuses some connections with HTTP 403 and accepts others. `fetchRetry` tries the browser's separate connections in turn; if all are refused, the report waits about a minute for them to close and tries again, up to twice
+- The whole report is ready within 3 minutes (`REPORT_LIMIT`). Searches stop 10 seconds earlier, results already in are kept, and anything still unanswered is marked "No answer within 3 minutes — not checked", with a count at the top of the report. The Natural Resources Canada retries run only if they fit in the time left
 - Two satellite images of the site (Esri World Imagery): a 1 km overview and a ~300 m close-up, with the site marked, 100 m / 500 m / 1 km rings, a scale bar and north arrow. Drawn as SVG from map tiles, so they scale to the page and print to PDF
 - Shows its progress step by step while it builds, and lists the data date for every layer and check
 - Results grouped by theme with a count of layers that have features; print/PDF or CSV export
