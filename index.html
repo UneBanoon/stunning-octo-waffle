@@ -545,7 +545,7 @@
 
     <footer id="gc-footer">
         <strong>FieldScreen</strong>
-        <span class="notice-long">Data: CER, AER, ECCC, DFO, NRCan, CIRNAC, Province of BC, Government of Alberta, Government of Saskatchewan, Government of Manitoba, NASA, OpenStreetMap contributors</span>
+        <span class="notice-long">Data: CER, AER, ECCC, DFO, NRCan, CIRNAC, Province of BC, Government of Alberta, Government of Saskatchewan, Government of Manitoba, NASA, iNaturalist, eBird, OpenStreetMap contributors</span>
         <span class="notice">Independent proof of concept. Not an official Government of Canada website. For screening only.</span>
     </footer>
 
@@ -653,6 +653,9 @@
         const FWMIS_SVC = `${AB_GIS}/biota/fwimt_pub_species_inventory/MapServer`;         // Alberta fish and wildlife records
         const FWMIS_SVC_V2 = `${AB_GIS}/biota/fwimt_pub_species_inventory_v2/MapServer`;   // same data; draws the ratings at every zoom
         const FWMIS_PAGE = 'https://www.alberta.ca/access-fwmis-data';
+        const INAT_API  = 'https://api.inaturalist.org';
+        const GBIF_API  = 'https://api.gbif.org';
+        const EBIRD_SET = '4fa7b334-ce0d-4e88-aaae-2e0c138d049e';   // eBird's yearly release on GBIF
         const AB_MIMAS  = 'https://geospatial.alberta.ca/mimas/rest/services';
         const SK_GIS    = 'https://gis.saskatchewan.ca/arcgis/rest/services';
         const MB_AGOL   = 'https://services.arcgis.com/mMUesHYPkXjaFGfS/ArcGIS/rest/services';
@@ -860,6 +863,7 @@
         // type 'esri'    — ArcGIS MapServer drawn server-side; `sub` limits it to given layer ids
         //                  (group ids are expanded to their sub-layers for identify and legend).
         // type 'feature' — ArcGIS FeatureServer drawn as vectors with its own popup.
+        // type 'tiles'   — ready-made picture tiles with their own click and report searches (iNaturalist, eBird).
         // minZoom is a hint for layers the server only draws when zoomed in.
         const bc = (id, name, layer, extra) => Object.assign({ id, name, region: 'BC', type: 'wms', url: `${BC_WMS}/${layer}/ows`, wmsLayer: `pub:${layer}`, jsonp: true, source: 'Province of BC (DataBC)' }, extra || {});
         const ab = (id, name, path, extra) => Object.assign({ id, name, region: 'AB', type: 'esri', url: `${AB_GIS}/${path}/MapServer`, source: 'Government of Alberta' }, extra || {});
@@ -906,6 +910,15 @@
             probe: () => esriDataProbe(`${FWMIS_SVC_V2}/${first}`), minZoom: 7, legendLabel: (t) => sentence(t),
             loadDate: async (cfg) => ({ text: 'Varies', how: 'click a rating to see when it was assessed', url: layerInfoUrl(cfg) }),
             note: `Colours show the current adult density of ${fish.toLowerCase()}, from Alberta’s Fish Sustainability Index. ${step === 1 ? 'Lakes without a fish symbol' : 'Watersheds without a colour'} have no rating.` });
+        // Wildlife sightings reported by the public. The map is drawn from picture tiles; clicks and the report ask for
+        // the species in an area (see SIGHTINGS below). `params` narrows the records, the same way for all three.
+        const inat = (id, name, color, params, extra) => Object.assign({ id, name, region: 'CA', type: 'tiles', url: INAT_API, params: Object.assign({}, INAT_BASE, params), color, banded: true, source: 'iNaturalist contributors', infoUrl: 'https://www.inaturalist.org/pages/about',
+            create: createInatLayer, identify: inatIdentify, near: inatNear, needsQuery: true, probe: () => fetchJson(`${INAT_API}/v1/observations?per_page=0&${new URLSearchParams(Object.assign({}, INAT_BASE, params))}`, 20000),
+            loadDate: async (cfg) => ({ text: 'Live', how: 'new sightings appear as volunteers confirm them', url: layerInfoUrl(cfg) }), legend: [{ dot: color, label: 'Sighting (squares when zoomed out)' }] }, extra || {});
+        // eBird's own API needs a private key, which a public page cannot keep, so this reads the copy that the Cornell
+        // Lab publishes on GBIF each year under CC BY 4.0. No key is needed.
+        const ebird = (id, name, style, color, iucn, extra) => Object.assign({ id, name, region: 'CA', type: 'tiles', url: GBIF_API, style, iucn, banded: true, source: 'eBird, Cornell Lab of Ornithology (through GBIF)', infoUrl: `https://www.gbif.org/dataset/${EBIRD_SET}`,
+            create: createEbirdLayer, identify: ebirdIdentify, near: ebirdNear, needsQuery: true, probe: () => gbifJson(`limit=0&${ebirdQuery(iucn)}`), loadDate: ebirdDate, legend: [{ dot: color, label: 'Birding location (larger: more records)' }] }, extra || {});
         const fmtEpoch = (v) => (v ? toInputDate(new Date(v)) : '');
         const popupTable = (rows) => `<table>${rows.filter(r => r[1] !== null && r[1] !== undefined && String(r[1]).trim() !== '').map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>`;
 
@@ -928,6 +941,9 @@
             ['Boreal caribou', /Boreal population/, '#16a34a'], ['Southern Mountain caribou', /Southern Mountain/, '#0ea5e9'], ['Barren-ground and Peary caribou', /Barren|Peary/, '#a855f7'],
             ['Wood bison', /Bison/, '#b45309'], ['Greater sage-grouse', /Grouse/, '#e11d48'],
         ];
+        // Confirmed sightings only, without those whose place is hidden or known to be off by more than 1 km.
+        const INAT_BASE = { quality_grade: 'research', obscuration: 'none', acc_below_or_unknown: '1000' };
+        const SIGHTINGS_NOTE = 'No sighting does not mean the species is absent.';
         const ALERT_COLORS = { red: '#dc2626', orange: '#f97316', yellow: '#facc15', other: '#94a3b8' };
 
         const OVERLAY_GROUPS = [
@@ -1018,6 +1034,10 @@
                   legend: PRIORITY_SPECIES_COLORS.map(([label, , c]) => ({ fill: c, line: c, label })),
                   labels: { Species: ['CommNamePop_E', 'Common Name and Population'], Range: ['Range_Name_E', 'Range Name'], 'Scientific name': ['SciName', 'Scientific Name'], Comments: ['Range_Comment_E', 'Range Comments'], Province: ['ProvTerr_E', 'Province / Territory'], 'Reference document': ['RDoc_Name_E', 'Reference Document'] },
                   note: 'Ranges from federal recovery documents. A range is not the same as critical habitat.' },
+                inat('inat_risk', 'Plants and animals at risk (iNaturalist sightings)', '#d946ef', { threatened: 'true' }, {
+                  note: `Species with a federal, provincial or global conservation status. iNaturalist hides the exact place of many of the most sensitive ones, and those are left out. ${SIGHTINGS_NOTE}` }),
+                ebird('ebird_risk', 'Birds on the global Red List (eBird sightings)', 'orange.marker', '#ff6247', ['NT', 'VU', 'EN', 'CR'], {
+                  note: `Birds rated near threatened or worse worldwide by the IUCN. This is not the Species at Risk Act list: some birds listed in Canada are not shown. ${SIGHTINGS_NOTE}` }),
                 fed('ca_priority_pl', 'Priority Places for species at risk', `${ECCC_GIS}/PriorityPlaces`, [1], 'bdb8ba6a-9c0a-47ed-971d-5eefa8fe977f', { dataDate: 'May 2024', title: ['Place'],
                   labels: { Place: ['NameEN', 'Name'], Description: ['DescriptionEN', 'General description'], Ecosystem: ['EcosystemEN', 'Ecosystem composition'], Area: ['ReportedAreaTxt', 'Reported area (text)'] } }),
             ] },
@@ -1069,6 +1089,10 @@
                 fed('ca_bird_surveys', 'Migratory bird survey locations', `${ECCC_GIS}/SurveyARUPointCountCanada1993to2025`, [1], '89d7490b-ed70-4145-9738-2136fb48bae7', { dataDate: '1993 to 2025', title: ['Project'],
                   labels: { Project: ['project_en', 'Project (En) | Projet (En)'], Method: ['data_type', 'Data Type'], Organization: ['organization__organisation', 'Organization | Organisation'], 'Start year': ['start_year__année_de_début', 'Start Year | Année de début'], 'End year': ['end_year___fin_d_année', 'End Year | Fin d\'année'], Data: ['primary_resource__ressource_principale', 'Primary Resource | Ressource principale'] },
                   note: 'Where the Canadian Wildlife Service has recorded or counted birds. It shows survey effort, not which birds were found.' }),
+                inat('inat_all', 'Plants and animals (iNaturalist sightings)', '#22c55e', {}, {
+                  note: `Sightings by volunteers that others have confirmed. Most are near roads, trails and towns. ${SIGHTINGS_NOTE}` }),
+                ebird('ebird_all', 'Birds (eBird sightings)', 'blue.marker', '#21a0ff', null, {
+                  note: `Checklists from volunteer birders. A record marks where the checklist was placed, which can be some distance from the bird. ${SIGHTINGS_NOTE}` }),
             ] },
             { id: 'water', title: 'Water, wetlands and groundwater', layers: [
                 { id: 'water_nearest', name: 'Nearest water to the site', region: 'CA', type: 'site', create: createWaterLayer, source: 'BC Freshwater Atlas; Alberta and Saskatchewan hydrography; NRCan Canadian Hydrospatial Network; OpenStreetMap only where none covers the site',
@@ -1154,6 +1178,8 @@
                   note: 'Every building mapped in OpenStreetMap within 1 km of the site. Re-runs when you move the site. Rural coverage can be incomplete, so verify on the ground.' },
                 bc('bc_alr', 'Agricultural Land Reserve', 'WHSE_LEGAL_ADMIN_BOUNDARIES.OATS_ALR_POLYS'),
                 bc('bc_invasive', 'Invasive plant sites (IAPP)', 'WHSE_FOREST_VEGETATION.IAPP_INVASIVE_PLANT_SITE_POLY', { minZoom: 10, title: ['SITE_ID'] }),
+                inat('inat_introduced', 'Introduced species (iNaturalist sightings)', '#facc15', { introduced: 'true' }, {
+                  note: `Plants and animals not native to the place they were seen. Not all of them are invasive or listed as weeds. ${SIGHTINGS_NOTE}` }),
                 bc('bc_remed', 'Environmental remediation sites', 'WHSE_WASTE.SITE_ENV_RMDTN_SITES_SVW', { minZoom: 9, title: ['COMMON_NAME'], fields: ['SITE_ID', 'GENERAL_DESCRIPTION', 'ADDRESS', 'VICTORIA_FILE_NO', 'REGIONAL_FILE_NO'] }),
                 sk('sk_heritage', 'Heritage sensitive lands', 'ParksCultureSport/HeritageSensitivity', { sub: [0] }),
                 aer('aer_rtf', 'Temporary field authorizations (Public Lands Act)', 'rtf', 'polygon', { minZoom: 12, label: a => `${a['Disposition']}, ${a['Purpose']}`,
@@ -1305,7 +1331,7 @@
                 return L.esri.dynamicMapLayer(opts);
             }
             if (cfg.type === 'points') return cfg.create ? cfg.create(cfg) : createPointsLayer(cfg);
-            if (cfg.type === 'site') return cfg.create(cfg);
+            if (cfg.type === 'site' || cfg.type === 'tiles') return cfg.create(cfg);
             // feature
             const opts = { url: cfg.url, attribution: cfg.source, simplifyFactor: 0.35, precision: 5 };
             if (cfg.fields) opts.fields = cfg.fields;
@@ -2454,6 +2480,142 @@
                 found = (kind.reportBy ? fwGroup(placed, kind.reportBy) : placed.map(r => [r])).map(g => ({ dist: Math.min(...g.map(r => away(r.geometry))), fallbackTitle: kind.report(g[0].a, g) }));
             }
             return found.filter(f => f.dist <= REPORT_RADIUS).map(f => Object.assign(f, { attributes: {} }));
+        }
+
+        // ── WILDLIFE SIGHTINGS (iNaturalist and eBird) ───────────────────────
+        const INAT_CANADA = '6712';   // iNaturalist's place number for Canada: gives a species' Canadian status where there is one
+        const clickBox = (latlng, up, down) => {
+            const p = map.latLngToContainerPoint(latlng), sw = map.containerPointToLatLng(p.add([-9, down])), ne = map.containerPointToLatLng(p.add([9, -up]));
+            return { s: sw.lat, w: sw.lng, n: ne.lat, e: ne.lng };
+        };
+        const INAT_PINS_ZOOM = 12;
+        function createInatLayer(cfg) {
+            const layer = L.tileLayer('', { opacity: overlayOpacity(), pane: 'rasterOverlays', attribution: cfg.source, maxZoom: 19 });
+            // Counted squares when zoomed out, single pins closer in, as on iNaturalist's own map.
+            layer.getTileUrl = (c) => `${INAT_API}/v1/${c.z < INAT_PINS_ZOOM ? 'grid' : 'points'}/${c.z}/${c.x}/${c.y}.png?${new URLSearchParams(Object.assign({ color: cfg.color }, cfg.params))}`;
+            return layer;
+        }
+        // Species seen in an area, most often seen first: { total, results: [{ count, taxon }] }.
+        const inatSpecies = (cfg, area, max) => limited(INAT_API, () => fetchJson(`${INAT_API}/v2/observations/species_counts?${new URLSearchParams(Object.assign({ per_page: String(max), preferred_place_id: INAT_CANADA, locale: 'en',
+            fields: '(count:!t,taxon:(id:!t,name:!t,preferred_common_name:!t,conservation_status:(authority:!t,status_name:!t,status:!t)))' }, cfg.params, area))}`, 25000))
+            .then(d => { if (!Array.isArray(d.results)) throw new Error('no species list'); return d; });
+        const inatName = (t) => (t.preferred_common_name ? t.preferred_common_name.charAt(0).toUpperCase() + t.preferred_common_name.slice(1) : t.name);
+        const inatStatus = (t) => { const c = t.conservation_status; return c ? `${sentence(c.status_name || c.status)} (${c.authority || 'authority not given'})` : ''; };
+        async function inatIdentify(cfg, latlng) {
+            const pins = map.getZoom() >= INAT_PINS_ZOOM, b = clickBox(latlng, pins ? 4 : 9, pins ? 26 : 9);   // a pin stands above its place
+            const area = { swlat: b.s, swlng: b.w, nelat: b.n, nelng: b.e }, MAX = 15;
+            const link = (more) => `https://www.inaturalist.org/observations?${new URLSearchParams(Object.assign({}, cfg.params, area, more))}`;
+            const d = await inatSpecies(cfg, area, MAX);
+            const hits = d.results.map(({ count, taxon: t }) => ({ fallbackTitle: inatName(t), attributes: { 'Scientific name': t.name, 'Conservation status': inatStatus(t) || (cfg.params.threatened ? 'Not given for Canada as a whole; see the sightings' : ''), 'Sightings here': count, 'See the sightings': link({ taxon_id: t.id }) } }));
+            if (d.total_results > MAX) hits.push({ fallbackTitle: `+ ${d.total_results - MAX} more species here`, attributes: { 'See all sightings': link({}) } });
+            return hits;
+        }
+        // The report gives a distance band instead of a distance, because a busy place has too many sightings to
+        // measure each one. `search(km)` returns Map(species → title); each species keeps the smallest band it is in.
+        async function sightingBands(search) {
+            const found = await search(1), hits = new Map([...found].map(([k, title]) => [k, { attributes: {}, fallbackTitle: title, dist: 1000 }]));
+            for (const m of found.size ? [500, 100] : []) {
+                const near = await search(m / 1000);
+                near.forEach((title, k) => { if (hits.has(k)) hits.get(k).dist = m; });
+                if (!near.size) break;
+            }
+            return [...hits.values()];
+        }
+        async function inatNear(cfg, lat, lon) {
+            return sightingBands(async (km) => {
+                const out = new Map();
+                for (let page = 1; ; page++) {
+                    const d = await inatSpecies(cfg, { lat, lng: lon, radius: km, page }, 500);
+                    d.results.forEach(({ taxon: t }) => out.set(t.id, inatName(t) + (cfg.params.threatened && inatStatus(t) ? `, ${inatStatus(t)}` : '')));
+                    if (!d.results.length || page * 500 >= d.total_results) return out;
+                }
+            });
+        }
+
+        const IUCN_WORDS = { NT: 'near threatened', VU: 'vulnerable', EN: 'endangered', CR: 'critically endangered' };
+        const ebirdQuery = (iucn) => [`datasetKey=${EBIRD_SET}`, ...(iucn || []).map(c => `iucnRedListCategory=${c}`)].join('&');
+        // GBIF allows only a few requests at once and answers 429 above that, so wait and ask again.
+        async function gbifFetch(url, unwanted = () => false) {
+            for (let attempt = 1; ; attempt++) {
+                const res = await limited(GBIF_API, () => (unwanted() ? null : fetchTimeout(url, 25000)));
+                if (!res || res.status !== 429 || attempt === 4) return res;
+                await new Promise(r => setTimeout(r, attempt * 1000 + Math.random() * 1000));
+            }
+        }
+        async function gbifJson(query) {
+            const res = await gbifFetch(`${GBIF_API}/v1/occurrence/search?${query}`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.json();
+        }
+        // Fetched, not plain images: GBIF answers "no content" where there are no records, which an image tag treats as an error.
+        const GbifTiles = L.TileLayer.extend({
+            createTile(coords, done) {
+                const img = L.DomUtil.create('img');
+                img.alt = '';
+                gbifFetch(this.getTileUrl(coords), () => img.unwanted).then(async (res) => {
+                    if (!res) return;   // scrolled away before its turn
+                    if (res.status === 204) { done(null, img); return; }
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const url = URL.createObjectURL(await res.blob());
+                    img.onload = () => { URL.revokeObjectURL(url); done(null, img); };
+                    img.onerror = () => { URL.revokeObjectURL(url); done(new Error('not an image'), img); };
+                    img.src = url;
+                }).catch(err => done(err, img));
+                return img;
+            },
+        });
+        function createEbirdLayer(cfg) {
+            // 'density' tiles are ready-made and quick, but only 'adhoc' ones can be narrowed by Red List category.
+            const layer = new GbifTiles(`${GBIF_API}/v2/map/occurrence/${cfg.iucn ? 'adhoc' : 'density'}/{z}/{x}/{y}@2x.png?srs=EPSG:3857&style=${cfg.style}&${ebirdQuery(cfg.iucn)}`,
+                { opacity: overlayOpacity(), pane: 'rasterOverlays', attribution: cfg.source, maxZoom: 19, maxNativeZoom: 16, tileSize: 512, zoomOffset: -1 });   // large tiles: a quarter of the requests
+            layer.on('tileunload', (e) => { e.tile.unwanted = true; });
+            return layer;
+        }
+        // Species recorded in an area, most records first: { count, species: [{ key, count }] }.
+        async function ebirdSpecies(cfg, area) {
+            const d = await gbifJson(`limit=0&facet=speciesKey&facetLimit=1000&${ebirdQuery(cfg.iucn)}&${new URLSearchParams(area)}`);
+            if (!Array.isArray(d.facets)) throw new Error('no species list');
+            return { count: d.count, species: ((d.facets[0] || {}).counts || []).map(c => ({ key: c.name, count: c.count })) };
+        }
+        // GBIF lists species by number. Their names are kept in data/ebird-species.json (scripts/update_ebird_species.py),
+        // because looking up each one would run into its request limit. One that is not in the file is looked up.
+        let ebirdList = null;
+        const ebirdNames = {};
+        async function ebirdName(key) {
+            if (!ebirdList) ebirdList = fetchJson('data/ebird-species.json', 15000).catch(err => { ebirdList = null; throw err; });
+            const known = (await ebirdList.catch(() => ({})))[key];
+            if (known) return { name: known[0], latin: known[1], iucn: IUCN_WORDS[known[2]] || '' };
+            if (!ebirdNames[key]) {
+                ebirdNames[key] = gbifJson(`limit=1&speciesKey=${encodeURIComponent(key)}&datasetKey=${EBIRD_SET}`)
+                    .then(d => { const r = d.results[0]; if (!r) throw new Error('no record of this species'); return { name: r.vernacularName || r.species, latin: r.species, iucn: IUCN_WORDS[r.iucnRedListCategory] || '' }; });
+                ebirdNames[key].catch(() => { delete ebirdNames[key]; });
+            }
+            return ebirdNames[key];
+        }
+        async function ebirdIdentify(cfg, latlng) {
+            const b = clickBox(latlng, 9, 9), f = (v) => v.toFixed(6), MAX = 15;
+            const area = { decimalLatitude: `${f(b.s)},${f(b.n)}`, decimalLongitude: `${f(b.w)},${f(b.e)}` };
+            const ring = [[b.w, b.s], [b.e, b.s], [b.e, b.n], [b.w, b.n], [b.w, b.s]].map(c => c.map(f).join(' ')).join(',');
+            const link = (key) => `https://www.gbif.org/occurrence/search?dataset_key=${EBIRD_SET}${key ? `&taxon_key=${key}` : (cfg.iucn || []).map(c => `&iucn_red_list_category=${c}`).join('')}&geometry=${encodeURIComponent(`POLYGON((${ring}))`)}`;
+            const { species } = await ebirdSpecies(cfg, area);
+            const hits = await Promise.all(species.slice(0, MAX).map(async ({ key, count }) => {
+                const n = await ebirdName(key);
+                return { fallbackTitle: n.name, attributes: { 'Scientific name': n.latin, 'Global Red List': sentence(n.iucn), 'Records here': count, 'See the records': link(key) } };
+            }));
+            if (species.length > MAX) hits.push({ fallbackTitle: `+ ${species.length - MAX} more species here`, attributes: { 'See all records': link() } });
+            return hits;
+        }
+        async function ebirdNear(cfg, lat, lon) {
+            const within = (km) => ebirdSpecies(cfg, { geoDistance: `${lat.toFixed(6)},${lon.toFixed(6)},${km}km` });
+            if (cfg.iucn) return sightingBands(async (km) => new Map(await Promise.all((await within(km)).species.map(async ({ key }) => { const n = await ebirdName(key); return [key, `${n.name}${n.iucn ? `, ${n.iucn}` : ''}`]; }))));
+            // Often over 100 species, so all birds are one line: how many species and records.
+            const all = await within(1);
+            return sightingBands(async (km) => { const d = km === 1 ? all : await within(km); return new Map(d.count ? [['all', `${all.species.length.toLocaleString()} bird species in ${all.count.toLocaleString()} records within 1 km; closest record`]] : []); });
+        }
+        async function ebirdDate(cfg) {
+            const d = await fetchJson(`${GBIF_API}/v1/dataset/${EBIRD_SET}`, 15000), t = (d.temporalCoverages || [])[0] || {};
+            if (!t.end) return notPublished(cfg);
+            return { text: `Records to ${t.end.slice(0, 10)}`, how: `released once a year${d.pubDate ? `, last on ${d.pubDate.slice(0, 10)}` : ''}`, url: layerInfoUrl(cfg) };
         }
 
         // ── WEATHER ALERTS ───────────────────────────────────────────────────
@@ -4094,14 +4256,15 @@ ${reportCovers('<p>When it is ready, you can print it, save it as a PDF, or down
                 hits.forEach(x => { const t = hitTitle(cfg, x); if (!byTitle.has(t) || x.dist < byTitle.get(t)) byTitle.set(t, x.dist); });
                 const items = [...byTitle.entries()].sort((p, q) => p[1] - q[1]);
                 const nearest = items.length ? items[0][1] : null;
+                const distText = (d) => (cfg.banded ? 'within ' : '') + fmtProxDist(d);   // these layers know the band, not the distance
                 const band = nearest != null ? (radius > REPORT_RADIUS && nearest > REPORT_RADIUS ? [radius, `Within ${radius / 1000} km`, 'b-far'] : proxBand(nearest)) : null;
                 if (band && !down) bandCounts[band[1]] = (bandCounts[band[1]] || 0) + 1;
                 const searched = mode === 'site' ? 'at the site only (this service cannot be searched by area)' : `within ${(radius || REPORT_RADIUS) / 1000} km`;
                 const downText = noAnswer ? `No answer within ${LIMIT_TEXT} — not checked` : 'Source unavailable — not checked';
                 const bandHtml = down ? `<span class="bad">${downText}</span>` : band ? `<span class="band ${band[2]}">${band[1]}</span>` : `<span class="muted">Nothing ${esc(searched)}</span>`;
-                const list = items.slice(0, 6).map(([t, d]) => `${esc(t)} <span class="muted">(${fmtProxDist(d)})</span>`).join('; ') + (items.length > 6 ? ` + ${items.length - 6} more` : '');
+                const list = items.slice(0, 6).map(([t, d]) => `${esc(t)} <span class="muted">(${distText(d)})</span>`).join('; ') + (items.length > 6 ? ` + ${items.length - 6} more` : '');
                 const note = mode === 'site' && !down ? '<div class="warn">Checked at the site only — this service cannot be searched by area.</div>' : '';
-                csv.push(['Map layer', cfg.name, down ? downText : band ? band[1] : `Nothing ${searched}`, items.map(([t, d]) => `${t} (${fmtProxDist(d)})`).join('; '), cfg.source, dd.text || '']);
+                csv.push(['Map layer', cfg.name, down ? downText : band ? band[1] : `Nothing ${searched}`, items.map(([t, d]) => `${t} (${distText(d)})`).join('; '), cfg.source, dd.text || '']);
                 return `${groupRow}<tr${band && !down ? ` class="hit ${band[2]}"` : ''}><td>${esc(cfg.name)} <span class="tag">${esc(cfg.region)}</span></td><td>${bandHtml}</td><td class="small">${list}${note}</td><td class="small">${esc(cfg.source)}</td><td class="small">${esc(dd.text || '—')}</td></tr>`;
             }).join('');
             const skipped = cfgs.filter(c => c.noIdentify).map(c => c.name);

@@ -41,7 +41,7 @@ Draw and measure with the Leaflet Draw toolbar. Each finished shape keeps a perm
 Labels update automatically when a shape is edited, supporting independent verification of company-reported distances.
 
 ### 🗂 Map Layers
-A grouped checklist of 151 layers. Each is tagged **BC**, **AB**, **SK**, **MB** or **CA** (national) for coverage, and its name ends with a **source** link to the publisher's page for its data (`BC_RECORDS`, `SOURCE_PAGES` or `infoUrl` in `index.html`). **Filter layers** narrows the list by name, theme, province or data provider.
+A grouped checklist of 156 layers. Each is tagged **BC**, **AB**, **SK**, **MB** or **CA** (national) for coverage, and its name ends with a **source** link to the publisher's page for its data (`BC_RECORDS`, `SOURCE_PAGES` or `infoUrl` in `index.html`). **Filter layers** narrows the list by name, theme, province or data provider.
 
 Active layers get a legend entry (top-right) with the source and its data date. One opacity slider controls the image-based layers, and a hint appears when a layer needs a closer zoom. If a data service does not answer, the layer is flagged **Source unavailable** with a **Retry** button, so a blank map is not mistaken for nothing being there.
 
@@ -51,13 +51,13 @@ Active layers get a legend entry (top-right) with the source and its data date. 
 |---|---|
 | Pipelines, facilities and incidents (22) | Federally regulated pipeline systems and pipeline incidents; BCER pipeline segments (permitted and applications), rights-of-way and facilities; Alberta (AER) pipelines, pipeline installations, facilities, release and complaint incidents; Saskatchewan pipelines and flowlines; CER project assessments and projects referred to the Major Projects Office (national); gas plants, gas storage, refineries, power plants and pipeline and power line border crossings, 2016 to 2017 (national) |
 | Wells, oil and gas fields and mining (12) | Alberta (AER) wells, abandoned wells, oil and gas fields, strike areas, pools, scheme approvals, oil sands areas and surface mineable area, subsurface orders and control wells, coal mines and permits; Saskatchewan oil and gas wells; producing mines and oil and gas fields, orphaned and abandoned mines (national) |
-| Species at risk and critical habitat (10) | SARA critical habitat within 10 km of the site; federal critical habitat posted in BC, BC CDC occurrences; Alberta sensitive birds, amphibians and reptiles, kangaroo rat and swift fox, plant ranges; Saskatchewan rare and endangered species; priority species ranges and Priority Places (national) |
+| Species at risk and critical habitat (12) | SARA critical habitat within 10 km of the site; federal critical habitat posted in BC, BC CDC occurrences; Alberta sensitive birds, amphibians and reptiles, kangaroo rat and swift fox, plant ranges; Saskatchewan rare and endangered species; priority species ranges and Priority Places (national); iNaturalist sightings of species at risk and eBird sightings of birds on the global Red List |
 | Fish and aquatic habitat (22) | DFO aquatic critical habitat and species-at-risk distribution; BC fisheries sensitive watersheds; Alberta aquatic critical habitat, trout and grayling zones; Alberta (FWMIS) fish species by waterbody, fish and habitat surveys, stocking, aquatic invasive species, and population ratings for eight fish species; shellfish harvest area classification (national) |
-| Wildlife ranges and habitat (13) | BC Ungulate Winter Range, Wildlife Habitat Areas (approved and proposed), boreal caribou habitat, caribou herds; Alberta caribou ranges, grizzly zones, goat and sheep areas, Key Wildlife & Biodiversity Zones; Saskatchewan woodland caribou range; human disturbance in boreal caribou ranges and migratory bird survey locations (national); BC seabird colonies |
+| Wildlife ranges and habitat (15) | BC Ungulate Winter Range, Wildlife Habitat Areas (approved and proposed), boreal caribou habitat, caribou herds; Alberta caribou ranges, grizzly zones, goat and sheep areas, Key Wildlife & Biodiversity Zones; Saskatchewan woodland caribou range; human disturbance in boreal caribou ranges and migratory bird survey locations (national); BC seabird colonies; iNaturalist sightings of plants and animals and eBird bird sightings (national) |
 | Water, wetlands and groundwater (23) | Nearest water to the site, hydrometric stations; BC Freshwater Atlas streams and wetlands, community watersheds, water rights licences (points of diversion), aquifers, GWELLS wells; Alberta hydrography, wetland inventory, HUC watersheds; Saskatchewan hydrography, wetlands, groundwater sensitivity; Manitoba provincial waterways; national wetland inventory, areas with flood maps, river water quality ratings, wastewater discharge points and disposal at sea sites; BC shoreline types for spill response; wetlands from satellite imagery and peatlands (national) |
 | Parks, protected and conservation lands (12) | CPCAD (national); BC parks and Old Growth Management Areas; Alberta parks and Environmentally Significant Areas; Saskatchewan parks, conservation lands and Wildlife Habitat Protection Act lands; Manitoba parks, Wildlife Management Areas, refuges and special conservation areas |
 | Indigenous lands and treaties (11) | ATRIS reserve lands, historic treaties, modern treaties, claims and assertions, communities; BC reserves and treaty lands; Alberta reserves and Métis settlements; Indigenous place names and mining agreements (national) |
-| Land use, heritage and site conditions (13) | Buildings within 1 km of the site; BC Agricultural Land Reserve, invasive plant sites, remediation sites; Alberta temporary field authorizations (Public Lands Act) and AER operational areas; Saskatchewan heritage sensitive lands; facilities and releases in the National Pollutant Release Inventory, greenhouse gas emissions, environmental and social sensitivity index (national); land cover and forest harvest (national) |
+| Land use, heritage and site conditions (14) | Buildings within 1 km of the site; BC Agricultural Land Reserve, invasive plant sites, remediation sites; Alberta temporary field authorizations (Public Lands Act) and AER operational areas; Saskatchewan heritage sensitive lands; facilities and releases in the National Pollutant Release Inventory, greenhouse gas emissions, environmental and social sensitivity index (national); land cover and forest harvest, and iNaturalist sightings of introduced species (national) |
 | Terrain, natural hazards and weather (7) | Surficial geology, permafrost and ground ice, permafrost boreholes, earthquakes 1980 to 2019, weather alerts in effect now (national); flood susceptibility and slow ground movement (national) |
 | Wildfire (6) | Active wildland fires (national); BC current fire locations and perimeters; burned areas 1985 to 2022 and 2023, wildfire fuel types (national) |
 
@@ -68,6 +68,13 @@ To add a layer, append one entry to `OVERLAY_GROUPS` in `index.html` — the che
 Federal layers listed on [Open Canada](https://search.open.canada.ca/opendata/) use the `fed` helper: give it the map service, the sub-layer ids, the Open Canada record id and the fields to show. They are read live and nothing is copied. Each is checked with a real data query, so a service that is up but has lost its data shows as **Source unavailable** instead of a blank map. `nacei` does the same for the North American energy sites, drawn as points.
 
 Alberta's Fish and Wildlife Management Information System (FWMIS) layers use the `fwmis` and `fsi` helpers. They are read live from the province's public map service, and nothing is copied, because its terms do not allow redistribution. Clicks and the report use ArcGIS `query`, not `identify`, because this server's identify answers are not always valid JSON. A lake's rating is one point in the lake, so the report finds the lakes within 1 km first and then their ratings. Wildlife sightings are not in the public service.
+
+Public sightings use the `inat` and `ebird` helpers, and nothing is copied. The map shows each service's own tiles, and clicks and the report ask for the species in an area. The report gives a distance band (100 m, 500 m or 1 km), not a distance, because busy places have too many sightings to measure one by one.
+
+- **iNaturalist** is read live without a key. Only confirmed ("research grade") sightings are used, without those whose place is hidden or known to be off by more than 1 km (`INAT_BASE`). iNaturalist asks for about one request a second, so keep the searches few.
+- **eBird** is read from the yearly release that the Cornell Lab publishes on [GBIF](https://www.gbif.org/dataset/4fa7b334-ce0d-4e88-aaae-2e0c138d049e) under CC BY 4.0. eBird's own API (recent sightings, hotspots) needs a private key that its terms do not allow sharing, and a public page would expose it. GBIF knows the global IUCN Red List category but not the Species at Risk Act status.
+
+GBIF answers with species numbers, so `data/ebird-species.json` holds the bird names. Run `python3 scripts/update_ebird_species.py` after each yearly release (about October). GBIF refuses bursts of requests with HTTP 429, so `gbifFetch` waits and asks again.
 
 National raster maps use the `raster` helper (WMS 1.3.0). They have no features to search, so a click and the report read the map at one point: the colour drawn there, matched to `classes`, or the raw value through `fromValue`. Update `classes` if the publisher changes its colours; an unknown colour is reported as a failed check, not as nothing found.
 
@@ -210,6 +217,8 @@ Deploy these files together anywhere that serves static files.
 | `datacube.services.geo.ca` | NRCan land cover, satellite wetlands, flood susceptibility, ground movement | Yes (point readings) |
 | `ca.nfis.org` | NRCan peatlands and wildfire fuel types | Yes (point readings) |
 | `opendata.nfis.org` | NRCan forest harvest and burned areas | No (map images only) |
+| `api.inaturalist.org` | iNaturalist sightings (map tiles and species in an area) | Yes |
+| `api.gbif.org` | eBird sightings, through GBIF (map tiles and species in an area) | Yes |
 | `api.weather.gc.ca` | ECCC MSC GeoMet — WSC stations and weather alerts | Yes |
 | `www.geolocator.api.geo.ca` | NRCan place and address search | Yes |
 | `nominatim.openstreetmap.org` | Backup place and address search | Yes |
@@ -270,6 +279,8 @@ That's it. There is no build step, no Node, no Python.
 | Dated satellite imagery | NASA EOSDIS GIBS | Free and open |
 | SARA Critical Habitat | Environment and Climate Change Canada | Open Government Licence — Canada |
 | WSC hydrometric stations, weather alerts | ECCC MSC GeoMet | Open Government Licence — Canada |
+| Plant and animal sightings | iNaturalist contributors | Chosen by each observer; the map shows species names and counts and links to the sightings, not photos |
+| Bird sightings | eBird, Cornell Lab of Ornithology, through GBIF ([doi.org/10.15468/aomfnb](https://doi.org/10.15468/aomfnb)) | CC BY 4.0 |
 | Federal layers from Open Canada | Environment and Climate Change Canada; Natural Resources Canada; Canada Energy Regulator | Open Government Licence — Canada |
 | BC Groundwater Wells | Province of British Columbia — GWELLS | Open Government Licence — BC |
 | Buildings, backup water and place search | OpenStreetMap contributors | ODbL |
