@@ -650,6 +650,9 @@
         const CWFIF_WMS = 'https://geoserver.cwfif.nrcan.gc.ca/geoserver/wms';   // NRCan's new fire GeoServer
         const GIBS_WMTS = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
         const ATRIS     = 'https://geo.sac-isc.gc.ca/geomatics/rest/services/ATRIS_PRD/ATRIS_E/MapServer';
+        const FWMIS_SVC = `${AB_GIS}/biota/fwimt_pub_species_inventory/MapServer`;         // Alberta fish and wildlife records
+        const FWMIS_SVC_V2 = `${AB_GIS}/biota/fwimt_pub_species_inventory_v2/MapServer`;   // same data; draws the ratings at every zoom
+        const FWMIS_PAGE = 'https://www.alberta.ca/access-fwmis-data';
         const AB_MIMAS  = 'https://geospatial.alberta.ca/mimas/rest/services';
         const SK_GIS    = 'https://gis.saskatchewan.ca/arcgis/rest/services';
         const MB_AGOL   = 'https://services.arcgis.com/mMUesHYPkXjaFGfS/ArcGIS/rest/services';
@@ -893,8 +896,33 @@
             if (cfg.classes && !cfg.legend) cfg.legend = cfg.classes.map(([rgb, label]) => ({ fill: `rgb(${rgb})`, line: '#64748b', label }));
             return cfg;
         };
+        // Alberta's Fish and Wildlife Management Information System (FWMIS), read live from the service behind the
+        // province's own public map. `kind` says how its records are searched and worded (see FWMIS_KINDS).
+        const fwmis = (id, name, kind, sub, extra) => Object.assign({ id, name, region: 'AB', type: 'esri', url: FWMIS_SVC, sub, kind, source: 'Government of Alberta (FWMIS)', infoUrl: FWMIS_PAGE,
+            needsQuery: true, probe: () => esriDataProbe(`${FWMIS_SVC}/${sub[0]}`), identify: fwmisIdentify, near: fwmisNear }, extra || {});
+        const fwmisLive = async (cfg) => ({ text: 'Live', how: 'updated as surveys are entered; each record carries its own date', url: layerInfoUrl(cfg) });
+        // Fish Sustainability Index: five ratings per species, in sub-layers numbered `step` apart. The map shows the first.
+        const fsi = (id, fish, first, step, place) => fwmis(id, `${fish} population rating (${place})`, 'rating', [first], { url: FWMIS_SVC_V2, metrics: FSI_METRICS.map((m, i) => first + i * step), fish,
+            probe: () => esriDataProbe(`${FWMIS_SVC_V2}/${first}`), minZoom: 7, legendLabel: (t) => sentence(t),
+            loadDate: async (cfg) => ({ text: 'Varies', how: 'click a rating to see when it was assessed', url: layerInfoUrl(cfg) }),
+            note: `Colours show the current adult density of ${fish.toLowerCase()}, from Alberta’s Fish Sustainability Index. ${step === 1 ? 'Lakes without a fish symbol' : 'Watersheds without a colour'} have no rating.` });
         const fmtEpoch = (v) => (v ? toInputDate(new Date(v)) : '');
         const popupTable = (rows) => `<table>${rows.filter(r => r[1] !== null && r[1] !== undefined && String(r[1]).trim() !== '').map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>`;
+
+        const sentence = (t) => { const v = String(t || '').trim().toLowerCase(); return v.charAt(0).toUpperCase() + v.slice(1); };
+        const FSI_METRICS = ['Current adult density', 'Young fish density', 'Historical adult density', 'Overharvest protection need', 'Habitat protection need'];
+        const FWMIS_SAMPLED = "SPECIES_PRES <> 'NO FISH SAMPLED TO DATE'";
+        // The province marks this data set up by species. Most of its records are rainbow trout, which are stocked for fishing, so only the species it draws as invasive are kept.
+        const FWMIS_INVASIVE = "SPEC_NAME IN ('FLOWERING-RUSH','HIMALAYAN BALSAM','PALE YELLOW IRIS','PHRAGMITES','PURPLE LOOSESTRIFE','BLACK BULLHEAD','GOLDFISH','KOI','PRUSSIAN CARP','ROSY RED MINNOW')";
+        // Drawing instructions sent to the map server. The province's own symbols are thin outlines that are hard to see on
+        // satellite imagery, and its water layer does not tell waters with fish records apart from the rest.
+        const fwmisDraw = (id, symbol, where = '1=1') => ({ id, source: { type: 'mapLayer', mapLayerId: id }, definitionExpression: where, drawingInfo: { renderer: { type: 'simple', symbol }, showLabels: false } });
+        const fwmisLine = (color, width) => ({ type: 'esriSLS', style: 'esriSLSSolid', color, width });
+        const FWMIS_WATER_DRAWING = [fwmisDraw(34, fwmisLine([219, 39, 119, 255], 2.2), FWMIS_SAMPLED),
+            fwmisDraw(33, { type: 'esriSFS', style: 'esriSFSSolid', color: [244, 114, 182, 115], outline: fwmisLine([219, 39, 119, 255], 1.2) }, FWMIS_SAMPLED)];
+        // The drawing and legend of a layer of dots.
+        const fwmisDots = (id, rgb, label, where) => ({ where, legend: [{ dot: `rgb(${rgb})`, label }],
+            dynamicLayers: [fwmisDraw(id, { type: 'esriSMS', style: 'esriSMSCircle', color: [...rgb, 255], size: 8, outline: fwmisLine([255, 255, 255, 255], 1.2) }, where)] });
 
         const PRIORITY_SPECIES_COLORS = [
             ['Boreal caribou', /Boreal population/, '#16a34a'], ['Southern Mountain caribou', /Southern Mountain/, '#0ea5e9'], ['Barren-ground and Peary caribou', /Barren|Peary/, '#a855f7'],
@@ -1002,6 +1030,22 @@
                 ab('ab_wsct', 'Westslope cutthroat trout zone', 'fisheries/westslope_cutthroat_trout_zone', { minZoom: 7 }),
                 ab('ab_arb', 'Athabasca rainbow trout zone', 'fisheries/athabasca_rainbow_trout_zone', { minZoom: 8 }),
                 ab('ab_grayling', 'Arctic grayling zone', 'fisheries/arctic_grayling_zone_public', { minZoom: 7 }),
+                fwmis('ab_fw_species', 'Fish species recorded in rivers, streams and lakes', 'waterbody', [34, 33], { minZoom: 11, where: FWMIS_SAMPLED, dynamicLayers: FWMIS_WATER_DRAWING,
+                  legend: [{ line: '#db2777', label: 'River or stream with fish records' }, { fill: 'rgba(244,114,182,0.45)', line: '#db2777', label: 'Lake or major river with fish records' }],
+                  note: 'Species may have been recorded anywhere along the waterbody, not at this spot, and some records are old. Most waters have never been sampled, so no colour does not mean no fish.' }),
+                fwmis('ab_fw_survey', 'Fish survey sites and catches', 'survey', [30], { ...fwmisDots(30, [13, 148, 136], 'Fish survey'), minZoom: 12, loadDate: fwmisLive, note: 'No survey nearby does not mean no fish.' }),
+                fwmis('ab_fw_habitat', 'Aquatic habitat survey sites', 'habitat', [31], { ...fwmisDots(31, [124, 58, 237], 'Aquatic habitat survey'), minZoom: 12, loadDate: fwmisLive }),
+                fwmis('ab_fw_stock', 'Fish stocking sites', 'stocking', [32], { ...fwmisDots(32, [37, 99, 235], 'Fish stocking'), minZoom: 11, loadDate: fwmisLive }),
+                fwmis('ab_fw_invasive', 'Aquatic invasive species observations', 'invasive', [28], { ...fwmisDots(28, [234, 88, 12], 'Invasive species observation', FWMIS_INVASIVE), minZoom: 11, loadDate: fwmisLive,
+                  note: 'Fish such as goldfish and Prussian carp, and shoreline plants such as flowering-rush.' }),
+                fsi('ab_fsi_bull', 'Bull trout', 60, 2, 'rivers'),
+                fsi('ab_fsi_wsct', 'Westslope cutthroat trout', 126, 2, 'rivers'),
+                fsi('ab_fsi_arb', 'Athabasca rainbow trout', 49, 2, 'rivers'),
+                fsi('ab_fsi_grayling', 'Arctic grayling', 38, 2, 'rivers'),
+                fsi('ab_fsi_sturgeon', 'Lake sturgeon', 93, 2, 'rivers'),
+                fsi('ab_fsi_walleye', 'Walleye', 5, 1, 'lakes'),
+                fsi('ab_fsi_pike', 'Northern pike', 11, 1, 'lakes'),
+                fsi('ab_fsi_laketrout', 'Lake trout', 17, 1, 'lakes'),
                 fed('ca_shellfish', 'Shellfish harvest area classification', `${ECCC_ALL}/STB_DGST/Shellfish_Classification_Mollusques`, [0], '7aef69b5-3aaf-4d50-bb86-083031e6dc47', { legendLabel: (t) => t.split(' / ')[0], title: ['Classification'],
                   labels: { Classification: ['class_en', 'class en'], Sector: ['sector'], Province: ['province'] }, note: 'Coastal waters only. Based on water quality; it does not show which areas are open to fishing today.' }),
             ] },
@@ -1257,6 +1301,7 @@
             if (cfg.type === 'esri') {
                 const opts = { url: cfg.url, opacity, pane: 'rasterOverlays', format: 'png32', f: 'image', attribution: cfg.source };
                 if (cfg.sub) opts.layers = cfg.sub;
+                if (cfg.dynamicLayers) opts.dynamicLayers = JSON.stringify(cfg.dynamicLayers);   // Esri Leaflet sends it as is
                 return L.esri.dynamicMapLayer(opts);
             }
             if (cfg.type === 'points') return cfg.create ? cfg.create(cfg) : createPointsLayer(cfg);
@@ -2258,6 +2303,157 @@
             return pts.map(p => Object.assign(p, { dist: haversine(lat, lon, p.lat, p.lon) }))
                 .filter(p => p.dist <= cfg.nearRadius).sort((a, b) => a.dist - b.dist).slice(0, 10)
                 .map(p => ({ attributes: { Name: p.name, Details: p.detail }, fallbackTitle: '', dist: p.dist }));
+        }
+
+        // ── ALBERTA FISH AND WILDLIFE RECORDS (FWMIS) ────────────────────────
+        // Records are read with area queries, because this server's identify answers are not always valid JSON.
+        // Waterbodies list species by code; the names are the ones FWMIS uses in its survey records.
+        const FWMIS_CODES = {
+            AGMN: 'Arctic grayling (Belly population)', ANOG: 'Giant floater', ARCH: 'Arctic char', ARGR: 'Arctic grayling', ARTR: 'Athabasca rainbow trout',
+            BKTR: 'Brook trout', BLBK: 'Bull trout × brook trout hybrid', BLBL: 'Black bullhead', BLTR: 'Bull trout', BNTR: 'Brown trout', BOTO: 'Boreal toad',
+            BRMN: 'Brassy minnow', BRST: 'Brook stickleback', BURB: 'Burbot', CCHL: 'Cichlid', CHSL: 'Coho salmon', CICH: 'Chinese mystery snail', CISC: 'Tullibee (cisco)',
+            CRTR: 'Cutthroat trout × rainbow trout', CTTR: 'Cutthroat trout', DLVR: 'Dolly Varden', EMSH: 'Emerald shiner', FAM1: 'Triopsidae', FAMCATO: 'Sucker family',
+            FAMCYPR: 'Carps and allies', FLCH: 'Flathead chub', FNDC: 'Finescale dace', FTMN: 'Fathead minnow', GEN1: 'Triops', GLTR: 'Golden trout', GOFS: 'Goldfish',
+            GOLD: 'Goldeye', GSCA: 'Grass carp', IWDR: 'Iowa darter', KOIF: 'Koi', KOKA: 'Kokanee', LGPR: 'Logperch', LKCH: 'Lake chub', LKST: 'Lake sturgeon',
+            LKTR: 'Lake trout', LKWH: 'Lake whitefish', LNDC: 'Longnose dace', LNSC: 'Longnose sucker', LRSC: 'Largescale sucker', MNWH: 'Mountain whitefish', MOON: 'Mooneye',
+            NFDC: 'Northern redbelly dace × finescale dace', NNST: 'Ninespine stickleback', NOCY: 'Northern crayfish', NRDC: 'Northern redbelly dace', NRPK: 'Northern pike',
+            NRSQ: 'Northern pikeminnow', PGWH: 'Pygmy whitefish', PLSC: 'Plains sucker', PMCH: 'Peamouth chub', PRCR: 'Prussian carp', PRDC: 'Pearl dace',
+            PRSC: 'Prickly sculpin', QUIL: 'Quillback', RDSH: 'Redside shiner', RMSC: 'Rocky Mountain sculpin', RNTR: 'Rainbow trout', RNWH: 'Round whitefish',
+            RRMN: 'Rosy red minnow', RVSH: 'River shiner', SAUG: 'Sauger', SHCS: 'Shortjaw cisco', SHRD: 'Shorthead redhorse', SLMN: 'Trout family', SLRD: 'Silver redhorse',
+            SLSC: 'Slimy sculpin', SMBS: 'Smallmouth bass', SPLA: 'Splake', SPSC: 'Spoonhead sculpin', SPSH: 'Spottail shiner', STON: 'Stonecat', TEMP355: 'Unidentified fish',
+            TGTR: 'Tiger trout', THST: 'Threespine stickleback', TISA: 'Barred tiger salamander', TLWH: 'Tullibee (cisco) × lake whitefish', TRPR: 'Trout-perch',
+            UNKN: 'Unknown species', WALL: 'Walleye', WHSC: 'White sucker', WOFR: 'Wood frog', WSCT: 'Westslope cutthroat trout', WSMN: 'Western silvery minnow',
+            YLPR: 'Yellow perch',
+        };
+        const fwName = (t) => sentence(t).replace(/\bvarden\b/, 'Varden').replace('Rocky mountain', 'Rocky Mountain').replace(/ x /g, ' × ');
+        const fwDate = (v) => (v == null ? '' : new Date(v).toISOString().slice(0, 10));   // stored as UTC midnight
+        const fwWater = (a, unnamed = 'Unnamed waterbody') => {
+            const n = [a.OFFICIAL_NM, a.COMMON_NM, a.WTB_OFFICIAL_NAME, a.WTB_COMMON_NAME, a.NAME].find(x => !isBlank(x) && !/^unnamed$/i.test(String(x).trim()));
+            return n ? titleWords(n).replace(/(['’])S\b/g, '$1s') : unnamed;
+        };
+        // Species in all the records of one waterbody. The lists of a few large rivers are cut off mid-code at the field's
+        // 255 characters for the river's area but not for its line, so the two are combined and a cut code is dropped.
+        const fwSpecies = (rows) => [...new Set(rows.flatMap(({ a }) => String(a.SPECIES_PRES || '').split(',').map(c => c.trim())).filter(c => c && c !== 'TESTFISH' && (FWMIS_CODES[c] || c.length > 3))
+            .map(c => FWMIS_CODES[c] || (/\s/.test(c) ? sentence(c) : `code ${c}`)))].sort()
+            .concat(rows.every(({ a }) => String(a.SPECIES_PRES || '').length === 255) ? ['and more (the list is cut off in FWMIS)'] : []);
+        const fwRange = (rows, k) => {
+            const v = rows.map(r => r.a[k]).filter(x => x !== null && x !== undefined), lo = Math.min(...v), hi = Math.max(...v), f = (x) => String(+x.toFixed(2));
+            return v.length ? (lo === hi ? f(lo) : `${f(lo)} to ${f(hi)}`) : '';
+        };
+        const fwGroup = (rows, key) => { const m = new Map(); rows.forEach(r => { const k = key(r.a); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return [...m.values()]; };
+        const fwNewest = (groups) => groups.sort((x, y) => (y[0].a.TERMINATION_DATE || 0) - (x[0].a.TERMINATION_DATE || 0));
+        const fwYears = (rows) => { const y = rows.map(r => fwDate(r.a.TERMINATION_DATE).slice(0, 4)).filter(Boolean).sort(); return !y.length ? '' : y[0] === y[y.length - 1] ? y[0] : `${y[0]} to ${y[y.length - 1]}`; };
+        const fwList = (groups, text) => groups.map(text).sort().join(', ');
+        // fields: what to ask for. report: the name of a record in the screening report (the nearest of each name is
+        // listed); reportBy joins records first. click: turns the records at a clicked point into entries, each a title and its details.
+        const FWMIS_KINDS = {
+            waterbody: {
+                fields: 'WB_ID,OFFICIAL_NM,COMMON_NM,SPECIES_PRES,Feature_Type',
+                reportBy: (a) => a.WB_ID, report: (a, rows) => `${fwWater(a)}: ${fwSpecies(rows).join(', ')}`,
+                click: (rows) => fwGroup(rows, a => a.WB_ID).map(g => { const a = g[0].a, sp = fwSpecies(g); return { Waterbody: fwWater(a), 'Species recorded': sp.join(', '), 'FWMIS waterbody ID': a.WB_ID }; }),
+            },
+            survey: {
+                fields: 'SURVEY_TYPE,WTB_ID,WTB_OFFICIAL_NAME,WTB_COMMON_NAME,TERMINATION_DATE,PROJ_LOC_ID,SPEC_SUM,SPEC_NAME,INV_PROJ_ID',
+                reportBy: (a) => a.WTB_ID,
+                report: (a, rows) => `${fwWater(a)}${fwYears(rows) ? `, ${fwYears(rows)}` : ''}: ${fwList(fwGroup(rows.filter(r => !isBlank(r.a.SPEC_NAME)), x => x.SPEC_NAME), s => fwName(s[0].a.SPEC_NAME)) || 'no species listed'}`,
+                click: (rows) => fwNewest(fwGroup(rows, a => `${a.PROJ_LOC_ID}|${a.TERMINATION_DATE}|${a.SURVEY_TYPE}`)).map(g => {
+                    const a = g[0].a, caught = g.filter(r => !isBlank(r.a.SPEC_NAME));
+                    return { Survey: `${a.SURVEY_TYPE || 'Fish survey'}, ${fwDate(a.TERMINATION_DATE) || 'no date'}`, Waterbody: fwWater(a),
+                        'Species and count': fwList(fwGroup(caught, x => x.SPEC_NAME), s => { const n = s.reduce((t, r) => t + (r.a.SPEC_SUM || 0), 0); return fwName(s[0].a.SPEC_NAME) + (n ? ` (${n})` : ''); }) || 'None listed', 'FWMIS project ID': a.INV_PROJ_ID };
+                }),
+            },
+            habitat: {
+                fields: 'WTB_OFFICIAL_NAME,WTB_COMMON_NAME,TERMINATION_DATE,PROJ_LOC_ID,WT_TEMPERATURE,WT_PH,WT_DIS_OXYGEN,WT_CONDUCTIVITY,WT_BOT_DEPTH,WETTED_WIDTH,SUB_FINES,SUB_SM_GRAVEL,SUB_LG_GRAVEL,SUB_COBBLE,SUB_BOULDER,SUB_BEDROCK,INV_PROJ_ID',
+                report: (a) => fwWater(a),
+                click: (rows) => fwNewest(fwGroup(rows, a => `${a.PROJ_LOC_ID}|${a.TERMINATION_DATE}`)).map(g => {
+                    const a = g[0].a, mean = (k) => { const v = g.map(r => r.a[k]).filter(x => x !== null && x !== undefined); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0; };
+                    const bed = [['fines', mean('SUB_FINES')], ['gravel', mean('SUB_SM_GRAVEL') + mean('SUB_LG_GRAVEL')], ['cobble', mean('SUB_COBBLE')], ['boulder', mean('SUB_BOULDER')], ['bedrock', mean('SUB_BEDROCK')]].filter(([, v]) => v >= 0.5);
+                    return { Site: `${fwWater(a)}, ${fwDate(a.TERMINATION_DATE) || 'no date'}`, 'Water temperature (°C)': fwRange(g, 'WT_TEMPERATURE'), pH: fwRange(g, 'WT_PH'), 'Dissolved oxygen (mg/L)': fwRange(g, 'WT_DIS_OXYGEN'), 'Conductivity (µS/cm)': fwRange(g, 'WT_CONDUCTIVITY'),
+                        Depth: fwRange(g, 'WT_BOT_DEPTH'), 'Wetted width (m)': fwRange(g, 'WETTED_WIDTH'), 'Stream bed, average': bed.map(([n, v]) => `${n} ${Math.round(v)}%`).join(', '), 'FWMIS project ID': a.INV_PROJ_ID };
+                }),
+            },
+            stocking: {
+                fields: 'WTB_ID,WTB_OFFICIAL_NAME,WTB_COMMON_NAME,TERMINATION_DATE,SPEC_NAME',
+                report: (a) => `${fwName(a.SPEC_NAME)} in ${fwWater(a, 'an unnamed waterbody')}`,
+                click: (rows) => fwGroup(rows, a => a.WTB_ID).map(g => ({ Waterbody: fwWater(g[0].a), 'Species stocked': fwList(fwGroup(g, a => a.SPEC_NAME), s => `${fwName(s[0].a.SPEC_NAME)} (${fwYears(s) || 'no date'})`), 'Stocking records': g.length })),
+            },
+            invasive: {
+                fields: 'SPEC_NAME,OBSERVATION_DATE',
+                report: (a) => fwName(a.SPEC_NAME),
+                click: (rows) => fwGroup(rows, a => a.SPEC_NAME).map(g => ({ Species: fwName(g[0].a.SPEC_NAME), 'Last observed': g.map(r => fwDate(r.a.OBSERVATION_DATE)).sort().pop(), 'Observations here': g.length })),
+            },
+        };
+        async function fwmisRows(cfg, sub, area, extra) {
+            const out = [];
+            for (let offset = 0; ; offset += 1000) {
+                const q = new URLSearchParams(Object.assign({ where: cfg.where || '1=1', inSR: '4326', outSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: '*', returnGeometry: 'false',
+                    orderByFields: 'OBJECTID', resultOffset: String(offset), resultRecordCount: '1000', f: 'json' }, area, extra));
+                const d = await limited(cfg.url, () => fetchJson(`${cfg.url}/${sub}/query?${q}`, 25000));
+                if (!Array.isArray(d.features)) throw new Error('no feature list');
+                // The ratings come from joined tables, whose field names carry the table name in front.
+                for (const f of d.features) out.push({ a: Object.fromEntries(Object.entries(f.attributes || {}).map(([k, v]) => [k.split('.').pop(), v])), geometry: esriToGeoJSON(f.geometry) });
+                if (!d.exceededTransferLimit) return out;
+                if (offset >= 9000) throw new Error('too many records to check');
+            }
+        }
+        const fwBox = ([w, s, e, n]) => ({ geometry: `${w},${s},${e},${n}`, geometryType: 'esriGeometryEnvelope' });
+        // One entry per watershed or lake, with each rating asked for. Unrated ones are left out.
+        async function fsiRatings(cfg, area, which, geometry) {
+            const parts = await Promise.all(which.map((m, i) => fwmisRows(cfg, cfg.metrics[m], area, { orderByFields: '', resultOffset: '', resultRecordCount: '', ...(i === 0 && geometry ? { returnGeometry: 'true', maxAllowableOffset: '0.0002' } : {}) })));
+            const by = new Map();
+            parts.forEach((rows, i) => rows.forEach(({ a, geometry: g }) => {
+                const key = a.HUC_CODE || `${a.WTB_ID}|${a.WTB_SECTION_ID}`, e = by.get(key) || { place: fwWater(a), lake: a.WTB_ID, ratings: {} };
+                if (!isBlank(a.METRIC_QUALIFIED)) e.ratings[FSI_METRICS[which[i]]] = sentence(a.METRIC_QUALIFIED);
+                if (g) e.geometry = g;
+                if (which[i] === 0) e.assessed = fwDate(a.ASSESSMENT_DATE);
+                by.set(key, e);
+            }));
+            return [...by.values()].filter(e => Object.keys(e.ratings).length);
+        }
+        // A lake's rating is a single point in the lake, which can be far from its shore. So find the lakes in the
+        // area first, then their ratings, and measure to the shore. The lake search is shared by the lake layers.
+        const isLakeRating = (cfg) => cfg.metrics[1] - cfg.metrics[0] === 1;
+        let fwLakes = { key: '', rows: null };
+        async function fsiLakes(cfg, box, which) {
+            if (fwLakes.key !== box.geometry) {
+                const mine = fwLakes = { key: box.geometry, rows: fwmisRows({ url: FWMIS_SVC, where: FWMIS_SAMPLED }, 33, box, { outFields: 'WB_ID', returnGeometry: 'true', geometryPrecision: '6', maxAllowableOffset: '0.00002' }) };
+                mine.rows.catch(() => { if (fwLakes === mine) fwLakes = { key: '', rows: null }; });
+            }
+            const lakes = (await fwLakes.rows).filter(r => r.geometry), ids = [...new Set(lakes.map(r => r.a.WB_ID))];
+            if (!ids.length) return [];
+            const rated = await fsiRatings(cfg, { where: `WTB_ID IN (${ids.join(',')})` }, which);
+            return lakes.flatMap(l => rated.filter(e => e.lake === l.a.WB_ID).map(e => Object.assign({}, e, { geometry: l.geometry })));
+        }
+        async function fwmisIdentify(cfg, latlng) {
+            if (map.getZoom() < cfg.minZoom) return [];   // not drawn at this zoom
+            const p = map.latLngToContainerPoint(latlng), sw = map.containerPointToLatLng(p.add([-8, 8])), ne = map.containerPointToLatLng(p.add([8, -8]));
+            const box = fwBox([sw.lng, sw.lat, ne.lng, ne.lat]);
+            if (cfg.kind === 'rating') {
+                const all = [0, 1, 2, 3, 4], lake = isLakeRating(cfg);
+                let found = await fsiRatings(cfg, lake ? box : { geometry: `${latlng.lng},${latlng.lat}`, geometryType: 'esriGeometryPoint' }, all);
+                if (lake && !found.length) found = [...new Map((await fsiLakes(cfg, box, all)).map(e => [e.lake, e])).values()];   // clicked the lake, not its marker
+                return found.map(e => ({ attributes: Object.assign({}, e.ratings, { Assessed: e.assessed }), fallbackTitle: e.place }));
+            }
+            const kind = FWMIS_KINDS[cfg.kind], rows = (await Promise.all(cfg.sub.map(s => fwmisRows(cfg, s, box, { outFields: kind.fields })))).flat();
+            const all = kind.click(rows), MAX = 15;
+            const hits = all.slice(0, MAX).map(a => { const [first, ...rest] = Object.entries(a); return { attributes: Object.fromEntries(rest), fallbackTitle: first[1] }; });
+            if (all.length > MAX) hits.push({ attributes: {}, fallbackTitle: `+ ${all.length - MAX} older records here. Zoom in and click a single point to see fewer.` });
+            return hits;
+        }
+        async function fwmisNear(cfg, lat, lon) {
+            const box = fwBox(radiusToBbox(lat, lon, REPORT_RADIUS)), away = (g) => nearestPointOnGeometry(lat, lon, g).dist;
+            let found;
+            if (cfg.kind === 'rating') {
+                const rated = isLakeRating(cfg) ? await fsiLakes(cfg, box, [0, 4]) : await fsiRatings(cfg, box, [0, 4], true);
+                found = rated.map(e => ({ dist: away(e.geometry), fallbackTitle: `${e.place}: ${[0, 4].map(m => FSI_METRICS[m]).filter(m => e.ratings[m]).map(m => `${m.toLowerCase()} ${e.ratings[m].toLowerCase()}`).join(', ')}` }));
+            } else {
+                const kind = FWMIS_KINDS[cfg.kind];
+                const rows = (await Promise.all(cfg.sub.map(s => fwmisRows(cfg, s, box, { outFields: kind.fields, returnGeometry: 'true', geometryPrecision: '6', maxAllowableOffset: '0.00002' })))).flat();
+                if (rows.length && !rows.some(r => r.geometry)) throw new Error('features came back without a position');
+                const placed = rows.filter(r => r.geometry);
+                found = (kind.reportBy ? fwGroup(placed, kind.reportBy) : placed.map(r => [r])).map(g => ({ dist: Math.min(...g.map(r => away(r.geometry))), fallbackTitle: kind.report(g[0].a, g) }));
+            }
+            return found.filter(f => f.dist <= REPORT_RADIUS).map(f => Object.assign(f, { attributes: {} }));
         }
 
         // ── WEATHER ALERTS ───────────────────────────────────────────────────
@@ -3622,6 +3818,7 @@
         }
         async function layerNear(cfg, lat, lon) {
             if (cfg.type === 'points') return { hits: await (cfg.near || pointsNear)(cfg, lat, lon), radius: cfg.nearRadius, mode: 'near' };
+            if (cfg.near) return { hits: await cfg.near(cfg, lat, lon), radius: REPORT_RADIUS, mode: 'near' };
             let feats;
             if (cfg.type === 'wms') feats = await wfsNear(cfg, lat, lon, REPORT_RADIUS);
             else feats = await esriLayerNear(cfg, lat, lon, REPORT_RADIUS);
