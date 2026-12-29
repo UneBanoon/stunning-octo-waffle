@@ -37,9 +37,9 @@ The same control has **Grey out outside Canada**, on by default, which shades ev
 ### 📐 Measurement Tools
 Draw and measure with the Leaflet Draw toolbar. Each finished shape keeps a permanent on-map label so distances can be verified at a glance:
 - **Polyline** — total length along a route or corridor (m / km)
-- **Polygon** — geodesic area plus perimeter of a delineated work area
+- **Polygon** and **Rectangle** — geodesic area plus perimeter of a delineated work area
 
-Labels update automatically when a shape is edited, supporting independent verification of company-reported distances.
+The same toolbar edits and deletes shapes. Labels update automatically when a shape is edited, supporting independent verification of company-reported distances.
 
 ### 🗂 Map Layers
 A grouped checklist of 156 layers. Each is tagged **BC**, **AB**, **SK**, **MB** or **CA** (national) for coverage, and its name ends with a **source** link to the publisher's page for its data (`BC_RECORDS`, `SOURCE_PAGES` or `infoUrl` in `index.html`). **Filter layers** narrows the list by name, theme, province or data provider.
@@ -179,7 +179,7 @@ A national map layer under **Water, wetlands and groundwater**, loaded for the c
 A BC map layer under **Water, wetlands and groundwater**, loaded for the current map view when zoomed in (level 13), up to 1,000 wells at a time. The popup shows well class, intended use, depth, diameter, yield, licence status, and a link to the full GWELLS record. The screening report lists the 10 nearest wells within 1 km.
 
 ### 📊 Analytics and Privacy
-The map and help pages use Google Analytics, which sets cookies, to count visits. Site coordinates and the map files you add are not sent to it.
+The map and help pages use Google Analytics, which sets cookies, to count visits. Site coordinates and the map files you add are not sent to it. If you host your own copy, replace or remove the measurement ID (`G-FRNXSDH6KP`) in `index.html` and `help.html`, or your visits will be counted in this site's Analytics.
 
 ---
 
@@ -189,7 +189,7 @@ The map and help pages use Google Analytics, which sets cookies, to count visits
 stunning-octo-waffle/
 ├── index.html       # The map: HTML, CSS and vanilla JS in one file
 ├── help.html        # Help page
-├── data/            # Copies of the CER incident file and AER datasets, refreshed by hand
+├── data/            # Copies of the CER incident file and AER datasets, and eBird species names, refreshed by hand
 ├── scripts/         # Scripts that refresh data/ (not needed on the server)
 ├── vendor/          # Map-file readers and the Canada outline (see vendor/README.md)
 └── README.md
@@ -238,11 +238,11 @@ Libraries are loaded from CDNs: Leaflet, Leaflet.draw, Esri Leaflet (for ArcGIS 
 
 ## Running Locally
 
-You can simply open `index.html` in your browser — no server needed for most features. However, **some browsers block `fetch()` against `file://` URLs**, so for full functionality serve the file over HTTP. Two quick options:
+Serve the folder over HTTP. If you open `index.html` straight from disk, most of the map works, but **browsers block `fetch()` against `file://` URLs**, so the pipeline incident and AER layers, which load from `data/`, do not. Two quick options:
 
 **Python:**
 ```bash
-python -m http.server 8000
+python3 -m http.server 8000
 ```
 Then open <http://localhost:8000>.
 
@@ -254,6 +254,10 @@ npx serve .
 ---
 
 ## Deploying to GitHub Pages
+
+The live site is published from this repository's `main` branch, so a change goes live a minute or two after it is merged.
+
+To set up your own copy:
 
 1. Push the repository to GitHub.
 2. Go to **Settings → Pages**.
@@ -269,7 +273,7 @@ That's it. There is no build step, no Node, no Python.
 
 | Data | Provider | Licence |
 |---|---|---|
-| Esri World Imagery (base map) | Esri | Esri base map terms of use |
+| Esri World Imagery (base maps and report images) | Esri | [Esri Master License Agreement](https://goto.arcgis.com/termsofuse/viewtermsofuse). Esri staff [say](https://community.esri.com/t5/arcgis-location-platform-developers-ques/inquiry-about-world-imagery/td-p/1569266) it needs an ArcGIS licence and is not for commercial use, so check with Esri before using it that way |
 | Names on the satellite base map (Canada Base Map – Transportation) | Natural Resources Canada | Open Government Licence — Canada |
 | Sentinel-2 Cloudless | EOX IT Services / Copernicus | Modified Copernicus Sentinel data, free |
 | OpenTopoMap | OpenTopoMap contributors | CC-BY-SA |
@@ -288,15 +292,17 @@ That's it. There is no build step, no Node, no Python.
 | Federal layers from Open Canada | Environment and Climate Change Canada; Natural Resources Canada; Canada Energy Regulator | Open Government Licence — Canada |
 | BC Groundwater Wells | Province of British Columbia — GWELLS | Open Government Licence — BC |
 | Buildings, backup water and place search | OpenStreetMap contributors | ODbL |
+| Place and address search | Natural Resources Canada geolocation service | See provider's terms |
+| Survey grids | Alberta Township System (Government of Alberta); Manitoba Land Initiative quarter sections, hosted by Ducks Unlimited Canada; BC NTS grid (DataBC) | See each provider's terms |
 | Federally regulated pipelines, Saskatchewan, Manitoba, ATRIS, Canadian Hydrospatial Network | See each layer's **source** link | See each provider's terms |
 
 ---
 
 ## Limitations
 
-- **Overlays are for screening, not legal boundaries.** Layers come straight from the publishing agency and can lag the authoritative record. Confirm critical habitat against the recovery strategy and timing or setback conditions against the project's approvals.
-- **Pipeline layers are indicative.** Federally regulated systems are generalized, the AER layer is a copy as old as its data date, and none of them replace a locate.
-- **Satellite imagery is 30 m at best** from the no-account source, with an 8–10 day delay. Use Sentinel Hub (own account) for 10 m.
+- **Overlays are for screening, not legal boundaries.** Most layers are read live from the publishing agency; the AER and CER incident layers are copies refreshed by hand, and eBird is a yearly release. Any of them can lag the authoritative record. Confirm critical habitat against the recovery strategy and timing or setback conditions against the project's approvals.
+- **Pipeline layers are indicative.** Federally regulated systems are generalized, the AER layers are copies as old as their data date, and none of them replace a locate.
+- **Dated satellite imagery is 30 m at best** from the no-account source, with an 8–10 day delay. Use Sentinel Hub (own account) for 10 m. The satellite base maps are sharper, but they are mosaics from different dates and may not show current conditions. In remote areas Esri has no imagery at the closest zoom.
 - **BC data queries** use JSONP because DataBC sends no CORS headers; if DataBC disables JSONP, BC layers will still draw, but clicking the map, the report and the BC part of nearest water will not return their features.
 - **SARA CH coverage:** The radius search uses the ECCC national dataset. DFO aquatic critical habitat is a separate layer under Fish and aquatic habitat.
 - **RAP windows:** Broad approximations of ECCC, DFO, and provincial guidance. Region boundaries are coarse. Verify against the authoritative source for the specific site.
@@ -310,7 +316,7 @@ That's it. There is no build step, no Node, no Python.
 
 - **Set your site** by clicking on the map or by typing a place, address, coordinates or legal land description in **Find a location** and pressing **Search** or Enter. Clicks made while drawing a measurement do not move the site.
 - **On a phone or tablet**, the tools panel is hidden; open it with the round layers button at the bottom-right.
-- **Recenter** the map using the crosshairs button.
+- **Recenter** the map using the crosshairs button beside **Use my location**.
 - Use **Clear all layers** to remove map layers, imagery, your own files, timing-window results and drawn shapes without moving the site.
 - The tool sections fold open and closed, and your browser remembers which ones you left open. A badge on each heading shows what is on. **Turn off all map layers** clears only the map layers; satellite imagery, timing windows and each file you add have their own **×** button.
 - If SARA species appear as "Unknown species", ECCC has changed its field names again — the collapsible **raw fields inspector** in each popup shows what the service now returns.
