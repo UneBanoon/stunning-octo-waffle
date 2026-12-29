@@ -42,7 +42,7 @@ Draw and measure with the Leaflet Draw toolbar. Each finished shape keeps a perm
 The same toolbar edits and deletes shapes. Labels update automatically when a shape is edited, supporting independent verification of company-reported distances.
 
 ### 🗂 Map Layers
-A grouped checklist of 156 layers. Each is tagged **BC**, **AB**, **SK**, **MB** or **CA** (national) for coverage, and its name ends with a **source** link to the publisher's page for its data (`BC_RECORDS`, `SOURCE_PAGES` or `infoUrl` in `index.html`). **Filter layers** narrows the list by name, theme, province or data provider.
+A grouped checklist of 157 layers. Each is tagged **BC**, **AB**, **SK**, **MB** or **CA** (national) for coverage, and its name ends with a **source** link to the publisher's page for its data (`BC_RECORDS`, `SOURCE_PAGES` or `infoUrl` in `index.html`). **Filter layers** narrows the list by name, theme, province or data provider.
 
 Active layers get a legend entry (top-right) with the source and its data date. One opacity slider controls the image-based layers, and a hint appears when a layer needs a closer zoom. If a data service does not answer, the layer is flagged **Source unavailable** with a **Retry** button, so a blank map is not mistaken for nothing being there.
 
@@ -50,7 +50,7 @@ Active layers get a legend entry (top-right) with the source and its data date. 
 
 | Group | Layers |
 |---|---|
-| Pipelines, facilities and incidents (22) | Federally regulated pipeline systems and pipeline incidents; BCER pipeline segments (permitted and applications), rights-of-way and facilities; Alberta (AER) pipelines, pipeline installations, facilities, release and complaint incidents; Saskatchewan pipelines and flowlines; CER project assessments and projects referred to the Major Projects Office (national); gas plants, gas storage, refineries, power plants and pipeline and power line border crossings, 2016 to 2017 (national) |
+| Pipelines, facilities and incidents (23) | Federally regulated pipeline systems, pipeline incidents and contaminated sites; BCER pipeline segments (permitted and applications), rights-of-way and facilities; Alberta (AER) pipelines, pipeline installations, facilities, release and complaint incidents; Saskatchewan pipelines and flowlines; CER project assessments and projects referred to the Major Projects Office (national); gas plants, gas storage, refineries, power plants and pipeline and power line border crossings, 2016 to 2017 (national) |
 | Wells, oil and gas fields and mining (12) | Alberta (AER) wells, abandoned wells, oil and gas fields, strike areas, pools, scheme approvals, oil sands areas and surface mineable area, subsurface orders and control wells, coal mines and permits; Saskatchewan oil and gas wells; producing mines and oil and gas fields, orphaned and abandoned mines (national) |
 | Species at risk and critical habitat (12) | SARA critical habitat within 10 km of the site; federal critical habitat posted in BC, BC CDC occurrences; Alberta sensitive birds, amphibians and reptiles, kangaroo rat and swift fox, plant ranges; Saskatchewan rare and endangered species; priority species ranges and Priority Places (national); iNaturalist sightings of species at risk and eBird sightings of birds on the global Red List |
 | Fish and aquatic habitat (22) | DFO aquatic critical habitat and species-at-risk distribution; BC fisheries sensitive watersheds; Alberta aquatic critical habitat, trout and grayling zones; Alberta (FWMIS) fish species by waterbody, fish and habitat surveys, stocking, aquatic invasive species, and population ratings for eight fish species; shellfish harvest area classification (national) |
@@ -155,7 +155,14 @@ Search a BC National Topographic System grid description, such as `d-096-H/094-A
 ### ⚠️ CER Pipeline Incidents
 A national map layer under **Pipelines, facilities and incidents** showing every incident in the CER's [comprehensive incident file](https://www.cer-rec.gc.ca/open/incident/pipeline-incidents-comprehensive-data.csv). Incidents published at exactly the same coordinates share one larger dot, whose popup lists each of them. **All CER fields** in the popup shows every column that is filled in for that incident. The screening report lists the incidents within 1 km.
 
-The CER server does not allow other websites to read the CSV, so `data/cer-incidents.json` holds a full copy (every row and column). It does not update itself: to refresh it, run `python3 scripts/update_cer_incidents.py --check` and commit the changed file. The layer's data date is the date of the CER file it was copied from.
+The CER server does not allow other websites to read the CSV, so `data/cer-incidents.json` holds a full copy (every row and column). It does not update itself: to refresh it, run `python3 scripts/update_cer_data.py incidents --check` and commit the changed file. The layer's data date is the date of the CER file it was copied from.
+
+### 🧪 CER Contaminated Sites
+A national map layer under **Pipelines, facilities and incidents** showing every [notice of contamination](https://open.canada.ca/data/en/dataset/715015f0-0cf7-4dca-92d3-9b808e6efba6) that companies have submitted to the CER since 2018, with the latest annual update where there is one. Dots are coloured by site status: third-party, closed, or anything else. Popups work the same way as for incidents.
+
+The CER publishes most of these locations to two decimal places or fewer, so a dot can be more than 500 m from the real site. For that reason the screening report lists sites within 2 km rather than 1 km. A few locations have one decimal place or none and can be several kilometres off or more.
+
+`data/cer-contamination.json` is a full copy for the same reason as the incident file. To refresh it, run `python3 scripts/update_cer_data.py contamination --check` and commit the changed file.
 
 ### 🛢 AER spatial data
 Sixteen Alberta layers hold the datasets on the AER's [spatial data page](https://www.aer.ca/data-and-performance-reports/activity-and-data/spatial-data). The AER offers them only as ZIP files and does not allow other websites to read them, so `data/aer/` holds a converted copy, cut into 0.5° × 0.25° cells so the map loads only the area in view. Every record with a location is kept, with the columns that matter on a map. Not included: the AER's helper files for field, pool and strike area changes and overlaps, licensee mailing addresses, and the bottom-hole, production-string and well-path parts of ST37.
@@ -189,7 +196,7 @@ The map and help pages use Google Analytics, which sets cookies, to count visits
 stunning-octo-waffle/
 ├── index.html       # The map: HTML, CSS and vanilla JS in one file
 ├── help.html        # Help page
-├── data/            # Copies of the CER incident file and AER datasets, and eBird species names, refreshed by hand
+├── data/            # Copies of the CER incident and contamination files and AER datasets, and eBird species names, refreshed by hand
 ├── scripts/         # Scripts that refresh data/ (not needed on the server)
 ├── vendor/          # Map-file readers and the Canada outline (see vendor/README.md)
 └── README.md
@@ -238,7 +245,7 @@ Libraries are loaded from CDNs: Leaflet, Leaflet.draw, Esri Leaflet (for ArcGIS 
 
 ## Running Locally
 
-Serve the folder over HTTP. If you open `index.html` straight from disk, most of the map works, but **browsers block `fetch()` against `file://` URLs**, so the pipeline incident and AER layers, which load from `data/`, do not. Two quick options:
+Serve the folder over HTTP. If you open `index.html` straight from disk, most of the map works, but **browsers block `fetch()` against `file://` URLs**, so the CER incident, CER contaminated site and AER layers, which load from `data/`, do not. Two quick options:
 
 **Python:**
 ```bash
@@ -300,7 +307,7 @@ That's it. There is no build step, no Node, no Python.
 
 ## Limitations
 
-- **Overlays are for screening, not legal boundaries.** Most layers are read live from the publishing agency; the AER and CER incident layers are copies refreshed by hand, and eBird is a yearly release. Any of them can lag the authoritative record. Confirm critical habitat against the recovery strategy and timing or setback conditions against the project's approvals.
+- **Overlays are for screening, not legal boundaries.** Most layers are read live from the publishing agency; the AER, CER incident and CER contaminated site layers are copies refreshed by hand, and eBird is a yearly release. Any of them can lag the authoritative record. Confirm critical habitat against the recovery strategy and timing or setback conditions against the project's approvals.
 - **Pipeline layers are indicative.** Federally regulated systems are generalized, the AER layers are copies as old as their data date, and none of them replace a locate.
 - **Dated satellite imagery is 30 m at best** from the no-account source, with an 8–10 day delay. Use Sentinel Hub (own account) for 10 m. The satellite base maps are sharper, but they are mosaics from different dates and may not show current conditions. In remote areas Esri has no imagery at the closest zoom.
 - **BC data queries** use JSONP because DataBC sends no CORS headers; if DataBC disables JSONP, BC layers will still draw, but clicking the map, the report and the BC part of nearest water will not return their features.
