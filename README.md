@@ -88,6 +88,8 @@ National raster maps use the `raster` helper (WMS 1.3.0). They have no features 
 - The whole report is ready within 3 minutes (`REPORT_LIMIT`). Searches stop 10 seconds earlier, results already in are kept, and anything still unanswered is marked "No answer within 3 minutes — not checked", with a count at the top of the report. The Natural Resources Canada retries run only if they fit in the time left
 - Two satellite images of the site (Esri World Imagery): a 1 km overview and a ~300 m close-up, with the site marked, 100 m / 500 m / 1 km rings, a scale bar and north arrow. Drawn as SVG from map tiles, so they scale to the page and print to PDF
 - Shows its progress step by step while it builds, and lists the data date for every layer and check
+- On phones, each table row becomes a stacked entry instead of a squeezed column layout, and the screen is kept on while the report builds (Screen Wake Lock, where the browser supports it), because a locked phone cuts off the searches
+- If a server cuts off a long list of features, the search is repeated so the closest feature is not missed: DataBC with a higher limit, ArcGIS with smaller boxes around the site
 - Results grouped by theme with a count of layers that have features; print/PDF or CSV export
 
 ### 🔗 Copy Link
