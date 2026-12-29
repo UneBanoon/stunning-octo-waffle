@@ -25,8 +25,9 @@ One search box accepts:
 You can also click the map or press **Use my location**. The panel under the search box shows the site in decimal degrees, DMS, UTM and, where available, its legal land description.
 
 ### 🗺️ Base Maps
-Four switchable base layers (top-left layer control):
+Five switchable base layers (top-left layer control):
 - **Satellite (Esri)** — high-resolution aerial imagery (default)
+- **Satellite with names (Esri)** — the same imagery with place, road, lake and creek names from Natural Resources Canada's Canada Base Map (Canada only)
 - **Sentinel-2 Cloudless (EOX)** — global cloud-free Sentinel-2 mosaic, free and public, no auth
 - **Terrain / Topo** — OpenTopoMap hillshade and contours (a legend explaining the terrain symbology appears top-right when this layer is active)
 - **Street Map** — OpenStreetMap
@@ -213,7 +214,7 @@ Deploy these files together anywhere that serves static files.
 | `geo.sac-isc.gc.ca` | ATRIS Indigenous lands and treaties | Yes (data queries, legend) |
 | `egisp.dfo-mpo.gc.ca` | DFO aquatic critical habitat and distribution | Yes (data queries, legend) |
 | `maps-cartes.ec.gc.ca` | ECCC SARA critical habitat, CPCAD, wildlife, water, NPRI and emissions layers | Yes (data queries, legend) |
-| `maps-cartes.services.geo.ca` | NRCan Canadian Hydrospatial Network; mining, flood map, geology and other federal layers | Yes |
+| `maps-cartes.services.geo.ca` | NRCan Canadian Hydrospatial Network; mining, flood map, geology and other federal layers; names on the satellite base map | Yes |
 | `geoserver.cwfif.nrcan.gc.ca` | NRCan active wildland fires | Yes (data queries) |
 | `geoappext.nrcan.gc.ca` | North American energy sites (gas plants, refineries, power plants, border crossings) | Yes |
 | `datacube.services.geo.ca` | NRCan land cover, satellite wetlands, flood susceptibility, ground movement | Yes (point readings) |
@@ -269,6 +270,7 @@ That's it. There is no build step, no Node, no Python.
 | Data | Provider | Licence |
 |---|---|---|
 | Esri World Imagery (base map) | Esri | Esri base map terms of use |
+| Names on the satellite base map (Canada Base Map – Transportation) | Natural Resources Canada | Open Government Licence — Canada |
 | Sentinel-2 Cloudless | EOX IT Services / Copernicus | Modified Copernicus Sentinel data, free |
 | OpenTopoMap | OpenTopoMap contributors | CC-BY-SA |
 | OpenStreetMap | OpenStreetMap contributors | ODbL |
