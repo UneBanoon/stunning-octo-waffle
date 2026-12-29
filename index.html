@@ -334,6 +334,7 @@
             #gc-footer { padding: 6px 14px; font-size: 0.72rem; }
             #sidebar { width: min(380px, 90vw); }
             #sidebarToggle { background: var(--gc-navy); bottom: 48px; }
+            #map .leaflet-bottom.leaflet-right { right: 72px; }   /* keep the credits and scale clear of the round button */
         }
         /* Fold-away tool sections and layer filter */
         details.tool-section { border-top: 1px solid var(--gc-border); margin: 0; padding: 0; }
@@ -689,6 +690,11 @@
 
         // ── BASE MAPS (all public, no auth) ──────────────────────────────────
         const esriSatellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri World Imagery', maxZoom: 19 });
+        // The same imagery with NRCan's label tiles on top: place, road, lake and creek names (Canada only).
+        const satelliteNames = L.layerGroup([
+            L.tileLayer(esriSatellite._url, { attribution: 'Esri World Imagery', maxZoom: 19 }),
+            L.tileLayer('https://maps-cartes.services.geo.ca/server2_serveur2/rest/services/BaseMaps/CBMT_TXT_3857/MapServer/tile/{z}/{y}/{x}', { attribution: 'Names: Natural Resources Canada', maxZoom: 19, maxNativeZoom: 17 }),
+        ]);
         const openTopoMap   = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { attribution: 'OpenTopoMap (CC-BY-SA)', maxZoom: 19, maxNativeZoom: 17 });
         const osmStreets    = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors', maxZoom: 19 });
         // EOX Sentinel-2 Cloudless — global cloud-free Sentinel-2 mosaic, free, no auth
@@ -718,6 +724,7 @@
         }
         L.control.layers({
             "Satellite (Esri)": esriSatellite,
+            "Satellite with names (Esri)": satelliteNames,
             "Sentinel-2 Cloudless (EOX)": sentinel2,
             "Terrain / Topo": openTopoMap,
             "Street Map": osmStreets,
@@ -3473,7 +3480,7 @@
         });
 
         // ── SHAREABLE LINK (state in the URL hash) ───────────────────────────
-        const BASES = { sat: esriSatellite, s2: sentinel2, topo: openTopoMap, osm: osmStreets };
+        const BASES = { sat: esriSatellite, satn: satelliteNames, s2: sentinel2, topo: openTopoMap, osm: osmStreets };
         const currentBaseKey = () => Object.keys(BASES).find(k => map.hasLayer(BASES[k])) || 'sat';
         let restoringState = false, hashTimer = null;
         function stateToHash() {
