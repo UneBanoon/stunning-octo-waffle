@@ -176,6 +176,10 @@
         .identify-body td:first-child { font-weight: bold; color: #374151; width: 42%; }
         .identify-empty { color: #64748b; font-style: italic; }
 
+        .google-mark { color: #fff; font: 500 16px/1.2 Roboto, Arial, sans-serif; white-space: nowrap; text-shadow: 0 0 3px #000, 0 0 2px #000; pointer-events: none; }
+        #mapNotice { position: absolute; z-index: 1000; top: 12px; left: 60px; right: 60px; margin: 0 auto; width: fit-content; max-width: 420px; background: #fff; border-left: 5px solid #ee7100; padding: 9px 13px; font-size: 0.88rem; box-shadow: 0 2px 8px rgba(0,0,0,0.35); }
+        #mapNotice:empty { display: none; }
+
         /* Sidebar toggle (phones / small tablets) */
         #sidebarToggle { display: none; }
         @media (max-width: 800px) {
@@ -334,6 +338,7 @@
             #gc-footer { padding: 6px 14px; font-size: 0.72rem; }
             #sidebar { width: min(380px, 90vw); }
             #sidebarToggle { background: var(--gc-navy); bottom: 48px; }
+            #map .leaflet-bottom.leaflet-right { right: 72px; }   /* keep the credits and scale clear of the round button */
         }
         /* Fold-away tool sections and layer filter */
         details.tool-section { border-top: 1px solid var(--gc-border); margin: 0; padding: 0; }
@@ -541,7 +546,7 @@
         <p class="date-modified">Date modified: 2026-12-21</p>
     </div>
 
-    <div id="map"></div>
+    <div id="map"><div id="mapNotice" role="status"></div></div>
 
     <footer id="gc-footer">
         <strong>FieldScreen</strong>
@@ -697,6 +702,86 @@
             maxZoom: 19, maxNativeZoom: 15,
         });
 
+        // Google satellite and hybrid, through Google's Map Tiles API. The key is visible to visitors,
+        // so in Google Cloud it must be limited to this website and to the Map Tiles API, with a daily
+        // quota (see README). With no key the two Google options are left out of the list.
+        const GOOGLE_MAPS_KEY = '';
+        const GOOGLE_TILES = 'https://tile.googleapis.com';
+        const GoogleTiles = L.TileLayer.extend({
+            initialize(layerTypes) {
+                this._layerTypes = layerTypes;
+                this._copyright = '';
+                L.TileLayer.prototype.initialize.call(this, `${GOOGLE_TILES}/v1/2dtiles/{z}/{x}/{y}?session={session}&key={key}`, { maxZoom: 19, key: GOOGLE_MAPS_KEY, session: '' });
+                this.on('tileload', () => { this._failed = 0; });
+                this.on('tileerror', () => { if (++this._failed === 6) this._giveUp(); });
+            },
+            onAdd(m) {
+                this._failed = 0;
+                L.TileLayer.prototype.onAdd.call(this, m);
+                m.on('moveend', this._refresh, this);
+                this._refresh();
+            },
+            onRemove(m) {
+                m.off('moveend', this._refresh, this);
+                this._setCopyright(m, '');
+                L.TileLayer.prototype.onRemove.call(this, m);
+            },
+            getTileUrl(coords) {
+                return this.options.session ? L.TileLayer.prototype.getTileUrl.call(this, coords) : L.Util.emptyImageUrl;
+            },
+            async _json(url, init) {
+                const res = await fetch(url, init);
+                if (!res.ok) throw new Error(`Google Map Tiles API: HTTP ${res.status}`);
+                return res.json();
+            },
+            // A session token lasts about two weeks. It is renewed only if the page stays open that long.
+            _session() {
+                if (this.options.session && Date.now() < this._expires - 60000) return Promise.resolve();
+                if (!this._pending) {
+                    const body = { mapType: 'satellite', language: 'en-CA', region: 'CA' };
+                    if (this._layerTypes) { body.layerTypes = this._layerTypes; body.overlay = false; }
+                    if (L.Browser.retina) { body.scale = 'scaleFactor2x'; body.highDpi = true; }
+                    this._pending = this._json(`${GOOGLE_TILES}/v1/createSession?key=${GOOGLE_MAPS_KEY}`, {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+                    }).then(j => {
+                        this.options.session = j.session;
+                        this._expires = Number(j.expiry) * 1000;
+                        if (this._map) this.redraw();
+                    }).finally(() => { this._pending = null; });
+                }
+                return this._pending;
+            },
+            // Google requires the imagery credits for the area in view to be shown with its tiles.
+            async _refresh() {
+                const seq = this._seq = (this._seq || 0) + 1;
+                try { await this._session(); } catch (err) { console.warn(err); this._giveUp(); return; }
+                const m = this._map;
+                if (!m || seq !== this._seq) return;
+                const b = m.getBounds(), lon = (v) => Math.max(-180, Math.min(180, v)).toFixed(5);
+                const q = `zoom=${m.getZoom()}&north=${b.getNorth().toFixed(5)}&south=${b.getSouth().toFixed(5)}&east=${lon(b.getEast())}&west=${lon(b.getWest())}`;
+                try {
+                    const j = await this._json(`${GOOGLE_TILES}/tile/v1/viewport?session=${this.options.session}&key=${GOOGLE_MAPS_KEY}&${q}`);
+                    if (this._map && seq === this._seq) this._setCopyright(m, j.copyright || '');
+                } catch (err) { console.warn(err); }
+            },
+            _setCopyright(m, text) {
+                const credit = m.attributionControl;
+                if (this._copyright) credit.removeAttribution(this._copyright);
+                this._copyright = L.Util.trim(String(text)).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+                if (this._copyright) credit.addAttribution(this._copyright);
+            },
+            // No key, over the daily quota or blocked: go back to Esri rather than leave a blank map.
+            _giveUp() {
+                const m = this._map;
+                if (!m) return;
+                m.removeLayer(this);
+                m.addLayer(esriSatellite);
+                showMapNotice('Google imagery is not available right now, so the map is showing Esri satellite imagery instead.');
+            },
+        });
+        const googleSatellite = GOOGLE_MAPS_KEY ? new GoogleTiles(null) : null;
+        const googleHybrid    = GOOGLE_MAPS_KEY ? new GoogleTiles(['layerRoadmap']) : null;
+
         const map = L.map('map', { center: [currentLat, currentLon], zoom: 12, layers: [esriSatellite] });
         // Draw order: base map < dated imagery < raster overlays < vectors and markers.
         map.createPane('imagery').style.zIndex = 250;
@@ -716,13 +801,32 @@
             }).addTo(outsideCanadaMask);
             outsideCanadaMask.addTo(map);
         }
+        let mapNoticeTimer = null;
+        function showMapNotice(text) {
+            $('mapNotice').textContent = text;
+            clearTimeout(mapNoticeTimer);
+            mapNoticeTimer = setTimeout(() => { $('mapNotice').textContent = ''; }, 10000);
+        }
         L.control.layers({
             "Satellite (Esri)": esriSatellite,
+            ...(GOOGLE_MAPS_KEY ? { "Satellite (Google)": googleSatellite, "Satellite with names (Google)": googleHybrid } : {}),
             "Sentinel-2 Cloudless (EOX)": sentinel2,
             "Terrain / Topo": openTopoMap,
             "Street Map": osmStreets,
         }, { "Grey out outside Canada": outsideCanadaMask }, { position: 'topleft' }).addTo(map);
         L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
+        if (GOOGLE_MAPS_KEY) {
+            // Google's name has to stay visible on the map while its imagery is showing.
+            const googleMark = L.control({ position: 'bottomright' });
+            googleMark.onAdd = () => {
+                const el = L.DomUtil.create('div', 'google-mark');
+                el.textContent = 'Google Maps';
+                el.setAttribute('translate', 'no');
+                return el;
+            };
+            const syncMark = () => { if (map.hasLayer(googleSatellite) || map.hasLayer(googleHybrid)) googleMark.addTo(map); else googleMark.remove(); };
+            [googleSatellite, googleHybrid].forEach(l => l.on('add remove', syncMark));
+        }
 
         // ── GEOMETRY HELPERS ─────────────────────────────────────────────────
         // Convert radius (m) at a given latitude to a bounding box [minLon, minLat, maxLon, maxLat]
@@ -3473,7 +3577,7 @@
         });
 
         // ── SHAREABLE LINK (state in the URL hash) ───────────────────────────
-        const BASES = { sat: esriSatellite, s2: sentinel2, topo: openTopoMap, osm: osmStreets };
+        const BASES = { sat: esriSatellite, s2: sentinel2, topo: openTopoMap, osm: osmStreets, ...(GOOGLE_MAPS_KEY ? { gsat: googleSatellite, ghyb: googleHybrid } : {}) };
         const currentBaseKey = () => Object.keys(BASES).find(k => map.hasLayer(BASES[k])) || 'sat';
         let restoringState = false, hashTimer = null;
         function stateToHash() {

@@ -25,8 +25,9 @@ One search box accepts:
 You can also click the map or press **Use my location**. The panel under the search box shows the site in decimal degrees, DMS, UTM and, where available, its legal land description.
 
 ### 🗺️ Base Maps
-Four switchable base layers (top-left layer control):
+Switchable base layers (top-left layer control):
 - **Satellite (Esri)** — high-resolution aerial imagery (default)
+- **Satellite (Google)** and **Satellite with names (Google)** — Google satellite imagery, without or with roads and place names. Shown only when a Google key is set (see [Google base maps](#google-base-maps))
 - **Sentinel-2 Cloudless (EOX)** — global cloud-free Sentinel-2 mosaic, free and public, no auth
 - **Terrain / Topo** — OpenTopoMap hillshade and contours (a legend explaining the terrain symbology appears top-right when this layer is active)
 - **Street Map** — OpenStreetMap
@@ -200,6 +201,7 @@ Deploy these files together anywhere that serves static files.
 | Service | What it provides | CORS required |
 |---|---|---|
 | `server.arcgisonline.com` | Esri World Imagery base tiles | No (image tiles) |
+| `tile.googleapis.com` | Google satellite and hybrid base tiles, when chosen | Yes (session and image credits) |
 | `tiles.maps.eox.at` | EOX Sentinel-2 Cloudless tiles | No (image tiles) |
 | `gibs.earthdata.nasa.gov` | NASA GIBS dated satellite imagery | No (image tiles) |
 | `services5.arcgis.com` | Federally regulated pipeline systems | Yes |
@@ -264,11 +266,25 @@ That's it. There is no build step, no Node, no Python.
 
 ---
 
+## Google Base Maps
+
+The Google options use Google's [Map Tiles API](https://developers.google.com/maps/documentation/tile/overview) and need an API key, set in `GOOGLE_MAPS_KEY` in `index.html`. Without a key they are not listed. Google charges per tile above a monthly free allowance ([prices](https://developers.google.com/maps/billing-and-pricing/pricing)).
+
+The key can be read by anyone who opens the page, so protect it in Google Cloud:
+1. Website restriction: `https://unebanoon.github.io/*`. Browsers send only the site's origin to Google, so a longer path does not match.
+2. API restriction: Map Tiles API only.
+3. Quotas: lower the Map Tiles API's daily limit for 2D tiles. At 3,000 a day, a month stays under 100,000 tiles.
+
+Google imagery loads only when someone picks it. If Google refuses (for example, the daily limit is reached), the map goes back to Esri and says so. The screening report always uses Esri imagery.
+
+---
+
 ## Data Sources & Licences
 
 | Data | Provider | Licence |
 |---|---|---|
 | Esri World Imagery (base map) | Esri | Esri base map terms of use |
+| Google satellite and hybrid (base maps) | Google and its imagery suppliers | [Google Maps Platform terms](https://cloud.google.com/maps-platform/terms): no caching, and no tracing or digitizing from the imagery |
 | Sentinel-2 Cloudless | EOX IT Services / Copernicus | Modified Copernicus Sentinel data, free |
 | OpenTopoMap | OpenTopoMap contributors | CC-BY-SA |
 | OpenStreetMap | OpenStreetMap contributors | ODbL |
