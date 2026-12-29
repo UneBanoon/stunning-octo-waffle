@@ -3725,10 +3725,13 @@
             const q = new URLSearchParams({ geometry: `${w},${s},${e},${n}`, geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326', spatialRel: 'esriSpatialRelIntersects',
                 outFields: '*', returnGeometry: 'true', geometryPrecision: '6', maxAllowableOffset: '0.00002', resultRecordCount: '400', f: 'json' });
             const data = await fetchJson(`${url}/query?${q}`, 25000);
+            // The server cut the list off, so the closest feature may be missing: search a smaller box as well.
+            const closer = data.exceededTransferLimit && r > 50 ? await esriNear(url, lat, lon, r / 2, mapAttr) : [];
             const feats = (data.features || []).map(f => { const m = mapAttr(f.attributes || {}); return m ? Object.assign(m, { geometry: esriToGeoJSON(f.geometry) || m.geometry }) : null; }).filter(Boolean);
             // Matches with no position can't be measured. Fail, so they are not reported as "nothing found".
             if (feats.length && !feats.some(f => f.geometry)) throw new Error('features came back without a position');
-            return feats.filter(f => f.geometry);
+            const seen = new Set(closer.map(f => JSON.stringify(f)));
+            return closer.concat(feats.filter(f => f.geometry && !(seen.size && seen.has(JSON.stringify(f)))));
         }
         const titleWords = (s) => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
         const AB_WATER_TYPES = { 'STR-PER': 'Stream (permanent)', 'STR-INDEF': 'Stream (indefinite)', 'STR-RECUR': 'Stream (intermittent)', 'DITCH': 'Ditch', 'CANAL': 'Canal', 'CANAL-MAJ': 'Canal',
@@ -3932,9 +3935,9 @@
             try { return await fn(); }
             finally { q.busy--; const next = q.wait.shift(); if (next) next(); }
         }
-        async function wfsNear(cfg, lat, lon, r) {
+        async function wfsNear(cfg, lat, lon, r, count = 300) {
             const [w, s, e, n] = radiusToBbox(lat, lon, r);
-            const q = new URLSearchParams({ service: 'WFS', version: '2.0.0', request: 'GetFeature', typeNames: cfg.wmsLayer, srsName: 'EPSG:4326', bbox: `${s},${w},${n},${e},urn:ogc:def:crs:EPSG:4326`, count: '300' });
+            const q = new URLSearchParams({ service: 'WFS', version: '2.0.0', request: 'GetFeature', typeNames: cfg.wmsLayer, srsName: 'EPSG:4326', bbox: `${s},${w},${n},${e},urn:ogc:def:crs:EPSG:4326`, count: String(count) });
             let d;
             if (cfg.jsonp) {
                 const cb = `__wfs_${Date.now()}_${++jsonpSeq}`;
@@ -3946,6 +3949,7 @@
                 d = await limited(url, () => fetchJson(`${url}?${q}`, 25000));
             }
             if (!d || !Array.isArray(d.features)) throw new Error('no feature list');
+            if (d.features.length >= count && count < 5000) return wfsNear(cfg, lat, lon, r, 5000);   // a cut-off list may leave out the closest feature
             return d.features.filter(f => f.geometry).map(f => ({ attributes: f.properties || {}, geometry: f.geometry, fallbackTitle: '' }));
         }
         // Layers with many sub-layers (cfg.oneSearch) are searched in one request to keep the
@@ -4130,9 +4134,18 @@ ${REPORT_TOP_CSS}
 .ic { width: 1.4em; flex: none; text-align: center; font-weight: 700; } .run .ic { color: #1c578a; } .done .ic { color: #278400; } .fail .ic { color: #d3080c; } .wait { color: #888; }
 .d { display: block; font-size: 0.82rem; color: #555; } .spin { display: inline-block; animation: s 1s linear infinite; } @keyframes s { to { transform: rotate(360deg); } }
 </style></head><body>${REPORT_TOP}<main><h1>Preparing the screening report</h1>
-<p class="note"><b>This report may take up to ${LIMIT_TEXT}, depending on how quickly the government servers respond.</b> Any source that has not answered by then is marked as not checked.</p>
+<p class="note"><b>This report may take up to ${LIMIT_TEXT}, depending on how quickly the government servers respond.</b> Any source that has not answered by then is marked as not checked. On a phone, keep this page open until the report is ready.</p>
 ${reportCovers('<p>When it is ready, you can print it, save it as a PDF, or download a spreadsheet.</p>')}
 <div class="sub" id="elapsed">Starting…</div><ul id="steps"></ul></main></body></html>`);
+            // Phones lock the screen after about 30 seconds, which cuts off the searches, so keep it on until the report is ready.
+            let awake = null, finished = false;
+            const letSleep = () => { finished = true; if (awake) awake.release().catch(() => {}); awake = null; };
+            const keepAwake = () => {
+                if (finished || !win.navigator.wakeLock || win.document.visibilityState !== 'visible') return;
+                win.navigator.wakeLock.request('screen').then(lock => { awake = lock; if (finished) letSleep(); }).catch(() => { /* not allowed, e.g. low battery */ });
+            };
+            keepAwake();
+            win.document.addEventListener('visibilitychange', keepAwake);   // the lock ends when the page is hidden
             const lat = currentLat, lon = currentLon, now = new Date();
             clearTimeout(hashTimer);
             try { history.replaceState(null, '', location.pathname + location.search + stateToHash()); } catch (e) { /* ignore */ }
@@ -4215,6 +4228,7 @@ ${reportCovers('<p>When it is ready, you can print it, save it as a PDF, or down
             await Promise.all(CHECK_ORDER.map(async ([key]) => {
                 try { checkDates[key] = await withTimeout(checkDataDate(key, screening[key]), Math.min(20000, Math.max(0, REPORT_LIMIT - (Date.now() - t0)))); } catch (err) { checkDates[key] = { text: 'Not checked' }; }
             }));
+            letSleep();
             if (win.closed) return;
             const region = resolveRegion(lat, lon);
             const csv = [['Section', 'Item', 'Result', 'Detail', 'Source', 'Data date']];
@@ -4307,7 +4321,18 @@ tr.grp td { background: #f8f8f8; font-weight: 700; color: #26374a; padding-top: 
 .simg, .simg * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 a { color: #284162; word-break: break-all; }
 ${REPORT_TOP_CSS}
-@media screen and (max-width: 700px) { table { display: block; overflow-x: auto; } th, td { min-width: 92px; } .simgs { grid-template-columns: 1fr; } .actions { flex-wrap: wrap; } }
+@media screen and (max-width: 700px) {
+/* Each table row becomes a short stacked entry, so nothing is squeezed or needs sideways scrolling. */
+body { font-size: 15px; line-height: 1.45; } .sub, .warn, .disclaimer, .bands .band { font-size: 13px; } .small, .simg figcaption { font-size: 13px; } h2 { font-size: 18px; margin-top: 20px; } .tag { font-size: 11px; }
+table, tbody { display: block; font-size: 15px; } th { display: none; } td { padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; } td:empty { display: none; }
+tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 3px 10px; padding: 9px 2px; border-bottom: 1px solid #dcdee1; } tr:not(:has(td)) { display: none; }
+.site tr { grid-template-columns: 36% minmax(0, 1fr); } .site td, .site td.k { width: auto; }
+.checks td:nth-child(n+3), .layers td:nth-child(3), tr.grp td { grid-column: 1 / -1; }
+.checks td:first-child, .layers td:first-child { font-weight: 600; } .checks td:first-child div { font-weight: 400; } .checks td:nth-child(2) { font-weight: 600; } .layers td:nth-child(2) { max-width: 44vw; text-align: right; }
+.checks td:nth-child(4), .layers td:nth-child(n+4) { color: #555; } .checks td:nth-child(4)::before { content: "Source: "; } .layers td:nth-child(5) { text-align: right; }
+tr.grp { background: #f1f2f3; padding: 8px; } tr.grp td { background: none; padding: 0; font-size: 16px; }
+.simgs { grid-template-columns: 1fr; } .actions { flex-direction: column; } .actions a, .actions button { font-size: 16px; padding: 12px; text-align: center; }
+}
 @media print { .actions { display: none; } }
 </style></head><body>${REPORT_TOP}<main>
 <h1>Screening report</h1><div class="sub">Generated ${fmtTime(now)} · For screening only · Not an official Government of Canada product</div>
@@ -4324,11 +4349,11 @@ ${reportCovers()}
 <h2>Site imagery</h2>
 ${siteImageryHtml(lat, lon)}
 <h2>Screening checks</h2>
-<table><tr><th style="width:22%">Check</th><th style="width:11%">Result</th><th>Details</th><th style="width:22%">Source</th></tr>${checkRows}</table>
+<table class="checks"><tr><th style="width:22%">Check</th><th style="width:11%">Result</th><th>Details</th><th style="width:22%">Source</th></tr>${checkRows}</table>
 <h2>Map layers within 1 km of the site (${layerHits.length} checked)</h2>
 <p class="small" style="margin:2px 0 0;">Each layer was searched within 1 km of the site and is graded by its closest feature (hydrometric stations within 25 km).${failedCount ? ` <span class="bad">${failedCount} source${failedCount === 1 ? '' : 's'} did not answer and ${failedCount === 1 ? 'was' : 'were'} not checked.</span>` : ''}</p>
 <div class="bands">${[...PROX_BANDS.map(b => [b[1], b[2]]), ['Within 25 km', 'b-far']].map(([label, cls]) => `<span class="band ${cls}">${label}: ${bandCounts[label] || 0}</span>`).join('')}</div>
-<table><tr><th style="width:26%">Layer</th><th style="width:12%">Closest</th><th>Features found (distance from the site)</th><th style="width:18%">Source</th><th style="width:9%">Data date</th></tr>${layerRows}</table>
+<table class="layers"><tr><th style="width:26%">Layer</th><th style="width:12%">Closest</th><th>Features found (distance from the site)</th><th style="width:18%">Source</th><th style="width:9%">Data date</th></tr>${layerRows}</table>
 <p class="small muted">Data date: the newest date the provider publishes for the data (BC: catalogue record, with how often it is updated). <b>Live</b> = a live feed where each record has its own date. <b>Not published</b> = the provider publishes no date; check the source record. <b>Not checked</b> = the date lookup did not answer.</p>
 ${skipped.length ? `<p class="small muted">Not checked (map display only, cannot be queried at a point): ${esc(skipped.join('; '))}.</p>` : ''}
 <h2>Data sources</h2><p class="small" style="margin:2px 0;">${[...sources].map(esc).join(' · ') || '—'}</p>
