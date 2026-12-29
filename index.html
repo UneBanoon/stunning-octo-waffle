@@ -176,7 +176,7 @@
         .identify-body td:first-child { font-weight: bold; color: #374151; width: 42%; }
         .identify-empty { color: #64748b; font-style: italic; }
 
-        .google-mark { color: #fff; font: 500 16px/1.2 Roboto, Arial, sans-serif; white-space: nowrap; text-shadow: 0 0 3px #000, 0 0 2px #000; pointer-events: none; }
+        #map .google-mark { height: 18px; width: auto; margin: 10px 10px 5px; pointer-events: none; }   /* size and clear space from Google's logo rules */
         #mapNotice { position: absolute; z-index: 1000; top: 12px; left: 60px; right: 60px; margin: 0 auto; width: fit-content; max-width: 420px; background: #fff; border-left: 5px solid #ee7100; padding: 9px 13px; font-size: 0.88rem; box-shadow: 0 2px 8px rgba(0,0,0,0.35); }
         #mapNotice:empty { display: none; }
 
@@ -816,12 +816,12 @@
         }, { "Grey out outside Canada": outsideCanadaMask }, { position: 'topleft' }).addTo(map);
         L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
         if (GOOGLE_MAPS_KEY) {
-            // Google's name has to stay visible on the map while its imagery is showing.
+            // Google's logo has to stay visible on the map while its imagery is showing.
             const googleMark = L.control({ position: 'bottomright' });
             googleMark.onAdd = () => {
-                const el = L.DomUtil.create('div', 'google-mark');
-                el.textContent = 'Google Maps';
-                el.setAttribute('translate', 'no');
+                const el = L.DomUtil.create('img', 'google-mark');
+                el.src = 'vendor/google-maps-logo.svg';
+                el.alt = 'Google Maps';
                 return el;
             };
             const syncMark = () => { if (map.hasLayer(googleSatellite) || map.hasLayer(googleHybrid)) googleMark.addTo(map); else googleMark.remove(); };

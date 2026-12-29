@@ -13,3 +13,9 @@ Loaded by index.html only when someone adds their own file (Add your own map fil
 | File | Source | Licence |
 |---|---|---|
 | canada-extent.js | Canada outline from Natural Earth 1:10m admin-0 countries, buffered 12 nmi (22.2 km) seaward, minus US/Greenland/St Pierre land, enclosed waters filled, simplified about 100 m. Loaded at start-up to grey out the map outside Canada. | Public domain |
+
+## Images
+
+| File | Source | Licence |
+|---|---|---|
+| google-maps-logo.svg | Google Maps attribution assets (logo with dark outline), unchanged. Shown on the map while a Google base map is on, as the [Map Tiles API policies](https://developers.google.com/maps/documentation/tile/policies) require. | Google trademark, used under those policies |
