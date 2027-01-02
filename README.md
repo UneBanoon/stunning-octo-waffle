@@ -280,7 +280,7 @@ That's it. There is no build step, no Node, no Python.
 
 ## Google Base Maps
 
-The Google options use Google's [Map Tiles API](https://developers.google.com/maps/documentation/tile/overview) and need an API key, set in `GOOGLE_MAPS_KEY` in `index.html`. Without a key they are not listed. Google charges per tile above a monthly free allowance ([prices](https://developers.google.com/maps/billing-and-pricing/pricing)).
+The Google options use Google's [Map Tiles API](https://developers.google.com/maps/documentation/tile/overview) and need an API key, set in `GOOGLE_MAPS_KEY` in `index.html`. Without a key they are not listed. The key in this repository works only on the live site, so replace it or empty it in your own copy. Google charges per tile above a monthly free allowance ([prices](https://developers.google.com/maps/billing-and-pricing/pricing)).
 
 The key can be read by anyone who opens the page, so protect it in Google Cloud:
 1. Website restriction: `https://unebanoon.github.io/*`. Browsers send only the site's origin to Google, so a longer path does not match.
