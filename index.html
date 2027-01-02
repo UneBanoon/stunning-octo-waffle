@@ -45,6 +45,9 @@
         .custom-marker { display: flex; justify-content: center; align-items: center; width: 32px !important; height: 32px !important; border-radius: 50%; color: white; box-shadow: 0 2px 5px rgba(0,0,0,0.4); border: 2px solid white; font-size: 14px; margin-left: -16px !important; margin-top: -16px !important; }
         .marker-target { background: #ef4444; } .marker-water { background: #0ea5e9; } .marker-build { background: #f59e0b; }
         .marker-wsc { background: #0891b2; }
+        .em-list { margin: 4px 0; font-size: 0.8rem; line-height: 1.4; } .em-list > div { padding: 2px 0; }
+        .em-list .em-ic { display: inline-flex; width: 18px; height: 18px; border-radius: 50%; color: #fff; font-size: 10px; align-items: center; justify-content: center; margin-right: 5px; }
+        .em-fit { width: auto; margin: 4px 0 0; padding: 5px 10px; font-size: 0.78rem; }
         .marker-wsc-off { background: #94a3b8; }
         .marker-well { background: #92400e; }
 
@@ -1061,6 +1064,11 @@
         const cerRecords = (kind) => ({ create: (cfg) => createCerLayer(cfg, kind()), near: (cfg, lat, lon) => cerNear(cfg, kind(), lat, lon), loadDate: (cfg) => cerDataDate(cfg, kind()), probe: () => loadCer(kind()) });
 
         const OVERLAY_GROUPS = [
+            { id: 'emergency', title: 'Emergency services', layers: [
+                { id: 'emergency_near', name: 'Nearest emergency services to the site', region: 'CA', type: 'site', create: createEmergencyLayer, source: 'Province of BC; Alberta RCMP; Alberta Health Services; Government of Manitoba; OpenStreetMap (volunteer-mapped)',
+                  loadDate: async (cfg) => ({ text: 'Varies', how: 'click a marker for its source and date', url: layerInfoUrl(cfg) }),
+                  note: 'The closest police, fire, ambulance and hospital locations on record, in a straight line. Road distance is longer. Not for use in an emergency: call 911. Re-runs when you move the site.' },
+            ] },
             { id: 'energy', title: 'Pipelines, facilities and incidents', open: true, layers: [
                 { id: 'cer_pipe', name: 'CER-regulated pipeline systems', region: 'CA', type: 'feature', source: 'Canada Energy Regulator', title: ['Pipeline_Name'],
                   url: `${CER_AGOL}/CER_Pipeline_Systems_WGS84_view/FeatureServer/3`,
@@ -1402,6 +1410,7 @@
             atris_modern: 'https://open.canada.ca/data/en/dataset/be54680b-ea62-46f3-aaa9-7644ed970aef',
             cwfif_active: 'https://cwfis.cfs.nrcan.gc.ca/datamart/metadata/activefires',
             buildings_near: 'https://www.openstreetmap.org/copyright',
+            emergency_near: 'https://catalogue.data.gov.bc.ca/dataset/first-responders',
             water_nearest: 'help.html#nearest-water-sources',
             ab_hydro: 'https://open.canada.ca/data/en/dataset/994ff4ae-ab81-4439-80a3-ed5816d37a1d',
             ab_parks: 'https://open.canada.ca/data/en/dataset/936b1a57-c7de-4f42-b032-5d97bc541fe6',
@@ -1795,8 +1804,8 @@
             currentLat = lat; currentLon = lon;
             targetMarker.setLatLng([lat, lon]);
             if (recenter) map.setView([lat, lon], zoom || map.getZoom());
-            // Site-based layers (nearest water, buildings within 1 km) re-run for the new site.
-            for (const id of ['water_nearest', 'buildings_near', 'sara_ch']) { const st = overlayState[id]; if (st && st.active && st.layer) st.layer.rerun(); }
+            // Site-based layers (nearest water, buildings, emergency services) re-run for the new site.
+            for (const id of ['water_nearest', 'buildings_near', 'sara_ch', 'emergency_near']) { const st = overlayState[id]; if (st && st.active && st.layer) st.layer.rerun(); }
             updateSiteInfo();
             scheduleHashUpdate();
         }
@@ -2350,6 +2359,193 @@
                 console.warn('Report building search failed:', err);
                 recordCheck('building', { status: 'failed', summary: 'OpenStreetMap search did not answer', source: 'OpenStreetMap (volunteer-mapped)' });
             }
+        }
+
+        // ── NEAREST EMERGENCY SERVICES (map layer and top of the report) ─────
+        // Government lists come first where one is published. OpenStreetMap fills the gaps (fire and city police
+        // outside BC, everything in Saskatchewan, Winnipeg) and catches places the lists miss. The government lists are read live.
+        // Google Places is not used: its terms do not allow its results beside a non-Google map.
+        const EM_KINDS = [
+            { id: 'police', label: 'Police', letter: 'P', color: '#1d4ed8', icon: 'fa-shield-halved' },
+            { id: 'fire', label: 'Fire', letter: 'F', color: '#c2410c', icon: 'fa-fire' },
+            { id: 'ambulance', label: 'Ambulance (EMS)', letter: 'A', color: '#047857', icon: 'fa-truck-medical' },
+            { id: 'hospital', label: 'Hospital or health centre', letter: 'H', color: '#be123c', icon: 'fa-square-h' },
+        ];
+        const EM_RADIUS = 250000, EM_SAFE_GAP = 75000, EM_SHOWN = 3;
+        const EM_911 = 'In an emergency, call 911.';
+        const EM_CAVEAT = 'Some remote areas have no 911 service or cell coverage. Before field work, confirm local emergency numbers, station staffing and emergency department hours, which these sources do not track.';
+        const AHS_GIS = 'https://services5.arcgis.com/7KHJ4f28UDLgUq2U/arcgis/rest/services';
+        const emPhone = (v) => { const d = String(v || '').split(/[;,]/)[0].trim(), n = /[a-z]/i.test(d) ? '' : d.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''); return n.length === 10 ? `${n.slice(0, 3)}-${n.slice(3, 6)}-${n.slice(6)}` : d; };
+        const emPlace = (...parts) => parts.map(v => String(v || '').replace(/[_\s\u200b]+/g, ' ').trim()).filter(Boolean).join(', ');
+        const emsName = (n) => (/station/i.test(n) ? `EMS, ${n}` : `${n} EMS station`);
+        const BC_POLICE = { DETACHMENT: 1, POLICESTN: 1, FIRSTNATIONS: 1 };   // leaves out volunteer offices, highway patrol and back offices
+        const BC_RESPONDERS = { AMBULANCE: 'ambulance', FIRE: 'fire', POLICE: 'police' };
+        // Buildings on a hospital campus, and sites for long-term or outpatient care, that have no emergency department.
+        const BC_NOT_ER = /Al Hogg|Holy Family|Outpatient Care|Diamond Health|Banfield|Blackmore|Willow|Detwiller|Purdy|Burrard Building|Providence (II )?Building/i;
+        // Each source: the services it lists, how old it is, and the search. `map` turns a record into a place, or null to skip it.
+        const bcPoints = (layer, map) => async (lat, lon) => (await wfsNear({ wmsLayer: `pub:${layer}`, jsonp: true }, lat, lon, EM_RADIUS, 5000)).map(f => emAt(f, map(f.attributes)));
+        const esriPoints = (url, map) => async (lat, lon) => (await limited(url, () => esriNear(url, lat, lon, EM_RADIUS, a => ({ attributes: a })))).map(f => emAt(f, map(f.attributes)));
+        const emAt = (f, rec) => (rec && f.geometry && f.geometry.type === 'Point' ? Object.assign(rec, { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] }) : null);
+        const EM_SOURCES = [
+            { label: 'Province of BC, First Responders', kinds: ['police', 'fire', 'ambulance'], find: bcPoints('WHSE_IMAGERY_AND_BASE_MAPS.GSR_FIRST_RESPONDERS_SVW', a => {
+                const kind = BC_RESPONDERS[a.RESPONDER_GROUP_TYPE], type = a.RESPONDER_FACILITY_TYPE;
+                if (!kind || (kind === 'ambulance' && type !== 'STATION') || (kind === 'police' && !BC_POLICE[type])) return null;
+                return { kind, name: emPlace(a.FACILITY_NAME), place: a.PHYSICAL_ADDRESS, phone: emPhone(a.CONTACT_PHONE), updated: a.DATE_UPDATED };
+            }) },
+            { label: 'Province of BC, Hospitals', kinds: ['hospital'], find: bcPoints('WHSE_IMAGERY_AND_BASE_MAPS.GSR_HOSPITALS_SVW', a => (BC_NOT_ER.test(a.OCCUPANT_NAME) ? null
+                : { kind: 'hospital', name: a.OCCUPANT_NAME, place: a.PHYSICAL_ADDRESS, phone: emPhone(a.CONTACT_PHONE), updated: a.DATE_UPDATED })) },
+            { label: 'Alberta RCMP, detachment locations', date: 'live', kinds: ['police'], find: esriPoints('https://services6.arcgis.com/StepKrWd3Rx3tD1a/arcgis/rest/services/Detachment_Locations_(Public)/FeatureServer/0', a => (
+                { kind: 'police', name: emPlace(a.Detachment) ? `${emPlace(a.Detachment)} RCMP` : 'RCMP detachment', place: emPlace(a.Physical_A), phone: emPhone(a.Comp_Phone) })) },
+            { label: 'Alberta Health Services, hospitals', date: '2022', kinds: ['hospital'], find: esriPoints(`${AHS_GIS}/Alberta_Hospitals/FeatureServer/23`, a => (/\bBC\b/.test(a.St_Address) ? null :
+                { kind: 'hospital', name: a.Hospital_N, place: emPlace(a.St_Address, a.Location, /\bSK\b/.test(a.St_Address) ? '' : 'AB'), phone: emPhone(a.Phone) })) },
+            { label: 'Alberta Health Services, EMS stations', date: 'August 2023', kinds: ['ambulance'], find: esriPoints(`${AHS_GIS}/EMS_Stations_updated/FeatureServer/14`, a => (
+                /Inter-facility|Mobile Integrated/i.test(a.ATTRIBUTES) ? null : { kind: 'ambulance', name: emsName(titleWords(emPlace(a.NAME))), place: emPlace(titleWords(emPlace(a.ADDRESS)), 'AB') })) },
+            { label: 'Government of Manitoba, rural health care facilities', date: 'about 2017', kinds: ['hospital'], find: esriPoints(`${MB_AGOL}/Rural_Health_Care_Facilities_in_Manitoba/FeatureServer/0`, a => {
+                const ed = String(a.Emergency_Department_Availabili || '').trim();
+                return { kind: 'hospital', name: a.Facility_Name, place: emPlace(a.Community_Name, 'MB'), er: !ed ? null : !/^(not available|closed|suspended)$/i.test(ed), erNote: /^partial/i.test(ed) ? 'Emergency department open part of the time' : '' };
+            }) },
+            { label: 'Government of Manitoba, EMS facilities', date: 'about 2017', kinds: ['ambulance'], find: esriPoints(`${MB_AGOL}/Current_Emergency_Medical_Service_(EMS)_Facilities_in_Manitoba/FeatureServer/0`, a => (
+                { kind: 'ambulance', name: emsName(emPlace(a.Facility_Name)), place: emPlace(a.Community_Name, 'MB') })) },
+        ];
+        // OpenStreetMap's places from BC to Manitoba, copied by scripts/update_emergency_osm.py. Its live search servers are
+        // often too busy to answer, and outside BC nothing else lists fire halls.
+        const EM_COPY_FILE = 'data/emergency-osm.json';
+        let emCopy = null;
+        function emergencyCopy() {
+            if (!emCopy) emCopy = fetchJson(EM_COPY_FILE, 30000).catch(err => { emCopy = null; throw err; });
+            return emCopy.then(d => d.rows.map(([kind, name, place, phone, er, lat, lon]) => ({ kind, name, place, phone: emPhone(phone), lat, lon, er: er == null ? null : !!er, updated: d.fileDate })));
+        }
+        const EM_OSM = { label: 'OpenStreetMap (volunteer-mapped)', date: '', kinds: EM_KINDS.map(k => k.id), find: emergencyCopy };
+        const compass = (lat1, lon1, lat2, lon2) => {
+            const rad = Math.PI / 180, dL = (lon2 - lon1) * rad, a = lat1 * rad, b = lat2 * rad;
+            const deg = Math.atan2(Math.sin(dL) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(dL)) / rad;
+            return ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(((deg + 360) % 360) / 45) % 8];
+        };
+        const fmtKm = (m) => (m < 1000 ? `${Math.round(m)} m` : m < 10000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 1000)} km`);
+        const emDirections = (lat, lon, p) => `https://www.google.com/maps/dir/?api=1&origin=${lat.toFixed(5)},${lon.toFixed(5)}&destination=${p.lat.toFixed(5)},${p.lon.toFixed(5)}&travelmode=driving`;
+        // → { kinds: { police: { places, skipped, failed }, … }, failed: [labels], sources: [labels] }. Throws when nothing answered.
+        async function searchEmergency(lat, lon) {
+            const found = [], failed = [];
+            await Promise.all([...EM_SOURCES, EM_OSM].map(async (src) => {
+                try { (await withTimeout(src.find(lat, lon), 60000)).forEach(p => { if (p) found.push(Object.assign({}, p, { src, dist: haversine(lat, lon, p.lat, p.lon), dir: compass(lat, lon, p.lat, p.lon) })); }); }
+                catch (err) { console.warn(`Emergency services: ${src.label} failed:`, err); failed.push(src); }
+            }));
+            if (failed.length > EM_SOURCES.length) throw new Error('no source answered');
+            const kinds = {};
+            for (const { id: k } of EM_KINDS) {
+                const kept = [];
+                // Official records are first in line; the same place in a second source only adds what the first lacks.
+                const rank = (p) => (p.src === EM_OSM ? 1 : 0);
+                found.filter(p => p.kind === k && p.dist <= EM_RADIUS).sort((a, b) => rank(a) - rank(b) || a.dist - b.dist).forEach(p => {
+                    const twin = kept.find(q => haversine(p.lat, p.lon, q.lat, q.lon) < (p.src === q.src ? (rank(p) ? 200 : 0) : 1500));
+                    if (!twin) { kept.push(p); return; }
+                    if (twin.er == null && p.er != null) twin.er = p.er;
+                    if (!twin.phone && p.phone) twin.phone = p.phone;
+                });
+                kept.sort((a, b) => a.dist - b.dist);
+                const missing = [...new Set(failed.filter(f => f.kinds.includes(k)).map(f => f.label))];
+                // With a source missing, a far-away place would pass for the closest, such as a BC detachment for an Alberta site.
+                // Showing nothing is safer.
+                let places = kept.filter(p => p.er !== false).slice(0, EM_SHOWN);
+                if (missing.length && places.length && places[0].dist > EM_SAFE_GAP) places = [];
+                kinds[k] = { places, skipped: kept.filter(p => p.er === false && p.dist < (places.length ? places[0].dist : EM_SAFE_GAP)).slice(0, 2), failed: missing };
+            }
+            const shown = EM_KINDS.flatMap(k => kinds[k.id].places);
+            return { kinds, sources: [...new Map(shown.map(p => [p.src.label, p.src])).values()] };
+        }
+        const emName = (p) => p.name || `Unnamed ${({ police: 'police station', fire: 'fire station', ambulance: 'ambulance station', hospital: 'hospital' })[p.kind]}`;
+        const emDate = (p) => (p.updated ? `${p.src === EM_OSM ? 'copied' : 'updated'} ${String(p.updated).slice(0, 10)}` : p.src.date || '');
+        const emDetail = (p) => [p.erNote || (p.er === true ? 'Emergency department listed' : ''), p.place || (p.name ? '' : `at ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`), p.phone].filter(Boolean);
+        function recordEmergency(res) {
+            const rows = EM_KINDS.flatMap(k => res.kinds[k.id].places.map(p => ({ item: `${k.label}: ${emName(p)}`, value: `${fmtKm(p.dist)} ${p.dir}`, detail: emDetail(p).join('; ') })));
+            const nearest = EM_KINDS.filter(k => res.kinds[k.id].places.length).map(k => `${k.label} ${fmtKm(res.kinds[k.id].places[0].dist)}`);
+            recordCheck('emergency', { status: rows.length ? 'found' : 'none', summary: nearest.join(', ') || `None found within ${EM_RADIUS / 1000} km`, rows, result: res, source: res.sources.map(x => x.label).join('; ') });
+        }
+        function renderEmergency(res, lat, lon, group) {
+            const bounds = L.latLngBounds([[lat, lon]]);
+            const lines = EM_KINDS.map(k => {
+                const { places, failed } = res.kinds[k.id];
+                places.forEach((p, i) => {
+                    if (!i) bounds.extend([p.lat, p.lon]);
+                    if (!i) L.polyline([[lat, lon], [p.lat, p.lon]], { color: k.color, weight: 2, dashArray: '5,5' }).bindTooltip(`${k.label}: ${fmtKm(p.dist)}`, { sticky: true }).addTo(group);
+                    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'custom-marker', html: `<i class="fa-solid ${k.icon}"></i>`, iconSize: [32, 32] }), title: `${k.label}: ${emName(p)}`, zIndexOffset: i ? 0 : 500 })
+                        .on('add', (e) => { e.target.getElement().style.background = k.color; })
+                        .bindPopup(`<b>${esc(emName(p))}</b><br>${esc(k.label)} · ${fmtKm(p.dist)} ${p.dir} of the site (straight line)${emDetail(p).map(d => `<br>${esc(d)}`).join('')}<br><a href="${esc(emDirections(lat, lon, p))}" target="_blank" rel="noopener">Driving directions (Google Maps) ↗</a><br><span class="hint">${esc(p.src.label)} (${esc(emDate(p))})</span>`).addTo(group);
+                });
+                const gap = failed.length ? `<div class="legend-warn">No answer from ${esc(failed.join('; '))}, ${places.length ? 'so a closer one may be missing' : 'so try again later'}.</div>` : '';
+                return `<div><span class="em-ic" style="background:${k.color}"><i class="fa-solid ${k.icon}"></i></span>${places.length ? `<b>${esc(emName(places[0]))}</b>, ${fmtKm(places[0].dist)} ${places[0].dir}` : `${esc(k.label)}: ${failed.length ? 'not checked' : `none found within ${EM_RADIUS / 1000} km`}`}${gap}</div>`;
+            }).join('');
+            group.fitAll = () => map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
+            return `<div class="em-list">${lines}</div><button type="button" class="secondary em-fit">Zoom to show these</button>`;
+        }
+        // Map layer: marks the closest few of each service, and re-runs when the site moves.
+        function createEmergencyLayer(cfg) {
+            const group = L.layerGroup();
+            let seq = 0;
+            const setSummary = (html) => { cfg.summaryHtml = html; updateLegend(); };
+            const run = async () => {
+                if (!map.hasLayer(group)) return;
+                const my = ++seq, lat = currentLat, lon = currentLon;
+                group.clearLayers(); clearCheck('emergency');
+                setSummary('<div class="legend-note">Searching for emergency services…</div>');
+                let html;
+                try {
+                    const res = await searchEmergency(lat, lon);
+                    if (my !== seq || !map.hasLayer(group)) return;
+                    html = renderEmergency(res, lat, lon, group);
+                    recordEmergency(res);
+                } catch (err) {
+                    console.warn('Emergency services search failed:', err);
+                    if (my !== seq || !map.hasLayer(group)) return;
+                    html = '<div class="legend-warn">The search for emergency services did not answer. Turn the layer off and on to try again.</div>';
+                }
+                setSummary(html);
+            };
+            legendDiv.addEventListener('click', (e) => { if (e.target.closest('.em-fit') && group.fitAll) group.fitAll(); });
+            group.rerun = run;
+            group.on('add', run);
+            group.on('remove', () => { seq++; group.clearLayers(); cfg.summaryHtml = ''; clearCheck('emergency'); });
+            return group;
+        }
+        // For the report, when they have not been found at this site already. A result with gaps is searched again.
+        async function ensureEmergency(lat, lon) {
+            const c = screening.emergency;
+            if (c && c.result && !EM_KINDS.some(k => c.result.kinds[k.id].failed.length) && Math.abs(c.lat - lat) < 1e-6 && Math.abs(c.lon - lon) < 1e-6) return;
+            try { recordEmergency(await searchEmergency(lat, lon)); }
+            catch (err) {
+                console.warn('Report emergency services search failed:', err);
+                recordCheck('emergency', { status: 'failed', summary: 'The search did not answer', source: '' });
+            }
+        }
+        // The section at the top of the report. Adds its rows to the spreadsheet too.
+        function emergencyReportHtml(c, lat, lon, csv) {
+            const call = `<p class="em-911"><b>${EM_911}</b> ${EM_CAVEAT}</p>`;
+            const res = c && c.result;
+            if (!res) {
+                csv.push(['Emergency services', 'All', 'Not checked', 'The search did not finish', '', '']);
+                return `${call}<p class="bad">Not checked: the search did not finish in time. Run the report again later.</p>`;
+            }
+            const points = [];
+            const rows = EM_KINDS.map(k => {
+                const { places, skipped, failed } = res.kinds[k.id];
+                const warn = (failed.length ? `<div class="warn">No answer from ${esc(failed.join('; '))}, ${places.length ? 'so a closer one may be missing' : 'so this could not be looked up. Run the report again later'}.</div>` : '')
+                    + (skipped.length ? `<div class="warn">Closer, but listed without an emergency department: ${skipped.map(p => `${esc(emName(p))} (${fmtKm(p.dist)})`).join('; ')}</div>` : '');
+                const head = `<td><span class="em-k" style="background:${k.color}">${k.letter}</span>${esc(k.label)}</td>`;
+                if (!places.length) {
+                    const text = failed.length ? 'Not checked' : `None found within ${EM_RADIUS / 1000} km`;
+                    csv.push(['Emergency services', k.label, text, '', '', '']);
+                    return `<tr>${head}<td class="muted">${text}</td><td>${warn}</td><td></td></tr>`;
+                }
+                points.push(Object.assign({ letter: k.letter, color: k.color }, places[0]));
+                places.forEach((p, i) => csv.push(['Emergency services', `${k.label} ${i + 1}`, `${emName(p)}, ${fmtKm(p.dist)} ${p.dir} (straight line)`, [...emDetail(p), `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`].join('; '), p.src.label, emDate(p)]));
+                const [first, ...rest] = places;
+                return `<tr>${head}<td><b>${fmtKm(first.dist)} ${first.dir}</b></td><td><b>${esc(emName(first))}</b>${emDetail(first).map(d => `<br>${esc(d)}`).join('')} <a class="em-dir" href="${esc(emDirections(lat, lon, first))}" target="_blank" rel="noopener">Driving directions</a>`
+                    + `${rest.length ? `<div class="small"><span class="muted">Next closest:</span> ${rest.map(p => `${esc(emName(p))} (${fmtKm(p.dist)} ${p.dir}${p.phone ? `, ${esc(p.phone)}` : ''})`).join('; ')}</div>` : ''}${warn}</td><td class="small">${esc(first.src.label)}<div class="muted">${esc(emDate(first))}</div></td></tr>`;
+            }).join('');
+            const reach = Math.max(2500, ...points.map(p => p.dist)) * 1.15;
+            const locator = points.length ? siteImagePanel(lat, lon, { fitMetres: reach, rings: [], maxZoom: 14, label: 'Closest of each service', layers: REPORT_BASEMAP, points, alt: 'map of the site and the closest emergency services' }) : '';
+            return `${call}<div class="em-wrap">${locator}<table class="checks em"><tr><th style="width:21%">Service</th><th style="width:13%">Distance</th><th>Closest on record</th><th style="width:22%">Source and date</th></tr>${rows}</table></div>`
+                + `<p class="small muted" style="margin:3px 0 0;">Distances are straight lines; the drive is longer. Searched within ${EM_RADIUS / 1000} km, as of ${toInputDate(c.time)}. Map: Natural Resources Canada.${res.sources.includes(EM_OSM) ? ' OpenStreetMap data © OpenStreetMap contributors.' : ''}</p>`;
         }
 
         // ── POINT LAYERS: WSC HYDROMETRIC STATIONS AND BC GWELLS WELLS ───────
@@ -4191,7 +4387,10 @@
         // Drawn as one SVG per panel so it scales to the page and prints like any image.
         const REPORT_IMAGERY_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
         const REPORT_RINGS = [[100, '#ff8a3d', '100 m'], [500, '#ffd21f', '500 m'], [1000, '#4fc3ff', '1 km']];
-        function siteImagePanel(lat, lon, { size = 420, fitMetres, rings, maxZoom = 17, label }) {
+        // Natural Resources Canada's base map and its names, for the emergency services map.
+        const REPORT_BASEMAP = ['CBMT_CBCT_GEOM_3857', 'CBMT_TXT_3857'].map(l => `https://maps-cartes.services.geo.ca/server2_serveur2/rest/services/BaseMaps/${l}/MapServer/tile/{z}/{y}/{x}`);
+        // points: [{ lat, lon, letter, color }] are drawn as lettered dots.
+        function siteImagePanel(lat, lon, { size = 420, fitMetres, rings, maxZoom = 17, label, layers = [REPORT_IMAGERY_URL], points = [], alt = 'satellite image of the site with distance rings' }) {
             const T = 256, mPerPxZ0 = 40075016.686 * Math.cos(lat * Math.PI / 180) / T;
             // Scale the nearest tile zoom (up to ~15% enlarged) so the rings fill the panel at any latitude.
             const want = fitMetres * 2 / size;
@@ -4201,10 +4400,10 @@
             const px = (lon + 180) / 360 * n * TS, py = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n * TS;
             const x0 = px - size / 2, y0 = py - size / 2, c = size / 2;
             let tiles = '';
-            for (let ty = Math.floor(y0 / TS); ty <= Math.floor((y0 + size - 1) / TS); ty++) {
+            for (const layerUrl of layers) for (let ty = Math.floor(y0 / TS); ty <= Math.floor((y0 + size - 1) / TS); ty++) {
                 if (ty < 0 || ty >= n) continue;
                 for (let tx = Math.floor(x0 / TS); tx <= Math.floor((x0 + size - 1) / TS); tx++) {
-                    const url = REPORT_IMAGERY_URL.replace('{z}', z).replace('{y}', ty).replace('{x}', ((tx % n) + n) % n);
+                    const url = layerUrl.replace('{z}', z).replace('{y}', ty).replace('{x}', ((tx % n) + n) % n);
                     tiles += `<image href="${url}" x="${(tx * TS - x0).toFixed(2)}" y="${(ty * TS - y0).toFixed(2)}" width="${(TS + 0.5).toFixed(2)}" height="${(TS + 0.5).toFixed(2)}" preserveAspectRatio="none"/>`;
                 }
             }
@@ -4216,6 +4415,18 @@
                 return `<circle cx="${c}" cy="${c}" r="${r.toFixed(1)}" fill="none" ${halo} stroke-width="4.5"/><circle cx="${c}" cy="${c}" r="${r.toFixed(1)}" fill="none" stroke="${col}" stroke-width="2"/>`
                     + `<text x="${c}" y="${ty.toFixed(1)}" text-anchor="middle" class="rl" stroke="#000" stroke-width="3" paint-order="stroke" fill="${col}">${text}</text>`;
             }).join('');
+            // Services in the same town would hide each other, so a dot that lands on another moves aside.
+            const taken = [[c, c]];
+            let leads = '';   // lines back to the true position, under the dots
+            const pointSvg = points.map(p => {
+                const sp = Math.sin(p.lat * Math.PI / 180);
+                let x = (p.lon + 180) / 360 * n * TS - x0, y = (0.5 - Math.log((1 + sp) / (1 - sp)) / (4 * Math.PI)) * n * TS - y0;
+                const ax = x, ay = y, busy = () => taken.some(([tx, ty]) => Math.hypot(tx - x, ty - y) < 21);
+                for (let i = 0; i < 24 && busy(); i++) { const d = 22 + 11 * Math.floor(i / 8); x = ax + d * Math.cos(i * Math.PI / 4); y = ay + d * Math.sin(i * Math.PI / 4); }
+                taken.push([x, y]);
+                leads += `<line x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${p.color}" stroke-width="2"/>`;
+                return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="10" fill="${p.color}" stroke="#fff" stroke-width="2"/><text x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle" class="rl" fill="#fff">${p.letter}</text>`;
+            }).join('');
             // Scale bar: a round length near a quarter of the panel width.
             const target = size / 4 * res, p10 = 10 ** Math.floor(Math.log10(target));
             const barM = [5, 2, 1].map(k => k * p10).find(v => v <= target) || p10, barPx = barM / res;
@@ -4226,8 +4437,8 @@
                 + `<text x="${(16 + barPx / 2).toFixed(1)}" y="${by - 6}" text-anchor="middle" class="sl">${barText}</text>`;
             const north = `<g transform="translate(${size - 22},24)"><circle r="15" fill="#fff" fill-opacity="0.85"/><path d="M0 -10 L6 6 L0 2 L-6 6 Z" fill="#26374a"/></g><text x="${size - 22}" y="52" text-anchor="middle" class="nl" stroke="#000" stroke-width="3" paint-order="stroke" fill="#fff">N</text>`;
             const marker = `<circle cx="${c}" cy="${c}" r="7" fill="#d3080c" stroke="#fff" stroke-width="2.5"/><circle cx="${c}" cy="${c}" r="1.8" fill="#fff"/>`;
-            return `<figure class="simg"><svg viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(label)}: satellite image of the site with distance rings" xmlns="http://www.w3.org/2000/svg">`
-                + `<rect width="${size}" height="${size}" fill="#3a3f45"/>${tiles}${ringSvg}${marker}${scale}${north}</svg>`
+            return `<figure class="simg"><svg viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(label)}: ${esc(alt)}" xmlns="http://www.w3.org/2000/svg">`
+                + `<rect width="${size}" height="${size}" fill="#3a3f45"/>${tiles}${ringSvg}${marker}${leads}${pointSvg}${scale}${north}</svg>`
                 + `<figcaption>${esc(label)} <span class="muted">· about ${size * res >= 1000 ? (size * res / 1000).toFixed(1) + ' km' : Math.round(size * res) + ' m'} across</span></figcaption></figure>`;
         }
         function siteImageryHtml(lat, lon) {
@@ -4261,6 +4472,7 @@ h1 { font: 700 1.6rem/1.2 Lato, sans-serif; color: #26374a; margin: 0 0 4px; }
         const REPORT_TOP = `<header><div class="brand"><div class="mark" aria-hidden="true">${REPORT_ICON}</div><div><div class="name">FieldScreen</div><div class="tagline">Environmental screening for pipeline and energy projects in BC, Alberta, Saskatchewan and Manitoba</div></div><span class="poc">Proof of concept</span></div></header>
 <div class="bar"><div>Environmental screening map › Screening report</div></div>`;
         const reportCovers = (after = '') => `<div class="about"><h2>What the report covers</h2><ul>
+<li>The closest police, fire, ambulance and hospital locations on record.</li>
 <li>Every map layer for the site's province (BC, Alberta, Saskatchewan or Manitoba) plus the national layers, within 1&nbsp;km, whether or not they are turned on.</li>
 <li>Whether the closest feature is at the site or within 100&nbsp;m, 500&nbsp;m or 1&nbsp;km.</li>
 <li>SARA critical habitat within 10&nbsp;km, restricted activity periods, nearest water, and buildings within 1&nbsp;km.</li>
@@ -4300,7 +4512,7 @@ ${reportCovers('<p>When it is ready, you can print it, save it as a PDF, or down
             // Live list of report steps, so a slow service doesn't look like a frozen page.
             const steps = [
                 ['prov', 'Find which province the site is in'], ['layers', 'Search map layers within 1 km'], ['legal', 'Legal land description'],
-                ['water', 'Nearest water (official hydrography)'], ['sara', 'SARA critical habitat within 10 km (ECCC)'], ['rap', 'Restricted activity periods'],
+                ['emergency', 'Nearest emergency services'], ['water', 'Nearest water (official hydrography)'], ['sara', 'SARA critical habitat within 10 km (ECCC)'], ['rap', 'Restricted activity periods'],
                 ['building', 'Buildings within 1 km (OpenStreetMap)'], ['dates', 'Data dates for each layer'],
             ].map(([key, label]) => ({ key, label, state: 'wait', detail: '' }));
             const step = (key, state, detail) => { const st = steps.find(x => x.key === key); st.state = state; if (detail !== undefined) st.detail = detail; renderSteps(); };
@@ -4322,7 +4534,7 @@ ${reportCovers('<p>When it is ready, you can print it, save it as a PDF, or down
             }
             const ticker = setInterval(renderSteps, 1000);
             const tracked = (key, promise, doneText) => promise.then(r => { const c = screening[key]; step(key, c && c.status === 'failed' ? 'fail' : 'done', typeof doneText === 'function' ? doneText(r) : (c ? c.summary : doneText || '')); return r; },
-                err => { recordCheck(key, { status: 'failed', summary: 'Did not finish in time', source: key === 'water' ? '' : key === 'sara' ? 'Environment and Climate Change Canada — Critical Habitat (CWS)' : 'OpenStreetMap (volunteer-mapped)' }); step(key, 'fail', 'Did not finish in time — shown as failed in the report.'); throw err; });
+                err => { recordCheck(key, { status: 'failed', summary: 'Did not finish in time', source: key === 'water' || key === 'emergency' ? '' : key === 'sara' ? 'Environment and Climate Change Canada — Critical Habitat (CWS)' : 'OpenStreetMap (volunteer-mapped)' }); step(key, 'fail', 'Did not finish in time — shown as failed in the report.'); throw err; });
             step('prov', 'run');
             const { provs, note: provNote } = await withTimeout(siteProvinces(lat, lon), 20000).catch(() => ({ provs: ['BC', 'AB'],
                 note: 'It could not be confirmed in time which side of the BC–Alberta border the site is on. Layers for both provinces were checked.' }));
@@ -4334,7 +4546,7 @@ ${reportCovers('<p>When it is ready, you can print it, save it as a PDF, or down
             const layerDetail = () => `${queryable.length - pending.size} of ${queryable.length} done` + (pending.size && pending.size <= 4 ? ` — waiting on ${[...pending].join('; ')}` : '');
             const here = (k) => screening[k] && Math.abs(screening[k].lat - lat) < 1e-6 && Math.abs(screening[k].lon - lon) < 1e-6;
             step('layers', 'run', layerDetail());
-            ['legal', 'water', 'sara', 'building', 'dates'].forEach(k => step(k, 'run'));
+            ['legal', 'emergency', 'water', 'sara', 'building', 'dates'].forEach(k => step(k, 'run'));
             if (!here('rap')) { try { $('btnRap').click(); } catch (err) { console.warn('Report RAP check failed:', err); } }
             step('rap', screening.rap ? 'done' : 'fail', screening.rap ? screening.rap.summary : 'Could not be worked out.');
             const settle = (p) => p.catch(err => console.warn('Report step failed:', err));
@@ -4364,6 +4576,7 @@ ${reportCovers('<p>When it is ready, you can print it, save it as a PDF, or down
                         step('layers', missed ? 'fail' : 'done', missed ? `${r.length - missed} of ${r.length} layers answered in time` : `${r.length} layers searched`);
                         return r;
                     }),
+                settle(tracked('emergency', byCutoff(ensureEmergency(lat, lon), tooLate))),
                 settle(tracked('water', byCutoff(ensureWaterCheck(lat, lon), tooLate))),
                 settle(tracked('sara', byCutoff(ensureSaraCheck(lat, lon), tooLate))),
                 settle(tracked('building', byCutoff(ensureBuildingCheck(lat, lon), tooLate))),
@@ -4387,6 +4600,8 @@ ${reportCovers('<p>When it is ready, you can print it, save it as a PDF, or down
             csv.push(['Site', 'UTM', fmtUtm(lat, lon), '', 'NAD83', '']);
             csv.push(['Site', 'Layers checked', provLabel, provNote, '', '']);
             if (legal) csv.push(['Site', 'Legal land description', legal.text, legal.exact ? 'exact' : 'approximate', legal.source, '']);
+
+            const emergencyHtml = emergencyReportHtml(screening.emergency && sameSite(screening.emergency) ? screening.emergency : null, lat, lon, csv);
 
             const checkRows = CHECK_ORDER.map(([key, label]) => {
                 const c = screening[key];
@@ -4467,6 +4682,10 @@ tr.grp td { background: #f8f8f8; font-weight: 700; color: #26374a; padding-top: 
 .simg .rl { font: 700 12px 'Noto Sans', sans-serif; } .simg .sl { font: 700 11px 'Noto Sans', sans-serif; fill: #000; } .simg .nl { font: 700 12px 'Noto Sans', sans-serif; }
 .simg, .simg * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 a { color: #284162; word-break: break-all; }
+.em-911 { margin: 4px 0 6px; padding: 5px 8px; background: #f3e9e8; border-left: 5px solid #a90004; }
+.em-wrap { display: grid; grid-template-columns: 30% minmax(0, 1fr); gap: 10px; align-items: start; }
+.em-k { display: inline-block; width: 1.5em; line-height: 1.5em; border-radius: 50%; color: #fff; font-weight: 700; text-align: center; margin-right: 5px; }
+.em-911, .em-k { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 ${REPORT_TOP_CSS}
 @media screen and (max-width: 700px) {
 /* Each table row becomes a short stacked entry, so nothing is squeezed or needs sideways scrolling. */
@@ -4478,14 +4697,16 @@ tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 
 .checks td:first-child, .layers td:first-child { font-weight: 600; } .checks td:first-child div { font-weight: 400; } .checks td:nth-child(2) { font-weight: 600; } .layers td:nth-child(2) { max-width: 44vw; text-align: right; }
 .checks td:nth-child(4), .layers td:nth-child(n+4) { color: #555; } .checks td:nth-child(4)::before { content: "Source: "; } .layers td:nth-child(5) { text-align: right; }
 tr.grp { background: #f1f2f3; padding: 8px; } tr.grp td { background: none; padding: 0; font-size: 16px; }
-.simgs { grid-template-columns: 1fr; } .actions { flex-direction: column; } .actions a, .actions button { font-size: 16px; padding: 12px; text-align: center; }
+.simgs, .em-wrap { grid-template-columns: minmax(0, 1fr); } .em td:nth-child(4)::before { content: none !important; } .em-dir { display: block; padding: 6px 0; } .actions { flex-direction: column; } .actions a, .actions button { font-size: 16px; padding: 12px; text-align: center; }
 }
-@media print { .actions { display: none; } }
+@media print { h2 { break-after: avoid; } .actions, .em-dir { display: none; } tr { break-inside: avoid; } }
 </style></head><body>${REPORT_TOP}<main>
 <h1>Screening report</h1><div class="sub">Generated ${fmtTime(now)} · For screening only · Not an official Government of Canada product</div>
 ${lateCount ? `<p class="late"><b>${lateCount} of ${layerHits.length} map layers did not answer within the ${LIMIT_TEXT.replace(' minutes', '-minute')} limit and ${lateCount === 1 ? 'was' : 'were'} not checked.</b> See the table below for details, or run the report again later.</p>` : ''}
-${reportCovers()}
 <div class="actions"><button onclick="window.print()">Print or save as PDF</button><a href="${csvHref}" download="${fileBase}.csv">Download spreadsheet (CSV)</a></div>
+<h2>Nearest emergency services</h2>
+${emergencyHtml}
+${reportCovers()}
 <h2>Site</h2>
 <table class="site">
 <tr><td class="k">Latitude, longitude</td><td>${lat.toFixed(5)}, ${lon.toFixed(5)}</td><td class="k">Legal land description</td><td>${legal ? `${esc(legal.text)} <span class="muted">(${legal.exact ? 'exact' : 'approximate'} — ${esc(legal.source)})</span>` : `<span class="muted">${legalLate ? 'No answer in time' : 'Not available here'}</span>`}</td></tr>
