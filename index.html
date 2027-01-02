@@ -2540,7 +2540,7 @@
                 places.forEach((p, i) => csv.push(['Emergency services', `${k.label} ${i + 1}`, `${emName(p)}, ${fmtKm(p.dist)} ${p.dir} (straight line)`, [...emDetail(p), `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`].join('; '), p.src.label, emDate(p)]));
                 const [first, ...rest] = places;
                 return `<tr>${head}<td><b>${fmtKm(first.dist)} ${first.dir}</b></td><td><b>${esc(emName(first))}</b>${emDetail(first).map(d => `<br>${esc(d)}`).join('')} <a class="em-dir" href="${esc(emDirections(lat, lon, first))}" target="_blank" rel="noopener">Driving directions</a>`
-                    + `${rest.length ? `<div class="small"><span class="muted">Next closest:</span> ${rest.map(p => `${esc(emName(p))} (${fmtKm(p.dist)} ${p.dir}${p.phone ? `, ${esc(p.phone)}` : ''})`).join('; ')}</div>` : ''}${warn}</td><td class="small">${esc(first.src.label)}<div class="muted">${esc(emDate(first))}</div></td></tr>`;
+                    + `${rest.length ? `<div class="small"><span class="muted">Next closest:</span>${rest.map(p => `<div class="feat">${esc(emName(p))} (${fmtKm(p.dist)} ${p.dir}${p.phone ? `, ${esc(p.phone)}` : ''})</div>`).join('')}</div>` : ''}${warn}</td><td class="small">${esc(first.src.label)}<div class="muted">${esc(emDate(first))}</div></td></tr>`;
             }).join('');
             const reach = Math.max(2500, ...points.map(p => p.dist)) * 1.15;
             const locator = points.length ? siteImagePanel(lat, lon, { fitMetres: reach, rings: [], maxZoom: 14, label: 'Closest of each service', layers: REPORT_BASEMAP, points, alt: 'map of the site and the closest emergency services' }) : '';
@@ -4473,10 +4473,10 @@ h1 { font: 700 1.6rem/1.2 Lato, sans-serif; color: #26374a; margin: 0 0 4px; }
 <div class="bar"><div>Environmental screening map › Screening report</div></div>`;
         const reportCovers = (after = '') => `<div class="about"><h2>What the report covers</h2><ul>
 <li>The closest police, fire, ambulance and hospital locations on record.</li>
+<li>Satellite images of the site with 100&nbsp;m, 500&nbsp;m and 1&nbsp;km rings.</li>
+<li>SARA critical habitat within 10&nbsp;km, restricted activity periods, nearest water, and buildings within 1&nbsp;km.</li>
 <li>Every map layer for the site's province (BC, Alberta, Saskatchewan or Manitoba) plus the national layers, within 1&nbsp;km, whether or not they are turned on.</li>
 <li>Whether the closest feature is at the site or within 100&nbsp;m, 500&nbsp;m or 1&nbsp;km.</li>
-<li>SARA critical habitat within 10&nbsp;km, restricted activity periods, nearest water, and buildings within 1&nbsp;km.</li>
-<li>Satellite images of the site with 100&nbsp;m, 500&nbsp;m and 1&nbsp;km rings.</li>
 </ul>${after}</div>`;
         // The whole report is ready within REPORT_LIMIT. Searches stop a little earlier (REPORT_WRAP_UP), which
         // leaves time for the last data dates. Whatever has not answered by then is marked as not checked.
@@ -4609,8 +4609,8 @@ ${reportCovers('<p>When it is ready, you can print it, save it as a PDF, or down
                 const stale = !sameSite(c) ? `<div class="warn">Run at a different point (${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}) — re-run at this site.</div>` : '';
                 const result = c.status === 'failed' ? '<span class="bad">Failed</span>' : c.status === 'none' ? 'None found' : 'Found';
                 const shownRows = (key === 'water' || key === 'building') && c.status === 'found' ? (c.rows || []).slice(1) : (c.rows || []);
-                const details = shownRows.slice(0, 8).map(r => `${esc(r.item)}${r.value ? ' — ' + esc(r.value) : ''}${r.detail ? ` <span class="muted">(${esc(r.detail)})</span>` : ''}`).join('<br>');
-                const detailLabel = shownRows.length && (key === 'water' || key === 'building') ? '<span class="muted">Also nearby:</span><br>' : '';
+                const details = shownRows.slice(0, 8).map(r => `<div class="feat">${esc(r.item)}${r.value ? ' — ' + esc(r.value) : ''}${r.detail ? ` <span class="muted">(${esc(r.detail)})</span>` : ''}</div>`).join('');
+                const detailLabel = shownRows.length && (key === 'water' || key === 'building') ? '<span class="muted">Also nearby:</span>' : '';
                 const cd = checkDates[key];
                 csv.push(['Check', label, c.status === 'failed' ? 'Failed' : c.summary, stale ? 'Run at a different point' : '', c.source || '', cd ? cd.text : '']);
                 (c.rows || []).forEach(r => csv.push(['Check detail', label, r.item, [r.value, r.detail].filter(Boolean).join('; '), c.source || '', '']));
@@ -4638,7 +4638,7 @@ ${reportCovers('<p>When it is ready, you can print it, save it as a PDF, or down
                 const searched = mode === 'site' ? 'at the site only (this service cannot be searched by area)' : `within ${(radius || REPORT_RADIUS) / 1000} km`;
                 const downText = noAnswer ? `No answer within ${LIMIT_TEXT} — not checked` : 'Source unavailable — not checked';
                 const bandHtml = down ? `<span class="bad">${downText}</span>` : band ? `<span class="band ${band[2]}">${band[1]}</span>` : `<span class="muted">Nothing ${esc(searched)}</span>`;
-                const list = items.slice(0, 6).map(([t, d]) => `${esc(t)} <span class="muted">(${distText(d)})</span>`).join('; ') + (items.length > 6 ? ` + ${items.length - 6} more` : '');
+                const list = items.slice(0, 6).map(([t, d]) => `<div class="feat">${esc(t)} <span class="muted">(${distText(d)})</span></div>`).join('') + (items.length > 6 ? `<div class="feat muted">+ ${items.length - 6} more</div>` : '');
                 const note = mode === 'site' && !down ? '<div class="warn">Checked at the site only — this service cannot be searched by area.</div>' : '';
                 csv.push(['Map layer', cfg.name, down ? downText : band ? band[1] : `Nothing ${searched}`, items.map(([t, d]) => `${t} (${distText(d)})`).join('; '), cfg.source, dd.text || '']);
                 return `${groupRow}<tr${band && !down ? ` class="hit ${band[2]}"` : ''}><td>${esc(cfg.name)} <span class="tag">${esc(cfg.region)}</span></td><td>${bandHtml}</td><td class="small">${list}${note}</td><td class="small">${esc(cfg.source)}</td><td class="small">${esc(dd.text || '—')}</td></tr>`;
@@ -4665,6 +4665,7 @@ th { background: #f1f2f3; font-weight: 700; }
 .site td.k { width: 17%; font-weight: 600; } .site td { width: 33%; }
 .muted { color: #6b7280; } .small { font-size: 8pt; } .bad { color: #b00; font-weight: 700; }
 .warn { color: #8f4300; font-size: 8.5pt; margin-top: 2px; }
+.feat { padding-left: 10px; text-indent: -10px; } .feat + .feat { margin-top: 1px; }
 .tag { font-size: 7pt; background: #eaebed; padding: 0 4px; border-radius: 3px; }
 tr.grp td { background: #f8f8f8; font-weight: 700; color: #26374a; padding-top: 5px; }
 .band { font-weight: 700; white-space: nowrap; padding: 0 4px; border-radius: 3px; }
@@ -4704,9 +4705,9 @@ tr.grp { background: #f1f2f3; padding: 8px; } tr.grp td { background: none; padd
 <h1>Screening report</h1><div class="sub">Generated ${fmtTime(now)} · For screening only · Not an official Government of Canada product</div>
 ${lateCount ? `<p class="late"><b>${lateCount} of ${layerHits.length} map layers did not answer within the ${LIMIT_TEXT.replace(' minutes', '-minute')} limit and ${lateCount === 1 ? 'was' : 'were'} not checked.</b> See the table below for details, or run the report again later.</p>` : ''}
 <div class="actions"><button onclick="window.print()">Print or save as PDF</button><a href="${csvHref}" download="${fileBase}.csv">Download spreadsheet (CSV)</a></div>
+${reportCovers()}
 <h2>Nearest emergency services</h2>
 ${emergencyHtml}
-${reportCovers()}
 <h2>Site</h2>
 <table class="site">
 <tr><td class="k">Latitude, longitude</td><td>${lat.toFixed(5)}, ${lon.toFixed(5)}</td><td class="k">Legal land description</td><td>${legal ? `${esc(legal.text)} <span class="muted">(${legal.exact ? 'exact' : 'approximate'} — ${esc(legal.source)})</span>` : `<span class="muted">${legalLate ? 'No answer in time' : 'Not available here'}</span>`}</td></tr>
