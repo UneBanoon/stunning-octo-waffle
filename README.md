@@ -83,7 +83,7 @@ National raster maps use the `raster` helper (WMS 1.3.0). They have no features 
 
 ### 📄 Screening Report
 - One click searches every map layer for the site's province (BC, AB, SK or MB) plus all national layers within 1 km, grading each by its closest feature (at the site / 100 m / 500 m / 1 km), and runs SARA critical habitat, restricted activity periods, nearest water and nearest building; no need to turn anything on first
-- Opens with the nearest emergency services (see [below](#-nearest-emergency-services))
+- Starts with the nearest emergency services, right after **What the report covers** (see [below](#-nearest-emergency-services))
 - Hydrometric stations are searched within 25 km and SARA critical habitat within 10 km
 - Distances are measured in the browser from features fetched by a bounding-box query (ArcGIS `query`, DataBC WFS); a layer that cannot be searched by area falls back to an identify at the site (Alberta base hydrography, forest harvest and burned areas are display-only and are listed as not checked)
 - Province is decided by longitude for straight borders (both provinces checked within ~1.5 km) and by the Alberta Township System south of 53.85°N, where the BC–AB border follows the continental divide

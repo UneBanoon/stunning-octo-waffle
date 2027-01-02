@@ -4473,10 +4473,10 @@ h1 { font: 700 1.6rem/1.2 Lato, sans-serif; color: #26374a; margin: 0 0 4px; }
 <div class="bar"><div>Environmental screening map › Screening report</div></div>`;
         const reportCovers = (after = '') => `<div class="about"><h2>What the report covers</h2><ul>
 <li>The closest police, fire, ambulance and hospital locations on record.</li>
+<li>Satellite images of the site with 100&nbsp;m, 500&nbsp;m and 1&nbsp;km rings.</li>
+<li>SARA critical habitat within 10&nbsp;km, restricted activity periods, nearest water, and buildings within 1&nbsp;km.</li>
 <li>Every map layer for the site's province (BC, Alberta, Saskatchewan or Manitoba) plus the national layers, within 1&nbsp;km, whether or not they are turned on.</li>
 <li>Whether the closest feature is at the site or within 100&nbsp;m, 500&nbsp;m or 1&nbsp;km.</li>
-<li>SARA critical habitat within 10&nbsp;km, restricted activity periods, nearest water, and buildings within 1&nbsp;km.</li>
-<li>Satellite images of the site with 100&nbsp;m, 500&nbsp;m and 1&nbsp;km rings.</li>
 </ul>${after}</div>`;
         // The whole report is ready within REPORT_LIMIT. Searches stop a little earlier (REPORT_WRAP_UP), which
         // leaves time for the last data dates. Whatever has not answered by then is marked as not checked.
@@ -4704,9 +4704,9 @@ tr.grp { background: #f1f2f3; padding: 8px; } tr.grp td { background: none; padd
 <h1>Screening report</h1><div class="sub">Generated ${fmtTime(now)} · For screening only · Not an official Government of Canada product</div>
 ${lateCount ? `<p class="late"><b>${lateCount} of ${layerHits.length} map layers did not answer within the ${LIMIT_TEXT.replace(' minutes', '-minute')} limit and ${lateCount === 1 ? 'was' : 'were'} not checked.</b> See the table below for details, or run the report again later.</p>` : ''}
 <div class="actions"><button onclick="window.print()">Print or save as PDF</button><a href="${csvHref}" download="${fileBase}.csv">Download spreadsheet (CSV)</a></div>
+${reportCovers()}
 <h2>Nearest emergency services</h2>
 ${emergencyHtml}
-${reportCovers()}
 <h2>Site</h2>
 <table class="site">
 <tr><td class="k">Latitude, longitude</td><td>${lat.toFixed(5)}, ${lon.toFixed(5)}</td><td class="k">Legal land description</td><td>${legal ? `${esc(legal.text)} <span class="muted">(${legal.exact ? 'exact' : 'approximate'} — ${esc(legal.source)})</span>` : `<span class="muted">${legalLate ? 'No answer in time' : 'Not available here'}</span>`}</td></tr>
