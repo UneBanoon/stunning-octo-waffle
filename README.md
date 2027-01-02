@@ -6,7 +6,7 @@ A browser-based map for early environmental screening of pipeline and energy sit
 
 FieldScreen is an independent proof of concept, not an official Government of Canada website. It is for screening only and does not replace field surveys, regulatory review or consultation.
 
-**This is a fully static web app** — no backend, no build step, no API keys. It can be deployed to GitHub Pages, Netlify, S3, or any static host.
+**This is a fully static web app** — no backend, no build step, and no API keys except an optional one for the [Google base maps](#google-base-maps). It can be deployed to GitHub Pages, Netlify, S3, or any static host.
 
 ---
 
@@ -25,9 +25,10 @@ One search box accepts:
 You can also click the map or press **Use my location**. The panel under the search box shows the site in decimal degrees, DMS, UTM and, where available, its legal land description.
 
 ### 🗺️ Base Maps
-Five switchable base layers (top-left layer control):
+Switchable base layers (top-left layer control):
 - **Satellite (Esri)** — high-resolution aerial imagery (default)
 - **Satellite with names (Esri)** — the same imagery with place, road, lake and creek names from Natural Resources Canada's Canada Base Map (Canada only)
+- **Satellite (Google)** and **Satellite with names (Google)** — Google satellite imagery, without or with roads and place names. Shown only when a Google key is set (see [Google base maps](#google-base-maps))
 - **Sentinel-2 Cloudless (EOX)** — global cloud-free Sentinel-2 mosaic, free and public, no auth
 - **Terrain / Topo** — OpenTopoMap hillshade and contours (a legend explaining the terrain symbology appears top-right when this layer is active)
 - **Street Map** — OpenStreetMap
@@ -208,6 +209,7 @@ Deploy these files together anywhere that serves static files.
 | Service | What it provides | CORS required |
 |---|---|---|
 | `server.arcgisonline.com` | Esri World Imagery base tiles | No (image tiles) |
+| `tile.googleapis.com` | Google satellite and hybrid base tiles, when chosen | Yes (session and image credits) |
 | `tiles.maps.eox.at` | EOX Sentinel-2 Cloudless tiles | No (image tiles) |
 | `gibs.earthdata.nasa.gov` | NASA GIBS dated satellite imagery | No (image tiles) |
 | `services5.arcgis.com` | Federally regulated pipeline systems | Yes |
@@ -276,12 +278,26 @@ That's it. There is no build step, no Node, no Python.
 
 ---
 
+## Google Base Maps
+
+The Google options use Google's [Map Tiles API](https://developers.google.com/maps/documentation/tile/overview) and need an API key, set in `GOOGLE_MAPS_KEY` in `index.html`. Without a key they are not listed. The key in this repository works only on the live site, so replace it or empty it in your own copy. Google charges per tile above a monthly free allowance ([prices](https://developers.google.com/maps/billing-and-pricing/pricing)).
+
+The key can be read by anyone who opens the page, so protect it in Google Cloud:
+1. Website restriction: `https://unebanoon.github.io/*`. Browsers send only the site's origin to Google, so a longer path does not match.
+2. API restriction: Map Tiles API only.
+3. Quotas: lower the Map Tiles API's daily limit for 2D tiles from 100,000 to 3,000. A month then stays under the 100,000 free tiles, which are shared by every project on the same billing account. A quota stops requests; a budget alert only sends an email.
+
+Google imagery loads only when someone picks it. If Google refuses (for example, the daily limit is reached), the map goes back to Esri and says so. The screening report always uses Esri imagery.
+
+---
+
 ## Data Sources & Licences
 
 | Data | Provider | Licence |
 |---|---|---|
 | Esri World Imagery (base maps and report images) | Esri | [Esri Master License Agreement](https://goto.arcgis.com/termsofuse/viewtermsofuse). Esri staff [say](https://community.esri.com/t5/arcgis-location-platform-developers-ques/inquiry-about-world-imagery/td-p/1569266) it needs an ArcGIS licence and is not for commercial use, so check with Esri before using it that way |
 | Names on the satellite base map (Canada Base Map – Transportation) | Natural Resources Canada | Open Government Licence — Canada |
+| Google satellite and hybrid (base maps) | Google and its imagery suppliers | [Google Maps Platform terms](https://cloud.google.com/maps-platform/terms): no caching, and no tracing or digitizing from the imagery |
 | Sentinel-2 Cloudless | EOX IT Services / Copernicus | Modified Copernicus Sentinel data, free |
 | OpenTopoMap | OpenTopoMap contributors | CC-BY-SA |
 | OpenStreetMap | OpenStreetMap contributors | ODbL |
