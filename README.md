@@ -43,7 +43,7 @@ Draw and measure with the Leaflet Draw toolbar. Each finished shape keeps a perm
 The same toolbar edits and deletes shapes. Labels update automatically when a shape is edited, supporting independent verification of company-reported distances.
 
 ### 🗂 Map Layers
-A grouped checklist of 157 layers. Each is tagged **BC**, **AB**, **SK**, **MB** or **CA** (national) for coverage, and its name ends with a **source** link to the publisher's page for its data (`BC_RECORDS`, `SOURCE_PAGES` or `infoUrl` in `index.html`). **Filter layers** narrows the list by name, theme, province or data provider.
+A grouped checklist of 158 layers. Each is tagged **BC**, **AB**, **SK**, **MB** or **CA** (national) for coverage, and its name ends with a **source** link to the publisher's page for its data (`BC_RECORDS`, `SOURCE_PAGES` or `infoUrl` in `index.html`). **Filter layers** narrows the list by name, theme, province or data provider.
 
 Active layers get a legend entry (top-right) with the source and its data date. One opacity slider controls the image-based layers, and a hint appears when a layer needs a closer zoom. If a data service does not answer, the layer is flagged **Source unavailable** with a **Retry** button, so a blank map is not mistaken for nothing being there.
 
@@ -51,6 +51,7 @@ Active layers get a legend entry (top-right) with the source and its data date. 
 
 | Group | Layers |
 |---|---|
+| Emergency services (1) | Nearest police, fire, ambulance and hospital to the site |
 | Pipelines, facilities and incidents (23) | Federally regulated pipeline systems, pipeline incidents and contaminated sites; BCER pipeline segments (permitted and applications), rights-of-way and facilities; Alberta (AER) pipelines, pipeline installations, facilities, release and complaint incidents; Saskatchewan pipelines and flowlines; CER project assessments and projects referred to the Major Projects Office (national); gas plants, gas storage, refineries, power plants and pipeline and power line border crossings, 2016 to 2017 (national) |
 | Wells, oil and gas fields and mining (12) | Alberta (AER) wells, abandoned wells, oil and gas fields, strike areas, pools, scheme approvals, oil sands areas and surface mineable area, subsurface orders and control wells, coal mines and permits; Saskatchewan oil and gas wells; producing mines and oil and gas fields, orphaned and abandoned mines (national) |
 | Species at risk and critical habitat (12) | SARA critical habitat within 10 km of the site; federal critical habitat posted in BC, BC CDC occurrences; Alberta sensitive birds, amphibians and reptiles, kangaroo rat and swift fox, plant ranges; Saskatchewan rare and endangered species; priority species ranges and Priority Places (national); iNaturalist sightings of species at risk and eBird sightings of birds on the global Red List |
@@ -82,6 +83,7 @@ National raster maps use the `raster` helper (WMS 1.3.0). They have no features 
 
 ### 📄 Screening Report
 - One click searches every map layer for the site's province (BC, AB, SK or MB) plus all national layers within 1 km, grading each by its closest feature (at the site / 100 m / 500 m / 1 km), and runs SARA critical habitat, restricted activity periods, nearest water and nearest building; no need to turn anything on first
+- Opens with the nearest emergency services (see [below](#-nearest-emergency-services))
 - Hydrometric stations are searched within 25 km and SARA critical habitat within 10 km
 - Distances are measured in the browser from features fetched by a bounding-box query (ArcGIS `query`, DataBC WFS); a layer that cannot be searched by area falls back to an identify at the site (Alberta base hydrography, forest harvest and burned areas are display-only and are listed as not checked)
 - Province is decided by longitude for straight borders (both provinces checked within ~1.5 km) and by the Alberta Township System south of 53.85°N, where the BC–AB border follows the continental divide
@@ -149,6 +151,23 @@ Distance is measured to the closest point on each feature's geometry, not its ce
 
 ### 🏡 Buildings within 1 km
 A map layer under **Land use, heritage and site conditions**. Turn it on to draw every building, shelter and structure mapped in OpenStreetMap within 1 km of the site, with a dashed line to the nearest one. The legend gives the count within 100 m, 500 m and 1 km. It re-runs when you move the site, and the screening report runs it automatically.
+
+### 🚑 Nearest Emergency Services
+A section at the top of the screening report, and a map layer under **Emergency services**. It finds the closest police, fire, ambulance and hospital locations within 250 km of the site, in a straight line, and lists the next two of each. It is for planning, not for use in an emergency.
+
+| Source | Used for | Age |
+|---|---|---|
+| Province of BC (First Responders, Hospitals) | Everything in BC | Date on each record |
+| Alberta RCMP | RCMP detachments in Alberta | Live |
+| Alberta Health Services | Hospitals, EMS stations | 2022, August 2023 |
+| Government of Manitoba | Rural hospitals with emergency department status, EMS stations outside Winnipeg | About 2017 |
+| OpenStreetMap | Fire outside BC, city police, all of Saskatchewan, Winnipeg, and gaps in the lists above | Date of the copy |
+
+The government lists are read live (`EM_SOURCES` in `index.html`). Where two sources hold the same place, the government record is kept. Manitoba hospitals listed without an emergency department are named but not offered as the closest. If a source does not answer, the report says a closer place may be missing, and it shows nothing rather than a place more than 75 km away.
+
+`data/emergency-osm.json` is a copy of OpenStreetMap's places, because its free search servers are often too busy to answer. It does not update itself: refresh it a few times a year with `python3 scripts/update_emergency_osm.py` and commit the changed file (© OpenStreetMap contributors, ODbL 1.0).
+
+Google Places is not used: [its terms](https://cloud.google.com/maps-platform/terms/maps-service-terms) do not allow its results with a non-Google map. The **Driving directions** links only open Google Maps.
 
 ### 📐 BC NTS grid (legal land descriptions in BC)
 Search a BC National Topographic System grid description, such as `d-096-H/094-A-16`, `96-H/94-A-16`, `H/94-A-16`, `094-A-16` or `094A16H096d`. Units and blocks are outlined from the provincial grid on DataBC (`WHSE_MINERAL_TENURE.MTA_COAL_GRID_UNIT_SP` / `_BLOCK_SP`, which share the petroleum and natural gas grid's corners); quarter units are split from their unit. The site panel and report show the BC description (down to the quarter unit) for any site in BC. If DataBC doesn't answer, the position is calculated from the grid definition with a fitted NAD27→NAD83 shift (within about 20 m).
