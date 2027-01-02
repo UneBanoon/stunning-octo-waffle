@@ -6,7 +6,7 @@ A browser-based map for early environmental screening of pipeline and energy sit
 
 FieldScreen is an independent proof of concept, not an official Government of Canada website. It is for screening only and does not replace field surveys, regulatory review or consultation.
 
-**This is a fully static web app** — no backend, no build step, no API keys. It can be deployed to GitHub Pages, Netlify, S3, or any static host.
+**This is a fully static web app** — no backend, no build step, and no API keys except an optional one for the [Google base maps](#google-base-maps). It can be deployed to GitHub Pages, Netlify, S3, or any static host.
 
 ---
 
@@ -27,6 +27,7 @@ You can also click the map or press **Use my location**. The panel under the sea
 ### 🗺️ Base Maps
 Switchable base layers (top-left layer control):
 - **Satellite (Esri)** — high-resolution aerial imagery (default)
+- **Satellite with names (Esri)** — the same imagery with place, road, lake and creek names from Natural Resources Canada's Canada Base Map (Canada only)
 - **Satellite (Google)** and **Satellite with names (Google)** — Google satellite imagery, without or with roads and place names. Shown only when a Google key is set (see [Google base maps](#google-base-maps))
 - **Sentinel-2 Cloudless (EOX)** — global cloud-free Sentinel-2 mosaic, free and public, no auth
 - **Terrain / Topo** — OpenTopoMap hillshade and contours (a legend explaining the terrain symbology appears top-right when this layer is active)
@@ -37,12 +38,12 @@ The same control has **Grey out outside Canada**, on by default, which shades ev
 ### 📐 Measurement Tools
 Draw and measure with the Leaflet Draw toolbar. Each finished shape keeps a permanent on-map label so distances can be verified at a glance:
 - **Polyline** — total length along a route or corridor (m / km)
-- **Polygon** — geodesic area plus perimeter of a delineated work area
+- **Polygon** and **Rectangle** — geodesic area plus perimeter of a delineated work area
 
-Labels update automatically when a shape is edited, supporting independent verification of company-reported distances.
+The same toolbar edits and deletes shapes. Labels update automatically when a shape is edited, supporting independent verification of company-reported distances.
 
 ### 🗂 Map Layers
-A grouped checklist of 156 layers. Each is tagged **BC**, **AB**, **SK**, **MB** or **CA** (national) for coverage, and its name ends with a **source** link to the publisher's page for its data (`BC_RECORDS`, `SOURCE_PAGES` or `infoUrl` in `index.html`). **Filter layers** narrows the list by name, theme, province or data provider.
+A grouped checklist of 157 layers. Each is tagged **BC**, **AB**, **SK**, **MB** or **CA** (national) for coverage, and its name ends with a **source** link to the publisher's page for its data (`BC_RECORDS`, `SOURCE_PAGES` or `infoUrl` in `index.html`). **Filter layers** narrows the list by name, theme, province or data provider.
 
 Active layers get a legend entry (top-right) with the source and its data date. One opacity slider controls the image-based layers, and a hint appears when a layer needs a closer zoom. If a data service does not answer, the layer is flagged **Source unavailable** with a **Retry** button, so a blank map is not mistaken for nothing being there.
 
@@ -50,7 +51,7 @@ Active layers get a legend entry (top-right) with the source and its data date. 
 
 | Group | Layers |
 |---|---|
-| Pipelines, facilities and incidents (22) | Federally regulated pipeline systems and pipeline incidents; BCER pipeline segments (permitted and applications), rights-of-way and facilities; Alberta (AER) pipelines, pipeline installations, facilities, release and complaint incidents; Saskatchewan pipelines and flowlines; CER project assessments and projects referred to the Major Projects Office (national); gas plants, gas storage, refineries, power plants and pipeline and power line border crossings, 2016 to 2017 (national) |
+| Pipelines, facilities and incidents (23) | Federally regulated pipeline systems, pipeline incidents and contaminated sites; BCER pipeline segments (permitted and applications), rights-of-way and facilities; Alberta (AER) pipelines, pipeline installations, facilities, release and complaint incidents; Saskatchewan pipelines and flowlines; CER project assessments and projects referred to the Major Projects Office (national); gas plants, gas storage, refineries, power plants and pipeline and power line border crossings, 2016 to 2017 (national) |
 | Wells, oil and gas fields and mining (12) | Alberta (AER) wells, abandoned wells, oil and gas fields, strike areas, pools, scheme approvals, oil sands areas and surface mineable area, subsurface orders and control wells, coal mines and permits; Saskatchewan oil and gas wells; producing mines and oil and gas fields, orphaned and abandoned mines (national) |
 | Species at risk and critical habitat (12) | SARA critical habitat within 10 km of the site; federal critical habitat posted in BC, BC CDC occurrences; Alberta sensitive birds, amphibians and reptiles, kangaroo rat and swift fox, plant ranges; Saskatchewan rare and endangered species; priority species ranges and Priority Places (national); iNaturalist sightings of species at risk and eBird sightings of birds on the global Red List |
 | Fish and aquatic habitat (22) | DFO aquatic critical habitat and species-at-risk distribution; BC fisheries sensitive watersheds; Alberta aquatic critical habitat, trout and grayling zones; Alberta (FWMIS) fish species by waterbody, fish and habitat surveys, stocking, aquatic invasive species, and population ratings for eight fish species; shellfish harvest area classification (national) |
@@ -155,7 +156,14 @@ Search a BC National Topographic System grid description, such as `d-096-H/094-A
 ### ⚠️ CER Pipeline Incidents
 A national map layer under **Pipelines, facilities and incidents** showing every incident in the CER's [comprehensive incident file](https://www.cer-rec.gc.ca/open/incident/pipeline-incidents-comprehensive-data.csv). Incidents published at exactly the same coordinates share one larger dot, whose popup lists each of them. **All CER fields** in the popup shows every column that is filled in for that incident. The screening report lists the incidents within 1 km.
 
-The CER server does not allow other websites to read the CSV, so `data/cer-incidents.json` holds a full copy (every row and column). It does not update itself: to refresh it, run `python3 scripts/update_cer_incidents.py --check` and commit the changed file. The layer's data date is the date of the CER file it was copied from.
+The CER server does not allow other websites to read the CSV, so `data/cer-incidents.json` holds a full copy (every row and column). It does not update itself: to refresh it, run `python3 scripts/update_cer_data.py incidents --check` and commit the changed file. The layer's data date is the date of the CER file it was copied from.
+
+### 🧪 CER Contaminated Sites
+A national map layer under **Pipelines, facilities and incidents** showing every [notice of contamination](https://open.canada.ca/data/en/dataset/715015f0-0cf7-4dca-92d3-9b808e6efba6) that companies have submitted to the CER since 2018, with the latest annual update where there is one. Dots are coloured by site status: third-party, closed, or anything else. Popups work the same way as for incidents.
+
+The CER publishes most of these locations to two decimal places or fewer, so a dot can be more than 500 m from the real site. For that reason the screening report lists sites within 2 km rather than 1 km. A few locations have one decimal place or none and can be several kilometres off or more.
+
+`data/cer-contamination.json` is a full copy for the same reason as the incident file. To refresh it, run `python3 scripts/update_cer_data.py contamination --check` and commit the changed file.
 
 ### 🛢 AER spatial data
 Sixteen Alberta layers hold the datasets on the AER's [spatial data page](https://www.aer.ca/data-and-performance-reports/activity-and-data/spatial-data). The AER offers them only as ZIP files and does not allow other websites to read them, so `data/aer/` holds a converted copy, cut into 0.5° × 0.25° cells so the map loads only the area in view. Every record with a location is kept, with the columns that matter on a map. Not included: the AER's helper files for field, pool and strike area changes and overlaps, licensee mailing addresses, and the bottom-hole, production-string and well-path parts of ST37.
@@ -179,7 +187,7 @@ A national map layer under **Water, wetlands and groundwater**, loaded for the c
 A BC map layer under **Water, wetlands and groundwater**, loaded for the current map view when zoomed in (level 13), up to 1,000 wells at a time. The popup shows well class, intended use, depth, diameter, yield, licence status, and a link to the full GWELLS record. The screening report lists the 10 nearest wells within 1 km.
 
 ### 📊 Analytics and Privacy
-The map and help pages use Google Analytics, which sets cookies, to count visits. Site coordinates and the map files you add are not sent to it.
+The map and help pages use Google Analytics, which sets cookies, to count visits. Site coordinates and the map files you add are not sent to it. If you host your own copy, replace or remove the measurement ID (`G-FRNXSDH6KP`) in `index.html` and `help.html`, or your visits will be counted in this site's Analytics.
 
 ---
 
@@ -189,7 +197,7 @@ The map and help pages use Google Analytics, which sets cookies, to count visits
 stunning-octo-waffle/
 ├── index.html       # The map: HTML, CSS and vanilla JS in one file
 ├── help.html        # Help page
-├── data/            # Copies of the CER incident file and AER datasets, refreshed by hand
+├── data/            # Copies of the CER incident and contamination files and AER datasets, and eBird species names, refreshed by hand
 ├── scripts/         # Scripts that refresh data/ (not needed on the server)
 ├── vendor/          # Map-file readers and the Canada outline (see vendor/README.md)
 └── README.md
@@ -215,7 +223,7 @@ Deploy these files together anywhere that serves static files.
 | `geo.sac-isc.gc.ca` | ATRIS Indigenous lands and treaties | Yes (data queries, legend) |
 | `egisp.dfo-mpo.gc.ca` | DFO aquatic critical habitat and distribution | Yes (data queries, legend) |
 | `maps-cartes.ec.gc.ca` | ECCC SARA critical habitat, CPCAD, wildlife, water, NPRI and emissions layers | Yes (data queries, legend) |
-| `maps-cartes.services.geo.ca` | NRCan Canadian Hydrospatial Network; mining, flood map, geology and other federal layers | Yes |
+| `maps-cartes.services.geo.ca` | NRCan Canadian Hydrospatial Network; mining, flood map, geology and other federal layers; names on the satellite base map | Yes |
 | `geoserver.cwfif.nrcan.gc.ca` | NRCan active wildland fires | Yes (data queries) |
 | `geoappext.nrcan.gc.ca` | North American energy sites (gas plants, refineries, power plants, border crossings) | Yes |
 | `datacube.services.geo.ca` | NRCan land cover, satellite wetlands, flood susceptibility, ground movement | Yes (point readings) |
@@ -239,11 +247,11 @@ Libraries are loaded from CDNs: Leaflet, Leaflet.draw, Esri Leaflet (for ArcGIS 
 
 ## Running Locally
 
-You can simply open `index.html` in your browser — no server needed for most features. However, **some browsers block `fetch()` against `file://` URLs**, so for full functionality serve the file over HTTP. Two quick options:
+Serve the folder over HTTP. If you open `index.html` straight from disk, most of the map works, but **browsers block `fetch()` against `file://` URLs**, so the CER incident, CER contaminated site and AER layers, which load from `data/`, do not. Two quick options:
 
 **Python:**
 ```bash
-python -m http.server 8000
+python3 -m http.server 8000
 ```
 Then open <http://localhost:8000>.
 
@@ -255,6 +263,10 @@ npx serve .
 ---
 
 ## Deploying to GitHub Pages
+
+The live site is published from this repository's `main` branch, so a change goes live a minute or two after it is merged.
+
+To set up your own copy:
 
 1. Push the repository to GitHub.
 2. Go to **Settings → Pages**.
@@ -273,7 +285,7 @@ The Google options use Google's [Map Tiles API](https://developers.google.com/ma
 The key can be read by anyone who opens the page, so protect it in Google Cloud:
 1. Website restriction: `https://unebanoon.github.io/*`. Browsers send only the site's origin to Google, so a longer path does not match.
 2. API restriction: Map Tiles API only.
-3. Quotas: lower the Map Tiles API's daily limit for 2D tiles. At 3,000 a day, a month stays under 100,000 tiles.
+3. Quotas: lower the Map Tiles API's daily limit for 2D tiles from 100,000 to 3,000. A month then stays under the 100,000 free tiles, which are shared by every project on the same billing account. A quota stops requests; a budget alert only sends an email.
 
 Google imagery loads only when someone picks it. If Google refuses (for example, the daily limit is reached), the map goes back to Esri and says so. The screening report always uses Esri imagery.
 
@@ -283,7 +295,8 @@ Google imagery loads only when someone picks it. If Google refuses (for example,
 
 | Data | Provider | Licence |
 |---|---|---|
-| Esri World Imagery (base map) | Esri | Esri base map terms of use |
+| Esri World Imagery (base maps and report images) | Esri | [Esri Master License Agreement](https://goto.arcgis.com/termsofuse/viewtermsofuse). Esri staff [say](https://community.esri.com/t5/arcgis-location-platform-developers-ques/inquiry-about-world-imagery/td-p/1569266) it needs an ArcGIS licence and is not for commercial use, so check with Esri before using it that way |
+| Names on the satellite base map (Canada Base Map – Transportation) | Natural Resources Canada | Open Government Licence — Canada |
 | Google satellite and hybrid (base maps) | Google and its imagery suppliers | [Google Maps Platform terms](https://cloud.google.com/maps-platform/terms): no caching, and no tracing or digitizing from the imagery |
 | Sentinel-2 Cloudless | EOX IT Services / Copernicus | Modified Copernicus Sentinel data, free |
 | OpenTopoMap | OpenTopoMap contributors | CC-BY-SA |
@@ -302,15 +315,17 @@ Google imagery loads only when someone picks it. If Google refuses (for example,
 | Federal layers from Open Canada | Environment and Climate Change Canada; Natural Resources Canada; Canada Energy Regulator | Open Government Licence — Canada |
 | BC Groundwater Wells | Province of British Columbia — GWELLS | Open Government Licence — BC |
 | Buildings, backup water and place search | OpenStreetMap contributors | ODbL |
+| Place and address search | Natural Resources Canada geolocation service | See provider's terms |
+| Survey grids | Alberta Township System (Government of Alberta); Manitoba Land Initiative quarter sections, hosted by Ducks Unlimited Canada; BC NTS grid (DataBC) | See each provider's terms |
 | Federally regulated pipelines, Saskatchewan, Manitoba, ATRIS, Canadian Hydrospatial Network | See each layer's **source** link | See each provider's terms |
 
 ---
 
 ## Limitations
 
-- **Overlays are for screening, not legal boundaries.** Layers come straight from the publishing agency and can lag the authoritative record. Confirm critical habitat against the recovery strategy and timing or setback conditions against the project's approvals.
-- **Pipeline layers are indicative.** Federally regulated systems are generalized, the AER layer is a copy as old as its data date, and none of them replace a locate.
-- **Satellite imagery is 30 m at best** from the no-account source, with an 8–10 day delay. Use Sentinel Hub (own account) for 10 m.
+- **Overlays are for screening, not legal boundaries.** Most layers are read live from the publishing agency; the AER, CER incident and CER contaminated site layers are copies refreshed by hand, and eBird is a yearly release. Any of them can lag the authoritative record. Confirm critical habitat against the recovery strategy and timing or setback conditions against the project's approvals.
+- **Pipeline layers are indicative.** Federally regulated systems are generalized, the AER layers are copies as old as their data date, and none of them replace a locate.
+- **Dated satellite imagery is 30 m at best** from the no-account source, with an 8–10 day delay. Use Sentinel Hub (own account) for 10 m. The satellite base maps are sharper, but they are mosaics from different dates and may not show current conditions. In remote areas Esri has no imagery at the closest zoom.
 - **BC data queries** use JSONP because DataBC sends no CORS headers; if DataBC disables JSONP, BC layers will still draw, but clicking the map, the report and the BC part of nearest water will not return their features.
 - **SARA CH coverage:** The radius search uses the ECCC national dataset. DFO aquatic critical habitat is a separate layer under Fish and aquatic habitat.
 - **RAP windows:** Broad approximations of ECCC, DFO, and provincial guidance. Region boundaries are coarse. Verify against the authoritative source for the specific site.
@@ -324,7 +339,7 @@ Google imagery loads only when someone picks it. If Google refuses (for example,
 
 - **Set your site** by clicking on the map or by typing a place, address, coordinates or legal land description in **Find a location** and pressing **Search** or Enter. Clicks made while drawing a measurement do not move the site.
 - **On a phone or tablet**, the tools panel is hidden; open it with the round layers button at the bottom-right.
-- **Recenter** the map using the crosshairs button.
+- **Recenter** the map using the crosshairs button beside **Use my location**.
 - Use **Clear all layers** to remove map layers, imagery, your own files, timing-window results and drawn shapes without moving the site.
 - The tool sections fold open and closed, and your browser remembers which ones you left open. A badge on each heading shows what is on. **Turn off all map layers** clears only the map layers; satellite imagery, timing windows and each file you add have their own **×** button.
 - If SARA species appear as "Unknown species", ECCC has changed its field names again — the collapsible **raw fields inspector** in each popup shows what the service now returns.
