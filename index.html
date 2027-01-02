@@ -519,6 +519,20 @@
         </details>
 
         </details>
+        <details class="tool-section" id="sec_change">
+            <summary><h3>Land change</h3><span class="sec-badge" id="secbadge_change"></span></summary>
+        <p class="hint">Compares two years of satellite data around the site and colours the ground that changed, such as clearing, construction, fire or flooding. It shows where, not why.</p>
+        <div class="date-row">
+            <div><label for="changeFrom">From</label><select id="changeFrom"></select></div>
+            <div><label for="changeTo">To</label><select id="changeTo"></select></div>
+        </div>
+        <p class="hint">Downloads 10 to 20&nbsp;MB for most sites, and up to 40&nbsp;MB for some, so use Wi-Fi on a phone.</p>
+        <div class="btn-row">
+            <button id="btnChangeRun" class="secondary">Show land change</button>
+            <button id="btnChangeClear" class="btn-clear" title="Remove the land change map" aria-label="Remove the land change map" disabled>×</button>
+        </div>
+        <div id="changeStatus" class="hint" role="status"></div>
+        </details>
         <details class="tool-section" id="sec_rap">
             <summary><h3>Restricted activity periods</h3><span class="sec-badge" id="secbadge_rap"></span></summary>
         <label for="rapDateInput">Query date</label>
@@ -659,6 +673,7 @@
         const FWMIS_SVC_V2 = `${AB_GIS}/biota/fwimt_pub_species_inventory_v2/MapServer`;   // same data; draws the ratings at every zoom
         const FWMIS_PAGE = 'https://www.alberta.ca/access-fwmis-data';
         const INAT_API  = 'https://api.inaturalist.org';
+        const AEF_API   = 'https://storage.googleapis.com/storage/v1/b/alphaearth_foundations/o/';   // land change; only this address lets browsers read the files
         const GBIF_API  = 'https://api.gbif.org';
         const EBIRD_SET = '4fa7b334-ce0d-4e88-aaae-2e0c138d049e';   // eBird's yearly release on GBIF
         const AB_MIMAS  = 'https://geospatial.alberta.ca/mimas/rest/services';
@@ -965,7 +980,7 @@
         let targetMarker = L.marker([currentLat, currentLon], { icon: targetIcon, zIndexOffset: 1000 }).addTo(map);
 
         // Layer references for the single-instance tools
-        let layers = { sentinelHub: null, gibs: null };
+        let layers = { sentinelHub: null, gibs: null, change: null, changeArea: null };
 
         // ── MAP LAYER CATALOGUE ──────────────────────────────────────────────
         // type 'wms'     — OGC WMS drawn as image tiles (BC DataBC, NRCan CWFIF).
@@ -1516,6 +1531,7 @@
             for (const st of Object.values(overlayState)) {
                 if (st.layer && st.cfg.type !== 'feature' && st.layer.setOpacity) st.layer.setOpacity(o);
             }
+            if (layers.change) layers.change.setOpacity(o);
         });
         function allOverlaysOff() { Object.keys(overlayState).forEach(id => setOverlay(id, false)); hideIdentify(); }
         $('btnOverlaysOff').addEventListener('click', allOverlaysOff);
@@ -1779,6 +1795,7 @@
             let html = '';
             if (map.hasLayer(openTopoMap)) html += terrainLegendHtml();
             for (const st of activeOverlays()) html += overlayLegendHtml(st.cfg);
+            if (layers.change && map.hasLayer(layers.change)) html += landChangeLegendHtml();
             if (layers.gibs && map.hasLayer(layers.gibs)) html += `<div class="legend-section"><div class="legend-title">Satellite Imagery</div><div style="font-size:0.78rem;">${esc(layers.gibs.options.label)}</div><div class="legend-note">${esc(layers.gibs.options.legendNote || '')} Source: NASA GIBS</div></div>`;
             if (layers.sentinelHub && map.hasLayer(layers.sentinelHub)) { const lbl = SH_LAYER_LABELS[layers.sentinelHub.options.layers] || layers.sentinelHub.options.layers; html += `<div class="legend-section"><div class="legend-title">Sentinel Hub</div><div style="font-size:0.78rem;">${esc(lbl)}</div></div>`; }
             if (html) { legendDiv.innerHTML = html; legendControl.addTo(map); }
@@ -1879,6 +1896,223 @@
             if (!d || d > latest) $('gibsDate').value = toInputDate(latest);
             if (layers.gibs) showGibs();
         });
+
+        // ── LAND CHANGE (AlphaEarth Foundations yearly satellite embeddings) ──
+        // Google publishes 64 numbers for every 10 m square and year that sum up what satellites saw there. The closer
+        // the numbers of two years are, the less the ground changed. The files are large, so only the 10 km blocks
+        // around the site are read, and only every second number: half the download, with nearly the same picture.
+        // data/land-change-index.json lists the files (scripts/update_land_change_index.py rebuilds it).
+        const AEF_BLOCK = 1024, AEF_FILE = 81920, AEF_WEST0 = 8480, AEF_BANDS = Array.from({ length: 32 }, (_, i) => i * 2);
+        const CHANGE_CLASSES = [
+            { below: 0.7, rgb: [225, 29, 72], label: 'Large change' },
+            { below: 0.85, rgb: [250, 204, 21], label: 'Some change' },
+        ];
+        const AEF_VALUE = Float32Array.from({ length: 256 }, (_, i) => { const v = i > 127 ? i - 256 : i; return Math.sign(v) * (v / 127.5) ** 2; });
+        let changeIndex = null, changeAbort = null;
+
+        async function loadChangeIndex() {
+            if (changeIndex) return changeIndex;
+            const res = await fetch('data/land-change-index.json');
+            if (!res.ok) throw new Error(`the file list could not be loaded (HTTP ${res.status})`);
+            const index = await res.json();
+            const options = index.years.map(y => `<option>${y}</option>`).join('');
+            const last = index.years.length - 1;
+            $('changeFrom').innerHTML = options; $('changeFrom').value = index.years[Math.max(0, last - 5)];
+            $('changeTo').innerHTML = options; $('changeTo').value = index.years[last];
+            return (changeIndex = index);
+        }
+
+        // One byte range of a file, tried three times.
+        async function aefRange(path, first, length, signal) {
+            for (let attempt = 1; ; attempt++) {
+                try {
+                    const res = await fetch(`${AEF_API}${encodeURIComponent(path)}?alt=media`, { headers: { Range: `bytes=${first}-${first + length - 1}` }, signal });
+                    if (res.status !== 206) throw new Error(`HTTP ${res.status}`);
+                    return new Uint8Array(await res.arrayBuffer());
+                } catch (err) {
+                    if (signal.aborted || attempt === 3) throw err;
+                    await new Promise(r => setTimeout(r, attempt * 800));
+                }
+            }
+        }
+
+        // Where each block of a file is stored: the two tables (offsets, sizes) near the start of a BigTIFF.
+        async function aefBlockTable(path, signal) {
+            const head = await aefRange(path, 0, 65536, signal), view = new DataView(head.buffer);
+            const u64 = (at) => Number(view.getBigUint64(at, true));
+            const at = u64(8), tags = {};
+            for (let i = 0, n = u64(at); i < n; i++) tags[view.getUint16(at + 8 + 20 * i, true)] = u64(at + 20 + 20 * i);
+            return (band, row, col) => {
+                const i = band * 64 + row * 8 + col;
+                return { first: u64(tags[324] + 8 * i), length: view.getUint32(tags[325] + 4 * i, true) };
+            };
+        }
+
+        // The blocks that hold any ground within 1 km of the site, in its own UTM zone and, near a zone edge, the next one.
+        function changeBlocksNear(lat, lon) {
+            const own = latLonToUtm(lat, lon).zone, blocks = new Map(), dLat = 1000 / 111320, dLon = dLat / Math.cos(lat * Math.PI / 180);
+            for (const zone of new Set([own, latLonToUtm(lat, lon - dLon).zone, latLonToUtm(lat, lon + dLon).zone])) {
+                for (const y of [-dLat, 0, dLat]) for (const x of [-dLon, 0, dLon]) {
+                    const u = latLonToUtm(lat + y, lon + x, zone), size = AEF_BLOCK * 10;
+                    const bx = Math.floor((u.easting - AEF_WEST0) / size), by = Math.floor(u.northing / size);
+                    blocks.set(`${zone}_${bx}_${by}`, { zone, bx, by });
+                }
+            }
+            return blocks;
+        }
+
+        async function readChangeBlock(block, years, tables, signal, onBytes) {
+            const key = `${block.zone}_${Math.floor(block.bx / 8)}_${Math.floor(block.by / 8)}`;
+            const names = changeIndex.files[key], paths = years.map(y => names && names[changeIndex.years.indexOf(y)]);
+            if (!paths[0] || !paths[1]) return;
+            const path = (i) => `satellite_embedding/v1/annual/${years[i]}/${block.zone}N/${paths[i]}.tiff`;
+            const finders = await Promise.all([0, 1].map(i => tables[path(i)] || (tables[path(i)] = aefBlockTable(path(i), signal))));
+            const row = block.by - Math.floor(block.by / 8) * 8, col = block.bx - Math.floor(block.bx / 8) * 8, n = AEF_BLOCK * AEF_BLOCK;
+            const wanted = AEF_BANDS.map(b => finders.map(f => f(b, row, col)));
+            if (wanted.some(pair => pair.some(w => !w.length))) return;   // never written: no data here
+            onBytes(0, wanted.flat().reduce((sum, w) => sum + w.length, 0));
+            const ab = new Float32Array(n), aa = new Float32Array(n), bb = new Float32Array(n), empty = new Uint8Array(n);
+            let next = 0;
+            const worker = async () => {
+                while (next < wanted.length) {
+                    const pair = wanted[next++];
+                    const [a, b] = await Promise.all(pair.map(async (w, i) => {
+                        const bytes = await aefRange(path(i), w.first, w.length, signal);
+                        onBytes(w.length, 0);
+                        return fzstd.decompress(bytes, new Uint8Array(n));
+                    }));
+                    for (let i = 0; i < n; i++) {
+                        if (a[i] === 128 || b[i] === 128) { empty[i] = 1; continue; }   // -128 marks no data
+                        const x = AEF_VALUE[a[i]], y = AEF_VALUE[b[i]];
+                        ab[i] += x * y; aa[i] += x * x; bb[i] += y * y;
+                    }
+                }
+            };
+            await Promise.all([1, 2, 3, 4].map(worker));
+            for (let i = 0; i < n; i++) ab[i] = empty[i] || !aa[i] || !bb[i] ? NaN : ab[i] / Math.sqrt(aa[i] * bb[i]);
+            block.same = ab;   // 1 = the two years look alike
+        }
+
+        // How alike the two years are at a UTM position; NaN where there is no data.
+        function changeAt(blocks, zone, easting, northing) {
+            const x = Math.floor((easting - AEF_WEST0) / 10), y = Math.floor(northing / 10);
+            const block = blocks.get(`${zone}_${Math.floor(x / AEF_BLOCK)}_${Math.floor(y / AEF_BLOCK)}`);
+            return block && block.same ? block.same[(y - block.by * AEF_BLOCK) * AEF_BLOCK + x - block.bx * AEF_BLOCK] : NaN;
+        }
+
+        function drawLandChange(blocks) {
+            const size = AEF_BLOCK * 10, drawn = [...blocks.values()].filter(b => b.same), zones = [...new Set(drawn.map(b => b.zone))];
+            const corners = drawn.flatMap(b => [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => utmToLatLon(b.zone, AEF_WEST0 + (b.bx + x) * size, (b.by + y) * size)));
+            const bounds = L.latLngBounds(corners.map(c => [c.lat, c.lon]));
+            const nw = L.CRS.EPSG3857.project(bounds.getNorthWest()), se = L.CRS.EPSG3857.project(bounds.getSouthEast());
+            const perPixel = 10 / Math.cos(bounds.getCenter().lat * Math.PI / 180);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round((se.x - nw.x) / perPixel); canvas.height = Math.round((nw.y - se.y) / perPixel);
+            const ctx = canvas.getContext('2d'), image = ctx.createImageData(canvas.width, canvas.height), STEP = 32;
+            const utmAt = (px, py, zone) => { const ll = L.CRS.EPSG3857.unproject(L.point(nw.x + px * perPixel, nw.y - py * perPixel)); return latLonToUtm(ll.lat, ll.lng, zone); };
+            // Positions are worked out every 32 pixels and filled in between, which is well within one 10 m square.
+            for (const zone of zones) for (let y0 = 0; y0 < canvas.height; y0 += STEP) for (let x0 = 0; x0 < canvas.width; x0 += STEP) {
+                const a = utmAt(x0, y0, zone), b = utmAt(x0 + STEP, y0, zone), c = utmAt(x0, y0 + STEP, zone);
+                for (let y = y0; y < Math.min(y0 + STEP, canvas.height); y++) for (let x = x0; x < Math.min(x0 + STEP, canvas.width); x++) {
+                    const fx = (x + 0.5 - x0) / STEP, fy = (y + 0.5 - y0) / STEP;
+                    const same = changeAt(blocks, zone, a.easting + (b.easting - a.easting) * fx + (c.easting - a.easting) * fy, a.northing + (b.northing - a.northing) * fx + (c.northing - a.northing) * fy);
+                    const cls = CHANGE_CLASSES.find(k => same < k.below), at = (y * canvas.width + x) * 4;
+                    if (cls) { image.data.set(cls.rgb, at); image.data[at + 3] = 255; }
+                }
+            }
+            ctx.putImageData(image, 0, 0);
+            return { canvas, bounds };
+        }
+
+        // Share of the ground within 1 km of the site in each class, counted on a 10 m grid.
+        function summarizeLandChange(blocks, lat, lon) {
+            const site = latLonToUtm(lat, lon), zones = new Set([...blocks.values()].map(b => b.zone)), counts = CHANGE_CLASSES.map(() => 0);
+            let all = 0, known = 0;
+            for (let dy = -995; dy < 1000; dy += 10) for (let dx = -995; dx < 1000; dx += 10) {
+                if (dx * dx + dy * dy > 1e6) continue;
+                all++;
+                const E = site.easting + dx, N = site.northing + dy;
+                let same = changeAt(blocks, site.zone, E, N);
+                if (Number.isNaN(same) && zones.size > 1) {
+                    const ll = utmToLatLon(site.zone, E, N);
+                    for (const zone of zones) if (zone !== site.zone && Number.isNaN(same)) { const u = latLonToUtm(ll.lat, ll.lon, zone); same = changeAt(blocks, zone, u.easting, u.northing); }
+                }
+                if (Number.isNaN(same)) continue;
+                known++;
+                const k = CHANGE_CLASSES.findIndex(c => same < c.below);
+                if (k >= 0) counts[k]++;
+            }
+            return { all, known, hectares: counts.map(c => c / 100), percent: counts.map(c => known ? 100 * c / known : 0) };
+        }
+
+        function clearLandChange() {
+            if (changeAbort) { changeAbort.abort(); changeAbort = null; }
+            if (layers.change) { map.removeLayer(layers.change); URL.revokeObjectURL(layers.change._url); map.removeLayer(layers.changeArea); layers.change = layers.changeArea = null; }
+            setClearBtn('btnChangeClear', false);
+            $('changeStatus').textContent = '';
+            updateLegend();
+        }
+
+        async function showLandChange() {
+            const status = $('changeStatus');
+            clearLandChange();
+            const abort = changeAbort = new AbortController(), { signal } = abort;
+            const lat = currentLat, lon = currentLon;
+            setClearBtn('btnChangeClear', true);   // also stops a download
+            status.textContent = 'Loading…';
+            try {
+                await loadChangeIndex();
+                const years = [+$('changeFrom').value, +$('changeTo').value].sort();
+                if (years[0] === years[1]) { clearLandChange(); status.textContent = '⚠ Pick two different years.'; return; }
+                await loadScript('vendor/fzstd-0.1.1.umd.js').catch(() => { throw new Error('part of this page did not load'); });
+                const blocks = changeBlocksNear(lat, lon), tables = {};
+                let done = 0, total = 0;
+                const onBytes = (got, more) => {
+                    done += got; total += more;
+                    if (!signal.aborted) status.textContent = `Comparing ${years[0]} and ${years[1]}: ${(done / 1e6).toFixed(0)} of ${(total / 1e6).toFixed(0)} MB…`;
+                };
+                // One block after another keeps memory use low on phones.
+                for (const block of blocks.values()) { await readChangeBlock(block, years, tables, signal, onBytes); signal.throwIfAborted(); }
+                const sum = summarizeLandChange(blocks, lat, lon);
+                if (!sum.known) { clearLandChange(); status.textContent = '⚠ There is no land change data for this site. It covers western Canada, from BC to Manitoba.'; return; }
+                const { canvas, bounds } = drawLandChange(blocks);
+                const blob = await new Promise(r => canvas.toBlob(r));
+                signal.throwIfAborted();
+                layers.change = L.imageOverlay(URL.createObjectURL(blob), bounds, {
+                    pane: 'rasterOverlays', opacity: overlayOpacity(), attribution: 'AlphaEarth Foundations: Google and Google DeepMind', years, alt: `Land change from ${years[0]} to ${years[1]}`,
+                }).addTo(map);
+                // Outside this outline nothing was compared, which is not the same as no change.
+                layers.changeArea = L.layerGroup([...blocks.values()].filter(b => b.same).map(b => {
+                    const size = AEF_BLOCK * 10, ring = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, y]) => utmToLatLon(b.zone, AEF_WEST0 + (b.bx + x) * size, (b.by + y) * size));
+                    return L.polygon(ring.map(c => [c.lat, c.lon]), { color: '#fff', weight: 2, dashArray: '8,6', fill: false, interactive: false });
+                })).addTo(map);
+                const share = (k) => `${sum.hectares[k] > 0 && sum.hectares[k] < 1 ? 'under 1' : sum.hectares[k].toFixed(0)} ha (${sum.percent[k] > 0 && sum.percent[k] < 1 ? 'under 1' : sum.percent[k].toFixed(0)}%)`;
+                status.textContent = `${years[0]} to ${years[1]}, within 1 km of ${lat.toFixed(4)}, ${lon.toFixed(4)}: large change on ${share(0)} and some change on ${share(1)}.`
+                    + (sum.known < sum.all * 0.99 ? ` No data for ${(100 - 100 * sum.known / sum.all).toFixed(0)}% of that area.` : '') + ' If you move the site, press the button again.';
+                updateLegend();
+            } catch (err) {
+                if (signal.aborted) return;
+                console.error('Land change', err);
+                clearLandChange();
+                status.textContent = `⚠ The land change data could not be loaded (${err.message}). Check your connection and try again.`;
+            } finally {
+                if (changeAbort === abort) changeAbort = null;
+            }
+        }
+
+        function landChangeLegendHtml() {
+            const [from, to] = layers.change.options.years;
+            return `<div class="legend-section"><div class="legend-title">Land change, ${from} to ${to}</div>`
+                + CHANGE_CLASSES.map(c => `<div><span class="legend-swatch" style="background:rgb(${c.rgb}); border:1px solid #64748b"></span>${c.label}</div>`).join('')
+                + '<div class="legend-note">Only the area inside the dashed outline was compared.</div><div class="legend-note">A computer comparison of yearly satellite data, 10 m detail. It does not say what changed. Farm fields can show up when only the crop changed. Check it against dated imagery.</div>'
+                + '<div class="legend-note">Source: <a href="https://developers.google.com/earth-engine/guides/aef_on_gcs_readme" target="_blank" rel="noopener">AlphaEarth Foundations Satellite Embedding</a>, produced by Google and Google DeepMind (CC BY 4.0)</div></div>';
+        }
+
+        $('btnChangeRun').addEventListener('click', showLandChange);
+        $('btnChangeClear').addEventListener('click', clearLandChange);
+        // The list of years loads when the section is opened.
+        const openChange = () => { if ($('sec_change').open) loadChangeIndex().catch(err => { $('changeStatus').textContent = `⚠ The list of years could not be loaded (${err.message}).`; }); };
+        $('sec_change').addEventListener('toggle', openChange);
 
         // ── SENTINEL HUB WMS (optional; needs the user's own instance ID) ───
         const SH_WMS_BASE = 'https://services.sentinel-hub.com/ogc/wms/';
@@ -3101,9 +3335,9 @@
 
         // ── COORDINATE FORMATS ───────────────────────────────────────────────
         const GRS80 = { a: 6378137, f: 1 / 298.257222101 };
-        function latLonToUtm(lat, lon) {
+        function latLonToUtm(lat, lon, inZone) {
             const { a, f } = GRS80, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2);
-            const zone = Math.floor((lon + 180) / 6) + 1;
+            const zone = inZone || Math.floor((lon + 180) / 6) + 1;
             const lon0 = ((zone - 1) * 6 - 180 + 3) * Math.PI / 180;
             const phi = lat * Math.PI / 180, lam = lon * Math.PI / 180;
             const N = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2), T = Math.tan(phi) ** 2, C = ep2 * Math.cos(phi) ** 2;
@@ -4676,6 +4910,7 @@ ${skipped.length ? `<p class="small muted">Not checked (map display only, cannot
         $('btnClearAll').addEventListener('click', () => {
             allOverlaysOff();
             clearGibs();
+            clearLandChange();
             clearSentinelHub();
             clearRap();
             drawnItems.clearLayers();
@@ -4710,6 +4945,7 @@ ${skipped.length ? `<p class="small muted">Not checked (map display only, cannot
                 setSectionBadge('layers', n ? `${n} on` : '');
                 setSectionBadge('upload', userLayers.length ? `${userLayers.length} file${userLayers.length === 1 ? '' : 's'}` : '');
                 setSectionBadge('imagery', layers.gibs || layers.sentinelHub ? 'On' : '');
+                setSectionBadge('change', layers.change ? 'On' : '');
                 setSectionBadge('rap', screening.rap ? 'Checked' : '');
             });
         }

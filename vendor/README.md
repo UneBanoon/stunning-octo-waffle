@@ -7,6 +7,7 @@ Loaded by index.html only when someone adds their own file (Add your own map fil
 | shp-6.2.0.min.js | shpjs 6.2.0 (shapefile reader, reprojects using the .prj) | MIT — LICENSE-shpjs.md |
 | togeojson-7.1.4.umd.js | @tmcw/togeojson 7.1.4 (KML to GeoJSON) | BSD-2-Clause — LICENSE-togeojson.txt |
 | jszip-3.10.1.min.js | jszip 3.10.1 (opens KMZ archives) | MIT or GPLv3 — LICENSE-jszip.md |
+| fzstd-0.1.1.umd.js | fzstd 0.1.1 (Zstandard decompression, for Land change; loaded when that tool is used) | MIT — LICENSE-fzstd.txt |
 
 ## Data
 

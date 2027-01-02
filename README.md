@@ -116,6 +116,16 @@ Pick a product and date, and step day by day with ◀ ▶. The 30 m products are
 
 Sentinel Hub (10 m, NDVI/EVI) is still available in a collapsed section for anyone with their own instance ID.
 
+### 🔍 Land Change
+Compares any two years from 2017 to 2025 and colours the ground that changed around the site, at 10 m detail, with the hectares changed within 1 km. It reads Google's [AlphaEarth Foundations Satellite Embedding](https://developers.google.com/earth-engine/guides/aef_on_gcs_readme) straight from its public bucket: no key, no account and no cost.
+
+- The dataset gives every 10 m square 64 numbers a year. The tool compares the two years with a cosine similarity: below 0.7 is **large change**, 0.7 to 0.85 is **some change**. These limits were chosen by eye from test sites (forest, clearcuts, the 2024 Jasper fire, the Site C reservoir, farmland); they are not published values.
+- Only the 10 km blocks within 1 km of the site are read, and only every second number. That is about 10 MB a block, and 1 to 4 blocks are needed. At test sites the halved version put at least 94% of squares on the same side of the 0.7 limit as the full one.
+- It shows where the land changed, not why. Farm fields can show up when only the crop changed.
+- Browsers can read the files only through the `storage.googleapis.com/storage/v1/b/…?alt=media` address; the plain bucket address sends no CORS headers.
+
+`data/land-change-index.json` lists the files for western Canada. When Google publishes a new year, run `pip install pyarrow && python3 scripts/update_land_change_index.py` and commit the changed file. The script stops if the file layout has changed.
+
 ### 🌳 SARA Critical Habitat
 A layer under **Species at risk and critical habitat**. It queries the ECCC national critical habitat dataset (land species and birds) directly from the browser for polygons within 10 km of the site, and re-runs when the site moves. Final and proposed CH are styled differently. All matching polygons are loaded (paged, up to 1,000 per status); if a search exceeds that, the legend says how many are missing.
 
@@ -197,7 +207,7 @@ The map and help pages use Google Analytics, which sets cookies, to count visits
 stunning-octo-waffle/
 ├── index.html       # The map: HTML, CSS and vanilla JS in one file
 ├── help.html        # Help page
-├── data/            # Copies of the CER incident and contamination files and AER datasets, and eBird species names, refreshed by hand
+├── data/            # Copies of the CER incident and contamination files and AER datasets, and eBird species names, and the list of land change files, refreshed by hand
 ├── scripts/         # Scripts that refresh data/ (not needed on the server)
 ├── vendor/          # Map-file readers and the Canada outline (see vendor/README.md)
 └── README.md
@@ -236,6 +246,7 @@ Deploy these files together anywhere that serves static files.
 | `nominatim.openstreetmap.org` | Backup place and address search | Yes |
 | `ovp.dresel.systems`, `maps.vk.com`, `overpass.private.coffee`, `overpass-api.de` | OpenStreetMap buildings, and water where needed (Overpass servers, tried in that order) | Yes |
 | `tile.opentopomap.org`, `tile.openstreetmap.org` | Base map tiles | No |
+| `storage.googleapis.com` | AlphaEarth yearly satellite embeddings, for Land change | Yes |
 | `services.sentinel-hub.com` | Optional Sentinel Hub imagery, with the user's own instance ID | No (image tiles) |
 | `www.googletagmanager.com` | Google Analytics | No |
 
@@ -308,6 +319,7 @@ Google imagery loads only when someone picks it. If Google refuses (for example,
 | Protected areas (CPCAD) | Environment and Climate Change Canada | Open Government Licence — Canada |
 | Active wildland fires | Natural Resources Canada (CWFIF) | Open Government Licence — Canada |
 | Dated satellite imagery | NASA EOSDIS GIBS | Free and open |
+| Land change | The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind | CC BY 4.0 |
 | SARA Critical Habitat | Environment and Climate Change Canada | Open Government Licence — Canada |
 | WSC hydrometric stations, weather alerts | ECCC MSC GeoMet | Open Government Licence — Canada |
 | Plant and animal sightings | iNaturalist contributors | Chosen by each observer; the map shows species names and counts and links to the sightings, not photos |
