@@ -2024,6 +2024,29 @@
             return { canvas, bounds };
         }
 
+        // The outer edge of the blocks that were compared, without the lines where they meet or overlap.
+        function changeOutline(blocks) {
+            const size = AEF_BLOCK * 10, drawn = [...blocks.values()].filter(b => b.same), PARTS = 40, lines = [];
+            const covered = (own, E, N) => {
+                const ll = utmToLatLon(own.zone, E, N);
+                return drawn.some(b => {
+                    if (b === own) return false;
+                    const u = latLonToUtm(ll.lat, ll.lon, b.zone), x = (u.easting - AEF_WEST0) / size - b.bx, y = u.northing / size - b.by;
+                    return x >= 0 && x < 1 && y >= 0 && y < 1;
+                });
+            };
+            for (const b of drawn) for (const [x, y, dx, dy] of [[0, 0, 1, 0], [1, 0, 0, 1], [1, 1, -1, 0], [0, 1, 0, -1]]) {
+                const at = (f, out) => [AEF_WEST0 + (b.bx + x + dx * f) * size + dy * out, (b.by + y + dy * f) * size - dx * out];
+                let line = null;
+                for (let i = 0; i < PARTS; i++) {
+                    if (covered(b, ...at((i + 0.5) / PARTS, 5))) { line = null; continue; }   // 5 m outside this edge
+                    const ends = [i / PARTS, (i + 1) / PARTS].map(f => { const c = utmToLatLon(b.zone, ...at(f, 0)); return [c.lat, c.lon]; });
+                    if (line) line.push(ends[1]); else lines.push(line = ends);
+                }
+            }
+            return lines;
+        }
+
         // Share of the ground within 1 km of the site in each class, counted on a 10 m grid.
         function summarizeLandChange(blocks, lat, lon) {
             const site = latLonToUtm(lat, lon), zones = new Set([...blocks.values()].map(b => b.zone)), counts = CHANGE_CLASSES.map(() => 0);
@@ -2082,10 +2105,7 @@
                     pane: 'rasterOverlays', opacity: overlayOpacity(), attribution: 'AlphaEarth Foundations: Google and Google DeepMind', years, alt: `Land change from ${years[0]} to ${years[1]}`,
                 }).addTo(map);
                 // Outside this outline nothing was compared, which is not the same as no change.
-                layers.changeArea = L.layerGroup([...blocks.values()].filter(b => b.same).map(b => {
-                    const size = AEF_BLOCK * 10, ring = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, y]) => utmToLatLon(b.zone, AEF_WEST0 + (b.bx + x) * size, (b.by + y) * size));
-                    return L.polygon(ring.map(c => [c.lat, c.lon]), { color: '#fff', weight: 2, dashArray: '8,6', fill: false, interactive: false });
-                })).addTo(map);
+                layers.changeArea = L.polyline(changeOutline(blocks), { color: '#fff', weight: 2, dashArray: '8,6', interactive: false }).addTo(map);
                 const share = (k) => `${sum.hectares[k] > 0 && sum.hectares[k] < 1 ? 'under 1' : sum.hectares[k].toFixed(0)} ha (${sum.percent[k] > 0 && sum.percent[k] < 1 ? 'under 1' : sum.percent[k].toFixed(0)}%)`;
                 status.textContent = `${years[0]} to ${years[1]}, within 1 km of ${lat.toFixed(4)}, ${lon.toFixed(4)}: large change on ${share(0)} and some change on ${share(1)}.`
                     + (sum.known < sum.all * 0.99 ? ` No data for ${(100 - 100 * sum.known / sum.all).toFixed(0)}% of that area.` : '') + ' If you move the site, press the button again.';
